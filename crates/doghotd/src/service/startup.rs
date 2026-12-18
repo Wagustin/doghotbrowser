@@ -74,10 +74,16 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         },
         None,
     );
+    eprintln!("doghot startup: launching Chromium on {}", xvnc.display_name());
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
-    cdp.call(None, "Browser.getVersion", json!({}))
+    eprintln!("doghot startup: checking Chromium CDP handshake");
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp.call(None, "Browser.getVersion", json!({})),
+    )
         .await
+        .map_err(|_| "Chromium CDP Browser.getVersion timed out")?
         .map_err(|error| {
             let status = browser
                 .child_id()
@@ -86,20 +92,31 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
                 .unwrap_or_default();
             format!("Chromium CDP startup handshake failed: {error}{status}; check browser binary, DISPLAY, sandbox policy, and pipe descriptors")
         })?;
-    let targets = cdp.call(None, "Target.getTargets", json!({})).await?;
+    eprintln!("doghot startup: CDP handshake ready; listing targets");
+    let targets = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp.call(None, "Target.getTargets", json!({})),
+    )
+    .await
+    .map_err(|_| "Chromium CDP Target.getTargets timed out")??;
     let target = targets
         .pointer("/targetInfos")
         .and_then(Value::as_array)
         .and_then(|items| items.iter().find(|item| item["type"] == "page"))
         .and_then(|item| item["targetId"].as_str())
         .ok_or("no browser page target")?;
-    let attached = cdp
+    eprintln!("doghot startup: attaching to page target");
+    let attached = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp
         .call(
             None,
             "Target.attachToTarget",
             json!({"targetId":target,"flatten":true}),
-        )
-        .await?;
+        ),
+    )
+    .await
+    .map_err(|_| "Chromium CDP Target.attachToTarget timed out")??;
     let session = attached["sessionId"]
         .as_str()
         .ok_or("target attach returned no session")?
@@ -144,6 +161,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         .merge(routes)
         .merge(crate::web::router());
     let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
+    eprintln!("doghot startup: HTTP listening on {}", settings.http_addr);
     axum::serve(listener, app).await?;
     drop(xvnc);
     Ok(())

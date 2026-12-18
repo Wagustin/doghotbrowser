@@ -40,3 +40,8 @@ overrode `profile` but inherited the production `/data/state` default, which
 the unprivileged Actions user cannot create. The fixture now puts both profile
 and state below `/tmp`, and reports the doghot log if health never becomes
 ready instead of issuing a misleading MCP request afterward.
+
+With the writable state path, both Xvnc and Chrome start, but HTTP health still
+does not appear within 45 seconds. Startup now logs each milestone and applies
+10-second timeouts to the initial CDP calls so the next CI artifact identifies
+the exact blocked phase rather than leaving only child-process output.
