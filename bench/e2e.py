@@ -114,8 +114,16 @@ def text_of(reply):
     return reply.get("result", {}).get("content", [{}])[0].get("text", "")
 
 
+def remember_failure(key, reply):
+    if not ok(reply):
+        result.setdefault(key, [])
+        result[key] = (result[key] + [reply])[-5:]
+
+
 def view_now():
-    raw = text_of(call("view"))
+    reply = call("view")
+    remember_failure("view_failures", reply)
+    raw = text_of(reply)
     return raw, parse_view(raw)
 
 
@@ -258,7 +266,9 @@ def recovery():
     checks["mcp_after_restart"] = False
     deadline = time.time() + 30
     while time.time() < deadline:
-        if ok(call("navigate", {"url": PAGE_URL}, 5)):
+        navigate_reply = call("navigate", {"url": PAGE_URL}, 5)
+        remember_failure("restart_navigate_failures", navigate_reply)
+        if ok(navigate_reply):
             raw, view = view_now()
             if has_textbox(view):
                 checks["mcp_after_restart"] = True
