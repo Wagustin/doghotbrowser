@@ -3,7 +3,7 @@ name: Runtime image test
 on:
   workflow_dispatch:
   push:
-    branches: [wave/6i]
+    branches: [wave/q-img]
     paths:
       - Dockerfile
       - .dockerignore
@@ -22,56 +22,65 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Create test binary
-        run: |
-          cat > docker/test-doghot <<'PY'
-          #!/usr/bin/python3
-          import http.server
-          import os
-          import subprocess
-          import sys
-          if "--version" in sys.argv:
-              print("doghot image-test")
-              raise SystemExit
-          subprocess.Popen(["Xvnc", os.environ["DOGHOT_DISPLAY"], "-geometry",
-                            os.environ["DOGHOT_SCREEN"].split("x24")[0], "-depth", "24",
-                            "-SecurityTypes", "None", "-localhost"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-          os.environ["DISPLAY"] = os.environ["DOGHOT_DISPLAY"]
-          subprocess.Popen(["chromium", "--no-first-run", "--disable-gpu",
-                            "--user-data-dir=/tmp/chromium-test", "about:blank"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-          class Handler(http.server.BaseHTTPRequestHandler):
-              def do_GET(self):
-                  self.send_response(200 if self.path == "/healthz" else 404)
-                  self.end_headers()
-                  self.wfile.write(b"ok")
-          http.server.HTTPServer(("0.0.0.0", 7300), Handler).serve_forever()
-          PY
-          chmod +x docker/test-doghot
+      - uses: dtolnay/rust-toolchain@stable
+      # The image test runs the real doghot binary, not a stub: build it here
+      # (gnu target is enough for the test; the release builds musl).
+      - name: Build doghot
+        run: cargo build --release --locked -p doghotd
       - name: Build image
-        run: docker build --build-arg BIN=docker/test-doghot --build-arg CHROMIUM_VERSION=ci-test -t doghot:test .
+        run: docker build --build-arg BIN=target/release/doghot -t doghot:test .
       - name: Verify runtime
         run: |
-          docker run --rm --entrypoint chromium doghot:test --version
-          docker run -d --name doghot-test -p 7300:7300 doghot:test
-          trap 'docker rm -f doghot-test >/dev/null 2>&1 || true' EXIT
+          # Chromium's user-namespaced sandbox needs unprivileged user
+          # namespaces; on Debian trixie the default Docker seccomp profile
+          # blocks the required clone with CLONE_NEWUSER, so the container is
+          # launched with --security-opt seccomp=unconfined.
+          docker run -d --name doghot-test \
+            --user 10001:10001 \
+            --security-opt seccomp=unconfined \
+            -v doghot-test-data:/data \
+            -p 7300:7300 doghot:test
+          mkdir -p artifacts
+          trap 'docker logs doghot-test > artifacts/container.log 2>&1 || true
+            docker inspect doghot-test > artifacts/container-inspect.json 2>&1 || true
+            docker rm -f doghot-test >/dev/null 2>&1 || true' EXIT
+          # /healthz must answer 200 within 30 s.
+          ready=0
           for i in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:7300/healthz; then break; fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7300/healthz)" = 200 ]; then
+              ready=1
+              break
+            fi
             if ! docker inspect --format '{{.State.Running}}' doghot-test | grep -q true; then
               docker logs doghot-test
               exit 1
             fi
             sleep 1
           done
-          for i in $(seq 1 40); do
-            if [ "$(docker inspect --format '{{.State.Health.Status}}' doghot-test)" = healthy ]; then break; fi
-            sleep 1
-          done
-          test "$(docker inspect --format '{{.State.Health.Status}}' doghot-test)" = healthy
+          if [ "$ready" != 1 ]; then
+            echo "/healthz did not answer 200 within 30 s" >&2
+            docker logs doghot-test
+            exit 1
+          fi
+          # Xvnc and chromium processes must exist. Debian's chromium package
+          # names its main process chromium-browser, so match both names.
+          docker exec doghot-test sh -c \
+            'pgrep -x Xvnc >/dev/null && (pgrep -x chromium >/dev/null || pgrep -x chromium-browser >/dev/null)'
+          # Nothing may run as root.
           docker exec doghot-test sh -c \
             'test "$(id -u)" = 10001 && ! ps -eo uid= | grep -q "^ *0$"'
+          # No sandbox-escaping or automation flags in chromium command lines.
           docker exec doghot-test sh -c \
-            'pgrep -x Xvnc >/dev/null && pgrep -x chromium >/dev/null'
+            '! ps -eo args= | grep [c]hromium | grep -E -- "--no-sandbox|--enable-automation"'
+          # The profile must live in /data and be written.
+          docker exec doghot-test sh -c \
+            'test -d /data/profile && find /data/profile -type f | grep -q .'
+          docker exec doghot-test sh -c \
+            'ps -eo user=,args= | grep [c]hromium | head -n 1'
           size=$(docker image inspect doghot:test --format '{{.Size}}')
           echo "Image size: $((size / 1024 / 1024)) MiB ($size bytes)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doghot-container-log
+          path: artifacts/

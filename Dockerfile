@@ -1,6 +1,15 @@
+# Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
+#
+# Sandbox: Chromium runs its sandbox with unprivileged user namespaces, which
+# the default Docker seccomp profile blocks (clone with CLONE_NEWUSER is denied
+# unless the profile allows it). doghot deliberately does NOT pass
+# --no-sandbox, so containers must be started with
+#   docker run --security-opt seccomp=unconfined ...
+# (or an equivalent custom seccomp profile). The image test in
+# .github/workflows/image-test.yml launches the container that way.
 FROM debian:trixie-slim
 
-ARG BIN=target/x86_64-unknown-linux-musl/release/doghot
+ARG BIN=target/release/doghot
 ARG CHROMIUM_VERSION=informational
 
 ENV DOGHOT_DISPLAY=:0 \
@@ -8,7 +17,9 @@ ENV DOGHOT_DISPLAY=:0 \
     DOGHOT_HTTP_ADDR=0.0.0.0:7300 \
     DOGHOT_DATA_DIR=/data \
     DOGHOT_PROFILE_DIR=/data/profile \
-    DOGHOT_STATE_DIR=/data/state
+    DOGHOT_STATE_DIR=/data/state \
+    DOGHOT_RFB_SOCKET=/data/state/rfb.sock \
+    HOME=/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates chromium curl fonts-liberation fonts-noto-core procps python3 \
