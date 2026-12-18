@@ -65,7 +65,7 @@ for _ in range(60):
         time.sleep(1)
 else:
     result["restart_ok"] = False
-print(json.dumps(result, indent=2))
+print(json.dumps(result, indent=2), flush=True)
 assert result["healthz"] == 200 and result["healthz_s"] < 60
 assert result["tools"] == 11 and result["view_ok"]
 assert result["root_processes"] == 0 and not result["no_sandbox_flag"]
