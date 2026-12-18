@@ -11,7 +11,11 @@ pub trait CdpDiscard {
 #[derive(Debug)]
 pub enum ApplyError<E> {
     Cdp(E),
-    Signal { pid: i32, signal: i32, source: std::io::Error },
+    Signal {
+        pid: i32,
+        signal: i32,
+        source: std::io::Error,
+    },
 }
 
 impl<E: std::fmt::Debug> std::fmt::Display for ApplyError<E> {
@@ -29,27 +33,47 @@ pub struct RestController {
 
 impl RestController {
     pub fn new(machine: RestMachine, chromium_pid: i32) -> Self {
-        Self { machine, chromium_pid }
+        Self {
+            machine,
+            chromium_pid,
+        }
     }
 
-    pub fn tick<C: CdpDiscard>(&mut self, now_ms: u64, input: &RestInput,
-        cdp: &mut C) -> Result<(), ApplyError<C::Error>> {
+    pub fn tick<C: CdpDiscard>(
+        &mut self,
+        now_ms: u64,
+        input: &RestInput,
+        cdp: &mut C,
+    ) -> Result<(), ApplyError<C::Error>> {
         let effects = self.machine.tick(now_ms, input);
         apply_effects(effects, cdp, self.chromium_pid)
     }
 }
 
-fn apply_effects<C: CdpDiscard>(effects: Vec<RestEffect>, cdp: &mut C, pid: i32)
-    -> Result<(), ApplyError<C::Error>> {
+fn apply_effects<C: CdpDiscard>(
+    effects: Vec<RestEffect>,
+    cdp: &mut C,
+    pid: i32,
+) -> Result<(), ApplyError<C::Error>> {
     for effect in effects {
         match effect {
             RestEffect::Freeze(tab) => cdp.freeze(tab).map_err(ApplyError::Cdp)?,
             RestEffect::Discard(tab) => cdp.discard(tab).map_err(ApplyError::Cdp)?,
             RestEffect::Propose(proposal) => cdp.proposal(proposal).map_err(ApplyError::Cdp)?,
-            RestEffect::PauseBrowser => signal_tree(pid, "STOP", 19)
-                .map_err(|source| ApplyError::Signal { pid, signal: 19, source })?,
-            RestEffect::ResumeBrowser => signal_tree(pid, "CONT", 18)
-                .map_err(|source| ApplyError::Signal { pid, signal: 18, source })?,
+            RestEffect::PauseBrowser => {
+                signal_tree(pid, "STOP", 19).map_err(|source| ApplyError::Signal {
+                    pid,
+                    signal: 19,
+                    source,
+                })?
+            }
+            RestEffect::ResumeBrowser => {
+                signal_tree(pid, "CONT", 18).map_err(|source| ApplyError::Signal {
+                    pid,
+                    signal: 18,
+                    source,
+                })?
+            }
         }
     }
     Ok(())
@@ -59,9 +83,16 @@ fn signal_tree(root: i32, signal: &str, signal_number: i32) -> std::io::Result<(
     let mut pids = vec![root];
     let mut index = 0;
     while index < pids.len() {
-        let children = std::fs::read_to_string(format!("/proc/{}/task/{}/children", pids[index], pids[index]))
-            .unwrap_or_default();
-        pids.extend(children.split_whitespace().filter_map(|pid| pid.parse::<i32>().ok()));
+        let children = std::fs::read_to_string(format!(
+            "/proc/{}/task/{}/children",
+            pids[index], pids[index]
+        ))
+        .unwrap_or_default();
+        pids.extend(
+            children
+                .split_whitespace()
+                .filter_map(|pid| pid.parse::<i32>().ok()),
+        );
         index += 1;
     }
     for pid in pids.into_iter().rev() {

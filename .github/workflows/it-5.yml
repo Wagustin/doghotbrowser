@@ -20,3 +20,7 @@ jobs:
         env:
           DISPLAY: :99
       - run: cargo test -p doghot-rest --locked -- --ignored
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rest-bench
+          path: bench-out.json

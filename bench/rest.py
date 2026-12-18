@@ -59,7 +59,19 @@ for(let j=0;j<b.length;j+=4096)b[j]=1;blocks.push(b)}</script>"""
                      "oom_kill": memory_row("synthetic")["oom_kill"]})
     finally:
         pathlib.Path(path).unlink(missing_ok=True)
-    print(json.dumps({"levels": rows}, indent=2))
+    report = json.dumps({"levels": rows}, indent=2)
+    pathlib.Path("bench-out.json").write_text(report + "\n")
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if summary:
+        table = ["| Nivel | RAM actual | Swap | OOM kill |", "|---|---:|---:|---:|"]
+        for row in rows:
+            if "level" in row:
+                table.append(
+                    f"| {row['level']} | {row['memory_current_bytes']} | "
+                    f"{row['memory_swap_current_bytes']} | {row['oom_kill']} |"
+                )
+        pathlib.Path(summary).write_text("\n".join(table) + "\n")
+    print(report)
 
 
 if __name__ == "__main__":

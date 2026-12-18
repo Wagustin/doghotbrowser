@@ -7,7 +7,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-doghot-rest = { path = "../doghot-rest" }
+doghot-rest = { path = "../doghot-rest", version = "0.0.1" }
 
 [[bin]]
 name = "doghot"

@@ -53,9 +53,16 @@ pub struct TabInfo {
 
 impl TabInfo {
     fn protected(&self, now_ms: u64) -> bool {
-        self.active || self.pinned || self.has_session || self.audible || self.dirty_form
-            || self.downloading || self.human_control
-            || self.used_by_agent_ms.is_some_and(|at| now_ms.saturating_sub(at) < 30 * 60_000)
+        self.active
+            || self.pinned
+            || self.has_session
+            || self.audible
+            || self.dirty_form
+            || self.downloading
+            || self.human_control
+            || self
+                .used_by_agent_ms
+                .is_some_and(|at| now_ms.saturating_sub(at) < 30 * 60_000)
     }
 }
 
@@ -95,48 +102,55 @@ pub struct RestMachine {
     cfg: RestConfig,
     state: RestState,
     proposals: BTreeMap<u32, Proposal>,
-    heavy_since: BTreeMap<u32, u64>,
 }
 
 impl RestMachine {
     pub fn new(cfg: RestConfig) -> Self {
-        Self { cfg, state: RestState::Active, proposals: BTreeMap::new(), heavy_since: BTreeMap::new() }
+        Self {
+            cfg,
+            state: RestState::Active,
+            proposals: BTreeMap::new(),
+        }
     }
 
-    pub fn state(&self) -> RestState { self.state }
+    pub fn state(&self) -> RestState {
+        self.state
+    }
 
     pub fn tick(&mut self, now_ms: u64, input: &RestInput) -> Vec<RestEffect> {
         let idle_since = input.last_agent_ms.max(input.last_human_ms);
         let idle = now_ms.saturating_sub(idle_since);
-        let next = if idle >= self.cfg.deep_after_ms { RestState::Deep }
-            else if idle >= self.cfg.light_after_ms { RestState::Light } else { RestState::Active };
+        let next = if idle >= self.cfg.deep_after_ms {
+            RestState::Deep
+        } else if idle >= self.cfg.light_after_ms {
+            RestState::Light
+        } else {
+            RestState::Active
+        };
         let mut effects = Vec::new();
         if next != self.state {
             match (self.state, next) {
                 (RestState::Deep, _) => effects.push(RestEffect::ResumeBrowser),
                 (_, RestState::Deep) => effects.push(RestEffect::PauseBrowser),
-                (_, RestState::Light) => {},
-                _ => {},
+                (_, RestState::Light) => {}
+                _ => {}
             }
             self.state = next;
         }
         for tab in &input.tabs {
             let heavy = tab.memory_mb > self.cfg.heavy_bg_mb
-                && tab.background_since_ms.is_some_and(|at| now_ms.saturating_sub(at) >= self.cfg.heavy_bg_for_ms);
-            if heavy { self.heavy_since.entry(tab.id).or_insert(now_ms); } else { self.heavy_since.remove(&tab.id); }
+                && tab
+                    .background_since_ms
+                    .is_some_and(|at| now_ms.saturating_sub(at) >= self.cfg.heavy_bg_for_ms);
+            if heavy && !tab.human_control {
+                effects.push(RestEffect::Discard(tab.id));
+                self.proposals.remove(&tab.id);
+                continue;
+            }
             if tab.memory_mb > self.cfg.kill_tab_mb {
                 if !tab.human_control {
-                    if let Some(proposal) = self.proposals.get(&tab.id) {
-                        if now_ms >= proposal.expires_at_ms {
-                            effects.push(RestEffect::Discard(tab.id));
-                            self.proposals.remove(&tab.id);
-                        }
-                    } else {
-                        let proposal = Proposal { id: format!("p{}-{}", tab.id, now_ms), tab: tab.id,
-                            expires_at_ms: now_ms.saturating_add(self.cfg.proposal_ttl_ms), reason: "memory_limit".into() };
-                        self.proposals.insert(tab.id, proposal.clone());
-                        effects.push(RestEffect::Propose(proposal));
-                    }
+                    effects.push(RestEffect::Discard(tab.id));
+                    self.proposals.remove(&tab.id);
                 }
                 continue;
             }
@@ -147,8 +161,12 @@ impl RestMachine {
                 if heavy {
                     effects.push(RestEffect::Discard(tab.id));
                 } else if !self.proposals.contains_key(&tab.id) {
-                    let proposal = Proposal { id: format!("p{}-{}", tab.id, now_ms), tab: tab.id,
-                        expires_at_ms: now_ms.saturating_add(self.cfg.proposal_ttl_ms), reason: "deep_rest".into() };
+                    let proposal = Proposal {
+                        id: format!("p{}-{}", tab.id, now_ms),
+                        tab: tab.id,
+                        expires_at_ms: now_ms.saturating_add(self.cfg.proposal_ttl_ms),
+                        reason: "deep_rest".into(),
+                    };
                     self.proposals.insert(tab.id, proposal.clone());
                     effects.push(RestEffect::Propose(proposal));
                 } else if let Some(proposal) = self.proposals.get(&tab.id) {
@@ -159,7 +177,8 @@ impl RestMachine {
                 }
             }
         }
-        self.proposals.retain(|tab, _| input.tabs.iter().any(|item| item.id == *tab));
+        self.proposals
+            .retain(|tab, _| input.tabs.iter().any(|item| item.id == *tab));
         effects
     }
 }
