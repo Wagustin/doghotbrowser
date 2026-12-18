@@ -95,11 +95,11 @@ First run (`gh workflow run it-8.yml --ref wave/fin-5`, run 50379159458, commit
 - The official MCP client lists the 11 tools and then fails on `call_tool("view")`;
   the first run only showed the `ExceptionGroup` wrapper, so the client now
   flattens sub-exceptions for the next run.
-- Later runs (same commit family, run 50381012208 is the reference full run):
-  runs 50379681622 and 50380554373 are covered above or below; runs 50380107240
-  and 50380554373 failed at `healthz` because the Chromium CDP `Browser.getVersion`
-  handshake timed out at startup (service startup race, outside this brief;
-  `errors` recorded it, no script exception).
+- Later runs: 50379681622 (MCP client reports `CDP pipe failed: Broken pipe`
+  after the restart, the same finding as below); 50380107240 and 50380554373 failed
+  at `healthz` because the Chromium CDP `Browser.getVersion` handshake timed out at
+  startup. That is a service startup race outside this brief; `errors` recorded it
+  and no script exception occurred.
 - Reference run 50381012208: after the forced Chromium kill, `chromium_recovered`
   is true, but every MCP call after the restart (`navigate`, `view`, and the
   official client's `view`) returns `CDP pipe failed: Broken pipe (os error 32)`.
