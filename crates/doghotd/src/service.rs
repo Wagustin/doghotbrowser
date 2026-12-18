@@ -55,7 +55,8 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         width: settings.width,
         height: settings.height,
         depth: 24,
-    })?;
+    })
+    .map_err(|error| format!("start Xvnc: {error:?}"))?;
     for _ in 0..50 {
         if let Ok(display) = doghot_x11::input::Display::connect(xvnc.display_name()) {
             drop(display);
@@ -118,15 +119,18 @@ struct AppState {
     _rest: Config,
 }
 
+#[derive(Clone)]
+struct CdpAdapter(CdpClient);
+
 #[async_trait::async_trait]
-impl CdpCall for CdpClient {
+impl CdpCall for CdpAdapter {
     async fn call(
         &self,
         session: Option<&str>,
         method: &str,
         params: Value,
     ) -> doghot_view::Result<Value> {
-        CdpClient::call(self, session, method, params)
+        self.0.call(session, method, params)
             .await
             .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
     }
@@ -152,7 +156,7 @@ async fn mcp_handler(
     }
     if request.pointer("/params/name").and_then(Value::as_str) == Some("view") {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
-        let result = match doghot_view::capture(&state.cdp, None, 1).await {
+        let result = match doghot_view::capture(&CdpAdapter(state.cdp.clone()), None, 1).await {
             Ok(view) => {
                 json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":view.to_lines()}]}})
             }
