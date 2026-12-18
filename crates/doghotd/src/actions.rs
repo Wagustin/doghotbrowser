@@ -1,5 +1,5 @@
 use crate::service::CdpAdapter;
-use doghot_proto::{Element, View};
+use doghot_proto::View;
 use serde_json::{json, Value};
 use std::sync::Arc;
 pub async fn run(
