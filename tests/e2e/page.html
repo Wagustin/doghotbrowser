@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>doghot e2e</title>
+<form><label>Mensaje <input id="message" autocomplete="off"></label></form>
+<pre id="events"></pre>
+<script>
+const events = [];
+for (const name of ["mousemove", "mousedown", "input"]) {
+  addEventListener(name, event => {
+    events.push({name, trusted: event.isTrusted, value: event.target.value || ""});
+    document.querySelector("#events").textContent = JSON.stringify(events);
+  });
+}
+</script>
