@@ -3,7 +3,7 @@ name: Runtime image test
 on:
   workflow_dispatch:
   push:
-    branches: [wave/q-img]
+    branches: [wave/fin-6b]
     paths:
       - Dockerfile
       - .dockerignore
@@ -35,15 +35,14 @@ jobs:
           docker build --build-arg BIN=docker/doghot-test-bin -t doghot:test .
       - name: Verify runtime
         run: |
-          # Chromium's user-namespaced sandbox needs unprivileged user
-          # namespaces; on Debian trixie the default Docker seccomp profile
-          # blocks the required clone with CLONE_NEWUSER, so the container is
-          # launched with --security-opt seccomp=unconfined.
+          # Baseline currently known to work; the security matrix is pending.
           docker run -d --name doghot-test \
             --user 10001:10001 \
             --security-opt seccomp=unconfined \
+            --shm-size=1g \
+            -e DOGHOT_TOKEN_AGENT=a -e DOGHOT_TOKEN_HUMAN=h \
             -v doghot-test-data:/data \
-            -p 7300:7300 doghot:test
+            -p 127.0.0.1:7300:7300 doghot:test
           mkdir -p artifacts
           trap 'docker logs doghot-test > artifacts/container.log 2>&1 || true
             docker inspect doghot-test > artifacts/container-inspect.json 2>&1 || true

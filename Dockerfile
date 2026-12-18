@@ -9,7 +9,8 @@ ARG BIN=target/release/doghot
 ARG CHROMIUM_VERSION=informational
 
 ENV DOGHOT_DISPLAY=:0 \
-    DOGHOT_SCREEN=1280x800x24 \
+    DOGHOT_WINDOW_SIZE=1280x800 \
+    DOGHOT_CHROMIUM=/usr/bin/chromium \
     DOGHOT_HTTP_ADDR=0.0.0.0:7300 \
     DOGHOT_DATA_DIR=/data \
     DOGHOT_PROFILE_DIR=/data/profile \
