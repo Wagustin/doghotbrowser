@@ -209,17 +209,9 @@ def core():
     checks["view"] = bool(raw)
     checks["view_has_textbox"] = has_textbox(view)
 
-    typed = call("type", {"text": "hola ñandú", "wpm": 300}, 2)
-    checks["type"] = ok(typed)
-    time.sleep(.5)
-    raw, view = view_now()
+    # Keyboard focus follows the pointer and Chromium has no window manager to
+    # activate it, so (as an agent would) click the field before typing.
     field = find_element(view, "textbox", "Mensaje")
-    events, _ = parse_events(view)
-    last_input = next((e for e in reversed(events) if e.get("name") == "input"), {})
-    checks["typed_text_visible"] = (
-        (field is not None and field["value"] == "hola ñandú")
-        or last_input.get("value") == "hola ñandú")
-
     checks["click"] = False
     if field:
         checks["click"] = ok(call("click", {"target": f"#{field['id']}"}, 3))
@@ -228,6 +220,18 @@ def core():
     events, raw_events = parse_events(view)
     checks["click_hit_target"] = any(
         e.get("name") == "mousedown" and e.get("target") == "message" for e in events)
+
+    typed = call("type", {"text": "hola ñandú", "wpm": 300}, 2)
+    checks["type"] = ok(typed)
+    time.sleep(.5)
+    raw, view = view_now()
+    field = find_element(view, "textbox", "Mensaje")
+    events2, _ = parse_events(view)
+    last_input = next((e for e in reversed(events2) if e.get("name") == "input"), {})
+    checks["typed_text_visible"] = (
+        (field is not None and field["value"] == "hola ñandú")
+        or last_input.get("value") == "hola ñandú")
+    events = events2 or events
     names = [e.get("name") for e in events]
     mousemove = names.index("mousemove") if "mousemove" in names else None
     mousedown = names.index("mousedown") if "mousedown" in names else None
