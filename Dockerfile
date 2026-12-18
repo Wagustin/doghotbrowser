@@ -1,8 +1,9 @@
 # Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
 #
-# Sandbox results are recorded by .github/workflows/image-test.yml.
-# Recommended launch options are kept in sync with the least-permissive
-# combination that passes there (custom seccomp profile or Docker default).
+# The CI security matrix compares Docker's default seccomp profile and
+# docker/seccomp-doghot.json, each with AppArmor confined and unconfined.
+# Example after CI confirms the matrix: docker run --security-opt
+# seccomp=/path/to/seccomp-doghot.json --shm-size=1g doghot:latest
 FROM debian:trixie-slim
 
 ARG BIN=target/release/doghot
