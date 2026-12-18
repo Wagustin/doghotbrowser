@@ -1,0 +1,26 @@
+name: wave-5 rest integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [wave/5]
+permissions:
+  contents: read
+concurrency:
+  group: it-5-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server chromium xdotool
+      - run: Xvnc :99 -SecurityTypes None -rfbport 5999 >/tmp/xvnc.log 2>&1 & sleep 2
+      - run: python3 bench/rest.py
+        env:
+          DISPLAY: :99
+      - run: cargo test -p doghot-rest --locked -- --ignored
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rest-bench
+          path: bench-out.json
