@@ -160,8 +160,7 @@ mod tests {
         let speeds: Vec<f32> = path
             .windows(2)
             .map(|w| {
-                (w[1].x - w[0].x).hypot(w[1].y - w[0].y)
-                    / (w[1].t_ms - w[0].t_ms).max(1) as f32
+                (w[1].x - w[0].x).hypot(w[1].y - w[0].y) / (w[1].t_ms - w[0].t_ms).max(1) as f32
             })
             .collect();
         let peak = speeds
