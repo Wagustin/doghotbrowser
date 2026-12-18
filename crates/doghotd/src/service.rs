@@ -86,6 +86,12 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     );
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
+    let targets = cdp.call(None, "Target.getTargets", json!({})).await?;
+    let target = targets.pointer("/targetInfos").and_then(Value::as_array)
+        .and_then(|items| items.iter().find(|item| item["type"] == "page"))
+        .and_then(|item| item["targetId"].as_str()).ok_or("no browser page target")?;
+    let attached = cdp.call(None, "Target.attachToTarget", json!({"targetId":target,"flatten":true})).await?;
+    let session = attached["sessionId"].as_str().ok_or("target attach returned no session")?.to_owned();
     let _browser_pid = browser.child_id().ok_or("Chromium process unavailable")?;
     crate::rest_runtime::start(_browser_pid as i32);
     tokio::spawn(async move {
@@ -115,6 +121,7 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         .route("/control", post(control_handler))
         .with_state(AppState {
             cdp,
+            session,
             display,
             tokens: Tokens::new(
                 std::env::var("DOGHOT_AGENT_TOKEN").unwrap_or_default(),
@@ -133,6 +140,7 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 #[derive(Clone)]
 struct AppState {
     cdp: CdpClient,
+    session: String,
     display: Arc<doghot_x11::input::Display>,
     tokens: Tokens,
     rfb: RfbHub,
@@ -140,7 +148,7 @@ struct AppState {
 }
 
 #[derive(Clone)]
-pub(crate) struct CdpAdapter(pub(crate) CdpClient);
+pub(crate) struct CdpAdapter(pub(crate) CdpClient, pub(crate) String);
 
 #[async_trait::async_trait]
 impl CdpCall for CdpAdapter {
@@ -151,7 +159,7 @@ impl CdpCall for CdpAdapter {
         params: Value,
     ) -> doghot_view::Result<Value> {
         self.0
-            .call(session, method, params)
+            .call(session.or(Some(&self.1)), method, params)
             .await
             .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
     }
@@ -185,7 +193,7 @@ async fn mcp_handler(
             .pointer("/params/arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let result = match crate::actions::run(&state.cdp, &state.display, name, &args).await {
+        let result = match crate::actions::run(&state.cdp, &state.session, &state.display, name, &args).await {
             Ok(text) => {
                 json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}]}})
             }

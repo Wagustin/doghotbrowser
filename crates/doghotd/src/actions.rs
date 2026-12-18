@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 pub async fn run(
     cdp: &doghot_cdp::CdpClient,
+    session: &str,
     display: &Arc<doghot_x11::input::Display>,
     name: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let adapter = CdpAdapter(cdp.clone());
+    let adapter = CdpAdapter(cdp.clone(), session.to_owned());
     match name {
         "view" => {
             return doghot_view::capture(&adapter, None, 1)
@@ -19,7 +20,7 @@ pub async fn run(
         }
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
-            cdp.call(None, "Page.navigate", json!({"url":url}))
+            cdp.call(Some(session), "Page.navigate", json!({"url":url}))
                 .await
                 .map_err(|e| e.to_string())?;
         }
@@ -28,7 +29,17 @@ pub async fn run(
                 .call(None, "Target.getTargets", json!({}))
                 .await
                 .map_err(|e| e.to_string())?;
-            return Ok(result.to_string());
+            let targets = result["targetInfos"].as_array().ok_or("invalid target list")?;
+            match args["operation"].as_str().unwrap_or("list") {
+                "activate" | "close" => {
+                    let index = args["id"].as_u64().ok_or("tab id is required")? as usize;
+                    let target = targets.iter().filter(|item| item["type"] == "page").nth(index).and_then(|item| item["targetId"].as_str()).ok_or("tab not found")?;
+                    let method = if args["operation"] == "activate" { "Target.activateTarget" } else { "Target.closeTarget" };
+                    cdp.call(None, method, json!({"targetId":target})).await.map_err(|e| e.to_string())?;
+                }
+                "list" => return Ok(result.to_string()),
+                _ => return Err("tabs operation must be list, activate or close".into()),
+            }
         }
         "wait" => {
             tokio::time::sleep(std::time::Duration::from_millis(

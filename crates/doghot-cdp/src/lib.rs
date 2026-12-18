@@ -50,6 +50,8 @@ impl Allowlist {
             "Page.setWebLifecycleState",
             "Target.setDiscoverTargets",
             "Target.getTargets",
+            "Target.activateTarget",
+            "Target.closeTarget",
             "Target.attachToTarget",
             "Target.detachFromTarget",
             "Target.setAutoAttach",
