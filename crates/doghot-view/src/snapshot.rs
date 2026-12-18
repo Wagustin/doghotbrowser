@@ -117,8 +117,8 @@ pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<Te
                 }
             }
             found.push((
-                y - sy,
-                x - sx,
+                y - geometry.scroll_y,
+                x - geometry.scroll_x,
                 Element {
                     id: 0,
                     role: r,
