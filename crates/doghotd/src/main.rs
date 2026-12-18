@@ -2,8 +2,6 @@ mod auth;
 mod ctl;
 mod http;
 mod mcp;
-// The daemon loop is wired in wave 6; keep this wave's tested adapter available.
-#[allow(dead_code)]
 mod rest;
 mod rfb;
 mod supervisor;
@@ -15,15 +13,25 @@ fn main() {
             eprintln!("doghot ctl: {error}");
             std::process::exit(1);
         }
-    } else if args.first().map(String::as_str) == Some("serve-mcp") {
-        if let Err(error) = mcp::serve("127.0.0.1:7300") {
-            eprintln!("doghot MCP: {error}");
+    } else if args.first().map(String::as_str) == Some("serve") {
+        let config = args
+            .windows(2)
+            .find(|pair| pair[0] == "--config")
+            .map(|pair| pair[1].as_str())
+            .unwrap_or("doghot.toml");
+        if let Err(error) = service::serve(config) {
+            eprintln!("doghot serve: {error}");
             std::process::exit(1);
         }
     } else if args.first().map(String::as_str) == Some("--version") {
         println!("doghot {}", env!("CARGO_PKG_VERSION"));
+    } else {
+        eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot --version");
+        std::process::exit(2);
     }
 }
+
+mod service;
 
 #[cfg(test)]
 mod tests {

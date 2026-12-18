@@ -1,9 +1,6 @@
-#![allow(dead_code)]
-
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde_json::{json, Value};
 use std::{
-    net::SocketAddr,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -29,7 +26,7 @@ impl HealthState {
         }
     }
 
-    fn status(&self) -> Value {
+    pub fn status(&self) -> Value {
         let writable = profile_writable(&self.profile);
         json!({
             "xvnc": self.xvnc_running.load(Ordering::Relaxed),
@@ -62,11 +59,6 @@ async fn healthz(State(state): State<HealthState>) -> impl IntoResponse {
 
 async fn status(State(state): State<HealthState>) -> Json<Value> {
     Json(state.status())
-}
-
-pub async fn serve(address: SocketAddr, state: HealthState) -> std::io::Result<()> {
-    let listener = tokio::net::TcpListener::bind(address).await?;
-    axum::serve(listener, router(state)).await
 }
 
 fn profile_writable(path: &std::path::Path) -> bool {

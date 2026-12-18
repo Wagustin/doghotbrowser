@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use doghot_cdp::{Allowlist, CdpClient};
 use std::{
     collections::VecDeque,

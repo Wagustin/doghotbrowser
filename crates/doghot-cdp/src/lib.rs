@@ -74,6 +74,7 @@ struct Inner {
     events: broadcast::Sender<CdpEvent>,
 }
 
+#[derive(Clone)]
 pub struct CdpClient(Arc<Inner>);
 
 impl CdpClient {
