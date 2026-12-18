@@ -29,13 +29,26 @@ pub async fn run(
                 .call(None, "Target.getTargets", json!({}))
                 .await
                 .map_err(|e| e.to_string())?;
-            let targets = result["targetInfos"].as_array().ok_or("invalid target list")?;
+            let targets = result["targetInfos"]
+                .as_array()
+                .ok_or("invalid target list")?;
             match args["operation"].as_str().unwrap_or("list") {
                 "activate" | "close" => {
                     let index = args["id"].as_u64().ok_or("tab id is required")? as usize;
-                    let target = targets.iter().filter(|item| item["type"] == "page").nth(index).and_then(|item| item["targetId"].as_str()).ok_or("tab not found")?;
-                    let method = if args["operation"] == "activate" { "Target.activateTarget" } else { "Target.closeTarget" };
-                    cdp.call(None, method, json!({"targetId":target})).await.map_err(|e| e.to_string())?;
+                    let target = targets
+                        .iter()
+                        .filter(|item| item["type"] == "page")
+                        .nth(index)
+                        .and_then(|item| item["targetId"].as_str())
+                        .ok_or("tab not found")?;
+                    let method = if args["operation"] == "activate" {
+                        "Target.activateTarget"
+                    } else {
+                        "Target.closeTarget"
+                    };
+                    cdp.call(None, method, json!({"targetId":target}))
+                        .await
+                        .map_err(|e| e.to_string())?;
                 }
                 "list" => return Ok(result.to_string()),
                 _ => return Err("tabs operation must be list, activate or close".into()),
