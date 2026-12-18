@@ -1,13 +1,14 @@
 //! XTest input on the connected X display.
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use x11rb::{
     connection::Connection,
     protocol::{
-        xproto::{ConnectionExt, Window},
+        xproto::{ConnectionExt, InputFocus, Window},
         xtest::ConnectionExt as XTestExt,
     },
     rust_connection::RustConnection,
 };
+mod keyboard;
 
 #[derive(Debug)]
 pub enum Error {
@@ -22,6 +23,7 @@ pub struct Display {
     pub(crate) connection: Arc<RustConnection>,
     pub(crate) screen_num: usize,
     pub(crate) root: Window,
+    keyboard: Mutex<keyboard::KeyboardMap>,
 }
 
 impl Display {
@@ -33,6 +35,7 @@ impl Display {
             connection: Arc::new(connection),
             screen_num,
             root,
+            keyboard: Mutex::new(keyboard::KeyboardMap::default()),
         })
     }
 
@@ -56,34 +59,28 @@ impl Display {
         let _ = self.connection.flush();
     }
 
-    /// Sends an X keysym. Unicode keysyms use the standard `0x01000000 | codepoint` form.
-    pub fn key(&self, keysym: u32, down: bool) {
-        let setup = self.connection.setup();
-        let count = setup.max_keycode.saturating_sub(setup.min_keycode) + 1;
-        if let Ok(cookie) = self
-            .connection
-            .get_keyboard_mapping(setup.min_keycode, count)
-        {
+    pub fn pointer(&self) -> (i32, i32) {
+        self.connection
+            .query_pointer(self.root)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| (i32::from(r.root_x), i32::from(r.root_y)))
+            .unwrap_or((0, 0))
+    }
+
+    pub fn focus_under_pointer(&self) {
+        if let Ok(cookie) = self.connection.query_pointer(self.root) {
             if let Ok(reply) = cookie.reply() {
-                if let Some(index) = reply.keysyms.iter().position(|symbol| *symbol == keysym) {
-                    let keycode =
-                        setup.min_keycode + (index / reply.keysyms_per_keycode as usize) as u8;
-                    let _ = self.connection.xtest_fake_input(
-                        if down { 2 } else { 3 },
-                        keycode,
-                        0,
-                        self.root,
-                        0,
-                        0,
-                        0,
-                    );
+                if reply.child != 0 {
+                    let _ = self
+                        .connection
+                        .set_input_focus(InputFocus::PARENT, reply.child, 0u32);
                     let _ = self.connection.flush();
                 }
             }
         }
     }
 
-    /// Uses XTest wheel buttons, one press/release per requested notch.
     pub fn scroll(&self, dx: i32, dy: i32) {
         for _ in 0..dx.unsigned_abs().min(100) {
             self.button(if dx < 0 { 6 } else { 7 }, true);
