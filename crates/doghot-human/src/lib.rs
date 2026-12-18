@@ -157,7 +157,8 @@ mod tests {
         assert!(path.iter().any(|p| (p.y - p.x / 3.0).abs() > chord * 0.01));
         let expected = 80.0 + 120.0 * (chord / 40.0 + 1.0).log2();
         assert!((path[path.len() - 2].t_ms as f32 - expected).abs() <= expected * 0.25);
-        let speeds: Vec<f32> = path
+        let movement = &path[..path.len() - 1];
+        let speeds: Vec<f32> = movement
             .windows(2)
             .map(|w| {
                 (w[1].x - w[0].x).hypot(w[1].y - w[0].y) / (w[1].t_ms - w[0].t_ms).max(1) as f32
