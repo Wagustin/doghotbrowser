@@ -1,4 +1,5 @@
 use std::{
+    io::{BufRead, BufReader},
     path::PathBuf,
     process::{Child, Command, Stdio},
 };
@@ -54,8 +55,16 @@ impl XvncServer {
             .arg("None")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()?;
+        let mut child = child;
+        if let Some(stderr) = child.stderr.take() {
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(std::result::Result::ok) {
+                    eprintln!("xvnc: {line}");
+                }
+            });
+        }
         Ok(Self {
             child,
             display: cfg.display.clone(),

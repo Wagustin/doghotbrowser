@@ -1,6 +1,7 @@
 use doghot_cdp::{Allowlist, CdpClient};
 use std::{
     collections::VecDeque,
+    io::{BufRead, BufReader},
     os::fd::{FromRawFd, RawFd},
     os::unix::process::CommandExt,
     path::PathBuf,
@@ -67,7 +68,7 @@ impl BrowserSupervisor {
             .env("DISPLAY", &self.cfg.display)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         let child_fds = [to_chrome.0, from_chrome.1];
         let all_fds = [to_chrome.0, to_chrome.1, from_chrome.0, from_chrome.1];
         // Chromium requires its private debugging protocol on descriptors 3 and 4.
@@ -86,6 +87,13 @@ impl BrowserSupervisor {
             });
         }
         self.child = Some(command.spawn()?);
+        if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(std::result::Result::ok) {
+                    eprintln!("chromium: {line}");
+                }
+            });
+        }
         // Parent owns only the command writer and response reader.
         unsafe {
             libc::close(to_chrome.0);

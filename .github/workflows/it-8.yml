@@ -1,8 +1,8 @@
-name: wave-8 end-to-end
+name: wave-9e end-to-end
 on:
   workflow_dispatch:
   push:
-    branches: [wave/8a]
+    branches: [wave/9e]
 permissions:
   contents: read
 concurrency:
@@ -14,7 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server chromium xdotool
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server xdotool
+      - run: command -v google-chrome-stable
       - run: cargo build --locked -p doghotd
       - run: python3 bench/e2e.py
         env:

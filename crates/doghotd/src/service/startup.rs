@@ -56,6 +56,16 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     );
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
+    cdp.call(None, "Browser.getVersion", json!({}))
+        .await
+        .map_err(|error| {
+            let status = browser
+                .child_id()
+                .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/stat")).ok())
+                .map(|stat| format!("; Chromium process stat: {}", stat.trim()))
+                .unwrap_or_default();
+            format!("Chromium CDP startup handshake failed: {error}{status}; check browser binary, DISPLAY, sandbox policy, and pipe descriptors")
+        })?;
     let targets = cdp.call(None, "Target.getTargets", json!({})).await?;
     let target = targets
         .pointer("/targetInfos")
