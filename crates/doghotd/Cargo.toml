@@ -15,5 +15,5 @@ tokio.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 axum.workspace = true
-doghot-cdp = { path = "../doghot-cdp" }
-doghot-x11 = { path = "../doghot-x11" }
+doghot-cdp = { path = "../doghot-cdp", version = "0.0.1" }
+doghot-x11 = { path = "../doghot-x11", version = "0.0.1" }
