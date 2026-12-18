@@ -14,13 +14,26 @@ impl Display {
         let screen = &self.connection.setup().roots[self.screen_num];
         let width = u32::from(screen.width_in_pixels);
         let height = u32::from(screen.height_in_pixels);
-        let image = self.connection.get_image(
-            ImageFormat::Z_PIXMAP, self.root, 0, 0,
-            screen.width_in_pixels, screen.height_in_pixels, u32::MAX,
-        ).map_err(|e| Error::Reply(e.to_string()))?
-            .reply().map_err(|e| Error::Reply(e.to_string()))?;
+        let image = self
+            .connection
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                self.root,
+                0,
+                0,
+                screen.width_in_pixels,
+                screen.height_in_pixels,
+                u32::MAX,
+            )
+            .map_err(|e| Error::Reply(e.to_string()))?
+            .reply()
+            .map_err(|e| Error::Reply(e.to_string()))?;
         let depth = screen.root_depth;
-        let bpp = self.connection.setup().pixmap_formats.iter()
+        let bpp = self
+            .connection
+            .setup()
+            .pixmap_formats
+            .iter()
             .find(|format| format.depth == depth)
             .map(|format| format.bits_per_pixel)
             .unwrap_or(32);
@@ -35,13 +48,25 @@ impl Display {
                     return Err(Error::Reply("truncated X image".into()));
                 }
                 let (red, green, blue) = if little_endian {
-                    (image.data[offset + 2], image.data[offset + 1], image.data[offset])
+                    (
+                        image.data[offset + 2],
+                        image.data[offset + 1],
+                        image.data[offset],
+                    )
                 } else {
-                    (image.data[offset + 1], image.data[offset + 2], image.data[offset + 3])
+                    (
+                        image.data[offset + 1],
+                        image.data[offset + 2],
+                        image.data[offset + 3],
+                    )
                 };
                 rgba.extend_from_slice(&[red, green, blue, 255]);
             }
         }
-        Ok(Frame { width, height, rgba })
+        Ok(Frame {
+            width,
+            height,
+            rgba,
+        })
     }
 }

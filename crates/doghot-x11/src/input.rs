@@ -2,7 +2,10 @@
 use std::sync::Arc;
 use x11rb::{
     connection::Connection,
-    protocol::{xproto::{ConnectionExt, Window}, xtest::ConnectionExt as XTestExt},
+    protocol::{
+        xproto::{ConnectionExt, Window},
+        xtest::ConnectionExt as XTestExt,
+    },
     rust_connection::RustConnection,
 };
 
@@ -23,20 +26,32 @@ pub struct Display {
 
 impl Display {
     pub fn connect(name: &str) -> Result<Self> {
-        let (connection, screen_num) = x11rb::connect(Some(name))
-            .map_err(|e| Error::Connect(e.to_string()))?;
+        let (connection, screen_num) =
+            x11rb::connect(Some(name)).map_err(|e| Error::Connect(e.to_string()))?;
         let root = connection.setup().roots[screen_num].root;
-        Ok(Self { connection: Arc::new(connection), screen_num, root })
+        Ok(Self {
+            connection: Arc::new(connection),
+            screen_num,
+            root,
+        })
     }
 
     pub fn move_to(&self, x: i32, y: i32) {
-        let _ = self.connection.xtest_fake_input(6, 0, 0, self.root, x as i16, y as i16, 0);
+        let _ = self
+            .connection
+            .xtest_fake_input(6, 0, 0, self.root, x as i16, y as i16, 0);
         let _ = self.connection.flush();
     }
 
     pub fn button(&self, button: u8, down: bool) {
         let _ = self.connection.xtest_fake_input(
-            if down { 4 } else { 5 }, button, 0, self.root, 0, 0, 0,
+            if down { 4 } else { 5 },
+            button,
+            0,
+            self.root,
+            0,
+            0,
+            0,
         );
         let _ = self.connection.flush();
     }
@@ -45,13 +60,22 @@ impl Display {
     pub fn key(&self, keysym: u32, down: bool) {
         let setup = self.connection.setup();
         let count = setup.max_keycode.saturating_sub(setup.min_keycode) + 1;
-        if let Ok(reply) = self.connection.get_keyboard_mapping(setup.min_keycode, count)
+        if let Ok(reply) = self
+            .connection
+            .get_keyboard_mapping(setup.min_keycode, count)
             .and_then(|cookie| cookie.reply())
         {
             if let Some(index) = reply.keysyms.iter().position(|symbol| *symbol == keysym) {
-                let keycode = setup.min_keycode + (index / reply.keysyms_per_keycode as usize) as u8;
+                let keycode =
+                    setup.min_keycode + (index / reply.keysyms_per_keycode as usize) as u8;
                 let _ = self.connection.xtest_fake_input(
-                    if down { 2 } else { 3 }, keycode, 0, self.root, 0, 0, 0,
+                    if down { 2 } else { 3 },
+                    keycode,
+                    0,
+                    self.root,
+                    0,
+                    0,
+                    0,
                 );
                 let _ = self.connection.flush();
             }

@@ -44,8 +44,14 @@ pub fn mouse_path(from: Point, to: Point, target_w: f32, seed: u64) -> Vec<Timed
     let count = ((duration as f32 / 12.0).ceil() as usize).clamp(8, 100);
     let bend = (random(&mut rng) - 0.5) * distance.max(1.0) * 0.12;
     let normal = (-dy / distance.max(1.0), dx / distance.max(1.0));
-    let c1 = Point { x: from.x + dx / 3.0 + normal.0 * bend, y: from.y + dy / 3.0 + normal.1 * bend };
-    let c2 = Point { x: from.x + dx * 2.0 / 3.0 + normal.0 * bend, y: from.y + dy * 2.0 / 3.0 + normal.1 * bend };
+    let c1 = Point {
+        x: from.x + dx / 3.0 + normal.0 * bend,
+        y: from.y + dy / 3.0 + normal.1 * bend,
+    };
+    let c2 = Point {
+        x: from.x + dx * 2.0 / 3.0 + normal.0 * bend,
+        y: from.y + dy * 2.0 / 3.0 + normal.1 * bend,
+    };
     let overshoot = if distance > width * 2.0 { 1.025 } else { 1.0 };
     let mut points = Vec::with_capacity(count + 2);
     for i in 0..=count {
@@ -54,14 +60,26 @@ pub fn mouse_path(from: Point, to: Point, target_w: f32, seed: u64) -> Vec<Timed
         let scale = if i == count { overshoot } else { 1.0 };
         let v = t * scale;
         let one = 1.0 - v;
-        let x = one.powi(3) * from.x + 3.0 * one.powi(2) * v * c1.x
-            + 3.0 * one * v.powi(2) * c2.x + v.powi(3) * to.x;
-        let y = one.powi(3) * from.y + 3.0 * one.powi(2) * v * c1.y
-            + 3.0 * one * v.powi(2) * c2.y + v.powi(3) * to.y;
-        points.push(TimedPoint { x, y, t_ms: (duration as f32 * u).round() as u32 });
+        let x = one.powi(3) * from.x
+            + 3.0 * one.powi(2) * v * c1.x
+            + 3.0 * one * v.powi(2) * c2.x
+            + v.powi(3) * to.x;
+        let y = one.powi(3) * from.y
+            + 3.0 * one.powi(2) * v * c1.y
+            + 3.0 * one * v.powi(2) * c2.y
+            + v.powi(3) * to.y;
+        points.push(TimedPoint {
+            x,
+            y,
+            t_ms: (duration as f32 * u).round() as u32,
+        });
     }
     if overshoot > 1.0 {
-        points.push(TimedPoint { x: to.x, y: to.y, t_ms: duration + 24 });
+        points.push(TimedPoint {
+            x: to.x,
+            y: to.y,
+            t_ms: duration + 24,
+        });
     }
     points
 }
@@ -71,14 +89,26 @@ pub fn typing_plan(text: &str, wpm: u32, seed: u64) -> Vec<KeyEvent> {
     let mut rng = seed.max(1);
     let median = 60_000.0 / (wpm.max(1) as f32 * 5.0);
     let mut now = 0_u32;
-    text.chars().map(|ch| {
-        let jitter = 0.82 + random(&mut rng) * 0.36;
-        let punctuation = if ch.is_whitespace() { 1.18 } else if ",.!?:;¿¡".contains(ch) { 1.45 } else { 1.0 };
-        now += (median * jitter * punctuation).round() as u32;
-        let event = KeyEvent { ch, down_ms: now, hold_ms: 70 + (random(&mut rng) * 51.0) as u32 };
-        now += event.hold_ms;
-        event
-    }).collect()
+    text.chars()
+        .map(|ch| {
+            let jitter = 0.82 + random(&mut rng) * 0.36;
+            let punctuation = if ch.is_whitespace() {
+                1.18
+            } else if ",.!?:;¿¡".contains(ch) {
+                1.45
+            } else {
+                1.0
+            };
+            now += (median * jitter * punctuation).round() as u32;
+            let event = KeyEvent {
+                ch,
+                down_ms: now,
+                hold_ms: 70 + (random(&mut rng) * 51.0) as u32,
+            };
+            now += event.hold_ms;
+            event
+        })
+        .collect()
 }
 
 /// Splits wheel movement into deterministic bursts of three to eight notches.
@@ -89,13 +119,18 @@ pub fn scroll_plan(delta: i32, seed: u64) -> Vec<ScrollStep> {
     while remaining != 0 {
         let size = 3 + (random(&mut rng) * 6.0) as i32;
         let amount = remaining.signum() * remaining.abs().min(size);
-        steps.push(ScrollStep { delta: amount, delay_ms: 45 + (random(&mut rng) * 76.0) as u32 });
+        steps.push(ScrollStep {
+            delta: amount,
+            delay_ms: 45 + (random(&mut rng) * 76.0) as u32,
+        });
         remaining -= amount;
     }
     steps
 }
 
-pub fn version() -> &'static str { env!("CARGO_PKG_VERSION") }
+pub fn version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
 
 #[cfg(test)]
 mod tests {
@@ -103,16 +138,38 @@ mod tests {
 
     #[test]
     fn deterministic_curved_fitts_path_and_unimodal_speed() {
-        let path = mouse_path(Point { x: 0.0, y: 0.0 }, Point { x: 300.0, y: 100.0 }, 40.0, 8);
-        assert_eq!(path, mouse_path(Point { x: 0.0, y: 0.0 }, Point { x: 300.0, y: 100.0 }, 40.0, 8));
+        let path = mouse_path(
+            Point { x: 0.0, y: 0.0 },
+            Point { x: 300.0, y: 100.0 },
+            40.0,
+            8,
+        );
+        assert_eq!(
+            path,
+            mouse_path(
+                Point { x: 0.0, y: 0.0 },
+                Point { x: 300.0, y: 100.0 },
+                40.0,
+                8
+            )
+        );
         let chord = 316.23_f32;
         assert!(path.iter().any(|p| (p.y - p.x / 3.0).abs() > chord * 0.01));
         let expected = 80.0 + 120.0 * (chord / 40.0 + 1.0).log2();
         assert!((path[path.len() - 2].t_ms as f32 - expected).abs() <= expected * 0.25);
-        let speeds: Vec<f32> = path.windows(2).map(|w| {
-            (w[1].x - w[0].x).hypot(w[1].y - w[0].y) / (w[1].t_ms - w[0].t_ms).max(1) as f32
-        }).collect();
-        let peak = speeds.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+        let speeds: Vec<f32> = path
+            .windows(2)
+            .map(|w| {
+                (w[1].x - w[0].x).hypot(w[1].y - w[0].y)
+                    / (w[1].t_ms - w[0].t_ms).max(1) as f32
+            })
+            .collect();
+        let peak = speeds
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap()
+            .0;
         assert!(speeds[..peak].windows(2).all(|w| w[0] <= w[1] + 0.01));
         assert!(speeds[peak..].windows(2).all(|w| w[0] + 0.01 >= w[1]));
     }
@@ -122,7 +179,10 @@ mod tests {
         let text = "ñandú, ¿qué tal? Ünïcode";
         let plan = typing_plan(text, 50, 15);
         assert_eq!(plan.iter().map(|e| e.ch).collect::<String>(), text);
-        let mut gaps: Vec<u32> = plan.windows(2).map(|w| w[1].down_ms - w[0].down_ms - w[0].hold_ms).collect();
+        let mut gaps: Vec<u32> = plan
+            .windows(2)
+            .map(|w| w[1].down_ms - w[0].down_ms - w[0].hold_ms)
+            .collect();
         gaps.sort_unstable();
         assert!((180..=260).contains(&gaps[gaps.len() / 2]));
     }
