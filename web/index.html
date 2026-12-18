@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>doghotbrowser</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <aside aria-label="Panel de control">
+    <header><strong>doghot</strong><span id="connection">Desconectado</span></header>
+    <section><h2>Estado</h2><p id="status">Esperando conexión</p></section>
+    <section><h2>Reposo</h2><p id="rest">—</p></section>
+    <section><h2>Propuestas</h2><ul id="proposals"><li>Sin propuestas pendientes</li></ul></section>
+    <button id="control" type="button">Tomar control</button>
+    <label for="token">Token humano</label>
+    <input id="token" type="password" autocomplete="current-password">
+  </aside>
+  <main><iframe id="desktop" title="Escritorio Chromium" src="/vendor/novnc/vnc.html?autoconnect=false&path=vnc"></iframe></main>
+  <script src="/viewer.js"></script>
+</body>
+</html>
