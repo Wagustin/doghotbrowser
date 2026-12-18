@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[dependencies]
+doghot-proto = { version = "0.0.1", path = "../doghot-proto" }
+doghot-view = { version = "0.0.1", path = "../doghot-view" }
+serde_json.workspace = true
+
 [[bin]]
 name = "doghot"
 path = "src/main.rs"
