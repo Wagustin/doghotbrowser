@@ -60,7 +60,10 @@ impl Display {
     pub fn key(&self, keysym: u32, down: bool) {
         let setup = self.connection.setup();
         let count = setup.max_keycode.saturating_sub(setup.min_keycode) + 1;
-        if let Ok(cookie) = self.connection.get_keyboard_mapping(setup.min_keycode, count) {
+        if let Ok(cookie) = self
+            .connection
+            .get_keyboard_mapping(setup.min_keycode, count)
+        {
             if let Ok(reply) = cookie.reply() {
                 if let Some(index) = reply.keysyms.iter().position(|symbol| *symbol == keysym) {
                     let keycode =
