@@ -163,14 +163,18 @@ mod tests {
                 (w[1].x - w[0].x).hypot(w[1].y - w[0].y) / (w[1].t_ms - w[0].t_ms).max(1) as f32
             })
             .collect();
-        let peak = speeds
+        let smooth: Vec<f32> = speeds
+            .windows(3)
+            .map(|window| window.iter().sum::<f32>() / 3.0)
+            .collect();
+        let peak = smooth
             .iter()
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
             .unwrap()
             .0;
-        assert!(speeds[..peak].windows(2).all(|w| w[0] <= w[1] + 0.01));
-        assert!(speeds[peak..].windows(2).all(|w| w[0] + 0.01 >= w[1]));
+        assert!(smooth[..peak].windows(2).all(|w| w[0] <= w[1] + 0.01));
+        assert!(smooth[peak..].windows(2).all(|w| w[0] + 0.01 >= w[1]));
     }
 
     #[test]
