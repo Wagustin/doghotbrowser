@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn forbidden_methods_never_pass_allowlist() {
-        let allow = Allowlist::default();
+        let allow = Allowlist;
         for method in [
             "Runtime.enable",
             "Console.enable",
@@ -187,7 +187,7 @@ mod tests {
     async fn forbidden_call_is_rejected_before_writing_to_pipe() {
         let (client_read, _server_write) = tokio::io::duplex(64);
         let (_server_read, client_write) = tokio::io::duplex(64);
-        let client = CdpClient::from_pipe(client_read, client_write, Allowlist::default());
+        let client = CdpClient::from_pipe(client_read, client_write, Allowlist);
         assert!(matches!(
             client.call(None, "Runtime.enable", Value::Null).await,
             Err(Error::Forbidden(method)) if method == "Runtime.enable"

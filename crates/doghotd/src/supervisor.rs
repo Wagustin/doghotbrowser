@@ -96,7 +96,7 @@ impl BrowserSupervisor {
         self.cdp = Some(CdpClient::from_pipe(
             tokio::fs::File::from_std(read),
             tokio::fs::File::from_std(write),
-            Allowlist::default(),
+            Allowlist,
         ));
         Ok(())
     }
@@ -182,7 +182,7 @@ fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     args.extend(
         cfg.extra_args
             .iter()
-            .filter(|arg| arg != "--no-sandbox" && !arg.starts_with("--enable-automation"))
+            .filter(|arg| arg.as_str() != "--no-sandbox" && !arg.starts_with("--enable-automation"))
             .cloned(),
     );
     args

@@ -109,7 +109,6 @@ mod tests {
         use doghot_x11::server::{XvncConfig, XvncServer};
         use std::{
             path::PathBuf,
-            process::Command,
             thread,
             time::{Duration, Instant},
         };
