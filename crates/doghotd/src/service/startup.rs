@@ -1,0 +1,120 @@
+use super::{
+    handlers::{self, AppState},
+    settings::load,
+};
+use crate::{
+    http,
+    rfb::RfbHub,
+    supervisor::{BrowserSupervisor, ChromiumConfig},
+};
+use axum::{
+    routing::{get, post},
+    Router,
+};
+use serde_json::{json, Value};
+use std::{error::Error, sync::Arc};
+
+pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(run(path))
+}
+
+async fn run(path: &str) -> Result<(), Box<dyn Error>> {
+    let settings = load(path)?;
+    std::fs::create_dir_all(&settings.state_dir)?;
+    let xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
+        display: settings.display.clone(),
+        socket: settings.socket.clone(),
+        width: settings.width,
+        height: settings.height,
+        depth: 24,
+    })
+    .map_err(|error| format!("start Xvnc: {error:?}"))?;
+    for _ in 0..50 {
+        if let Ok(display) = doghot_x11::input::Display::connect(xvnc.display_name()) {
+            drop(display);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let display = Arc::new(
+        doghot_x11::input::Display::connect(xvnc.display_name())
+            .map_err(|e| format!("connect X display: {e:?}"))?,
+    );
+    let mut browser = BrowserSupervisor::new(
+        ChromiumConfig {
+            binary: settings.chromium,
+            profile: settings.profile_dir.clone(),
+            display: settings.display,
+            width: settings.width,
+            height: settings.height,
+            extra_args: Vec::new(),
+        },
+        None,
+    );
+    browser.launch().await?;
+    let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
+    let targets = cdp.call(None, "Target.getTargets", json!({})).await?;
+    let target = targets
+        .pointer("/targetInfos")
+        .and_then(Value::as_array)
+        .and_then(|items| items.iter().find(|item| item["type"] == "page"))
+        .and_then(|item| item["targetId"].as_str())
+        .ok_or("no browser page target")?;
+    let attached = cdp
+        .call(
+            None,
+            "Target.attachToTarget",
+            json!({"targetId":target,"flatten":true}),
+        )
+        .await?;
+    let session = attached["sessionId"]
+        .as_str()
+        .ok_or("target attach returned no session")?
+        .to_owned();
+    let pid = browser.child_id().ok_or("Chromium process unavailable")?;
+    crate::rest_runtime::start(pid as i32);
+    tokio::spawn(async move {
+        let mut browser = browser;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            if !browser.is_running() {
+                if let Err(error) = browser.restart_after_exit(std::time::Instant::now()).await {
+                    eprintln!("Chromium restart failed: {error}");
+                }
+            }
+        }
+    });
+    let health = http::HealthState::new(settings.profile_dir);
+    health
+        .xvnc_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .chromium_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .cdp_pipe_connected
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let routes = Router::new()
+        .route("/mcp", post(handlers::mcp_handler))
+        .route("/vnc", get(handlers::vnc_handler))
+        .route("/control", post(handlers::control_handler))
+        .with_state(AppState {
+            cdp,
+            session,
+            display,
+            tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
+            rfb: RfbHub::default(),
+            _rest: settings.rest,
+            socket: settings.socket,
+        });
+    let app = http::router(health)
+        .merge(routes)
+        .merge(crate::web::router());
+    let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
+    axum::serve(listener, app).await?;
+    drop(xvnc);
+    Ok(())
+}
