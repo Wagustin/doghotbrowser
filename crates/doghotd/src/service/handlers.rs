@@ -93,9 +93,7 @@ pub(super) async fn mcp_handler(
                 json!({"jsonrpc":"2.0","id":id,
                     "result":{"content":[{"type":"text","text":text}],"pending":pending}})
             }
-            Err(error) => json!({"jsonrpc":"2.0","id":id,
-                "result":{"content":[{"type":"text","text":error}],"isError":true,
-                "pending":crate::rest_runtime::pending_json()}}),
+            Err(error) => tool_error_result(id, error),
         };
         Json(result).into_response()
     } else {
@@ -103,6 +101,26 @@ pub(super) async fn mcp_handler(
             Some(value) => Json(value).into_response(),
             None => axum::http::StatusCode::ACCEPTED.into_response(),
         }
+    }
+}
+
+fn tool_error_result(id: Value, error: String) -> Value {
+    json!({"jsonrpc":"2.0","id":id,
+        "result":{"content":[{"type":"text","text":error}],"isError":true,
+        "pending":crate::rest_runtime::pending_json()}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_error_result;
+    use serde_json::json;
+
+    #[test]
+    fn tool_errors_use_is_error_result() {
+        let response = tool_error_result(json!(7), "failed".into());
+        assert_eq!(response["id"], 7);
+        assert_eq!(response["result"]["isError"], true);
+        assert_eq!(response["result"]["content"][0]["text"], "failed");
     }
 }
 
