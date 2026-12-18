@@ -45,7 +45,7 @@ jobs:
                 -p "127.0.0.1:$port:7300" $opts doghot:test >/dev/null
               ok=false
               for i in $(seq 1 60); do
-                code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/healthz")
+                code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/healthz" || true)
                 if [ "$code" = 200 ] && docker exec "$name" sh -c 'pgrep -x chromium >/dev/null || pgrep -x chromium-browser >/dev/null'; then ok=true; break; fi
                 docker inspect --format '{{.State.Running}}' "$name" | grep -q true || break
                 sleep 1
