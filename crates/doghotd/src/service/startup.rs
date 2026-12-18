@@ -24,7 +24,7 @@ pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
 async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let settings = load(path)?;
     std::fs::create_dir_all(&settings.state_dir)?;
-    let xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
+    let mut xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
         display: settings.display.clone(),
         socket: settings.socket.clone(),
         width: settings.width,
@@ -44,12 +44,20 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             Err(error) => display_error = format!("{error:?}"),
         }
         if !xvnc.is_running() {
-            return Err(format!("Xvnc exited while initializing display {}: {display_error}", xvnc.display_name()).into());
+            return Err(format!(
+                "Xvnc exited while initializing display {}: {display_error}",
+                xvnc.display_name()
+            )
+            .into());
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     if !display_connected {
-        return Err(format!("cannot connect to Xvnc display {} after 5 seconds: {display_error}", xvnc.display_name()).into());
+        return Err(format!(
+            "cannot connect to Xvnc display {} after 5 seconds: {display_error}",
+            xvnc.display_name()
+        )
+        .into());
     }
     let display = Arc::new(
         doghot_x11::input::Display::connect(xvnc.display_name())
