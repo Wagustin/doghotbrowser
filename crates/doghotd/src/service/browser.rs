@@ -10,13 +10,31 @@ pub(crate) struct Live {
 pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
 
 pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
-    tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        cdp.call(None, "Browser.getVersion", json!({})),
-    )
-    .await
-    .map_err(|_| "Chromium CDP Browser.getVersion timed out".to_owned())?
-    .map_err(|error| format!("Chromium CDP startup handshake failed: {error}"))?;
+    // Chromium can drop the first command if it arrives before it starts
+    // reading the pipe, so retry the handshake with short timeouts.
+    let mut last = "Chromium CDP Browser.getVersion timed out".to_owned();
+    let mut ready = false;
+    for _ in 0..8 {
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            cdp.call(None, "Browser.getVersion", json!({})),
+        )
+        .await
+        {
+            Ok(Ok(_)) => {
+                ready = true;
+                break;
+            }
+            Ok(Err(error)) => {
+                last = format!("Chromium CDP startup handshake failed: {error}");
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            }
+            Err(_) => {}
+        }
+    }
+    if !ready {
+        return Err(last);
+    }
     let targets = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         cdp.call(None, "Target.getTargets", json!({})),
