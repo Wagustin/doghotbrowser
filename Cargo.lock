@@ -192,6 +192,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-tungstenite",
+ "toml",
 ]
 
 [[package]]

@@ -40,7 +40,9 @@ impl Default for Settings {
 }
 
 pub fn serve(path: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
     runtime.block_on(run(path))
 }
 
@@ -60,19 +62,33 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    let display = Arc::new(doghot_x11::input::Display::connect(xvnc.display_name())
-        .map_err(|e| format!("connect X display: {e:?}"))?);
-    let mut browser = BrowserSupervisor::new(ChromiumConfig {
-        binary: settings.chromium, profile: settings.profile.clone(),
-        display: settings.display, width: settings.width, height: settings.height,
-        extra_args: Vec::new(),
-    }, None);
+    let display = Arc::new(
+        doghot_x11::input::Display::connect(xvnc.display_name())
+            .map_err(|e| format!("connect X display: {e:?}"))?,
+    );
+    let mut browser = BrowserSupervisor::new(
+        ChromiumConfig {
+            binary: settings.chromium,
+            profile: settings.profile.clone(),
+            display: settings.display,
+            width: settings.width,
+            height: settings.height,
+            extra_args: Vec::new(),
+        },
+        None,
+    );
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     let health = http::HealthState::new(settings.profile);
-    health.xvnc_running.store(true, std::sync::atomic::Ordering::Relaxed);
-    health.chromium_running.store(true, std::sync::atomic::Ordering::Relaxed);
-    health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .xvnc_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .chromium_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .cdp_pipe_connected
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     let mcp = Router::new()
         .route("/mcp", post(mcp_handler))
         .with_state(AppState {
@@ -103,8 +119,14 @@ struct AppState {
 
 #[async_trait::async_trait]
 impl CdpCall for CdpClient {
-    async fn call(&self, session: Option<&str>, method: &str, params: Value) -> doghot_view::Result<Value> {
-        CdpClient::call(self, session, method, params).await
+    async fn call(
+        &self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> doghot_view::Result<Value> {
+        CdpClient::call(self, session, method, params)
+            .await
             .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
     }
 }
@@ -125,8 +147,12 @@ async fn mcp_handler(
     if request.pointer("/params/name").and_then(Value::as_str) == Some("view") {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
         let result = match doghot_view::capture(&state.cdp, None, 1).await {
-            Ok(view) => json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":view.to_lines()}]}}),
-            Err(error) => json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":error.to_string()}}),
+            Ok(view) => {
+                json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":view.to_lines()}]}})
+            }
+            Err(error) => {
+                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":error.to_string()}})
+            }
         };
         let _ = state.display.capture();
         Json(result)
@@ -136,12 +162,22 @@ async fn mcp_handler(
 }
 
 fn load(path: &str) -> Result<Settings, Box<dyn std::error::Error>> {
-    let mut settings = std::fs::read_to_string(path).ok()
+    let mut settings = std::fs::read_to_string(path)
+        .ok()
         .map(|raw| toml::from_str::<Settings>(&raw))
-        .transpose()?.unwrap_or_default();
-    if let Ok(value) = std::env::var("DOGHOT_PROFILE") { settings.profile = value.into(); }
-    if let Ok(value) = std::env::var("DOGHOT_CHROMIUM") { settings.chromium = value.into(); }
-    if let Ok(value) = std::env::var("DOGHOT_DISPLAY") { settings.display = value; }
-    if let Ok(value) = std::env::var("DOGHOT_LISTEN") { settings.listen = value; }
+        .transpose()?
+        .unwrap_or_default();
+    if let Ok(value) = std::env::var("DOGHOT_PROFILE") {
+        settings.profile = value.into();
+    }
+    if let Ok(value) = std::env::var("DOGHOT_CHROMIUM") {
+        settings.chromium = value.into();
+    }
+    if let Ok(value) = std::env::var("DOGHOT_DISPLAY") {
+        settings.display = value;
+    }
+    if let Ok(value) = std::env::var("DOGHOT_LISTEN") {
+        settings.listen = value;
+    }
     Ok(settings)
 }

@@ -26,7 +26,9 @@ fn main() {
     } else if args.first().map(String::as_str) == Some("--version") {
         println!("doghot {}", env!("CARGO_PKG_VERSION"));
     } else {
-        eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot --version");
+        eprintln!(
+            "usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot --version"
+        );
         std::process::exit(2);
     }
 }
