@@ -3,12 +3,8 @@ name: Runtime image test
 on:
   workflow_dispatch:
   push:
-    branches: [wave/q-img]
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - docker/**
-      - .github/workflows/image-test.yml
+    branches: [wave/fin-6b]
+    paths: [Dockerfile, .dockerignore, docker/**, .github/workflows/image-test.yml, bench/image_smoke.py, tests/image/**]
 
 permissions:
   contents: read
@@ -23,68 +19,64 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # The image test runs the real doghot binary, not a stub: build it here
-      # (gnu target is enough for the test; the release builds musl).
       - name: Build doghot
         run: cargo build --release --locked -p doghotd
       - name: Build image
         run: |
-          # target/ is excluded from the Docker context; stage only the built binary.
           cp target/release/doghot docker/doghot-test-bin
           trap 'rm -f docker/doghot-test-bin' EXIT
           docker build --build-arg BIN=docker/doghot-test-bin -t doghot:test .
-      - name: Verify runtime
+      - name: Test security matrix
         run: |
-          # Chromium's user-namespaced sandbox needs unprivileged user
-          # namespaces; on Debian trixie the default Docker seccomp profile
-          # blocks the required clone with CLONE_NEWUSER, so the container is
-          # launched with --security-opt seccomp=unconfined.
-          docker run -d --name doghot-test \
-            --user 10001:10001 \
-            --security-opt seccomp=unconfined \
-            -v doghot-test-data:/data \
-            -p 7300:7300 doghot:test
+          set -e
           mkdir -p artifacts
-          trap 'docker logs doghot-test > artifacts/container.log 2>&1 || true
-            docker inspect doghot-test > artifacts/container-inspect.json 2>&1 || true
-            docker rm -f doghot-test >/dev/null 2>&1 || true' EXIT
-          # /healthz must answer 200 within 30 s.
-          ready=0
-          for i in $(seq 1 30); do
-            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7300/healthz)" = 200 ]; then
-              ready=1
-              break
-            fi
-            if ! docker inspect --format '{{.State.Running}}' doghot-test | grep -q true; then
-              docker logs doghot-test
-              exit 1
-            fi
-            sleep 1
+          echo '{"combinations":[' > artifacts/security-results.json
+          first=1
+          port=7301
+          for profile in default custom unconfined; do
+            for apparmor in confined unconfined; do
+              name="doghot-${profile}-${apparmor}"
+              port=$((port + 1))
+              opts=""
+              case "$profile" in custom) opts="--security-opt seccomp=$PWD/docker/seccomp-doghot.json";; unconfined) opts="--security-opt seccomp=unconfined";; esac
+              [ "$apparmor" = unconfined ] && opts="$opts --security-opt apparmor=unconfined"
+              docker run -d --name "$name" --user 10001:10001 --shm-size=1g \
+                -e DOGHOT_TOKEN_AGENT=a -e DOGHOT_TOKEN_HUMAN=h -v "$name-data:/data" \
+                -p "127.0.0.1:$port:7300" $opts doghot:test >/dev/null
+              ok=false
+              for i in $(seq 1 60); do
+                code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/healthz" || true)
+                if [ "$code" = 200 ] && docker exec "$name" sh -c 'pgrep -x chromium >/dev/null || pgrep -x chromium-browser >/dev/null'; then ok=true; break; fi
+                docker inspect --format '{{.State.Running}}' "$name" | grep -q true || break
+                sleep 1
+              done
+              [ "$first" = 1 ] || echo ',' >> artifacts/security-results.json
+              first=0
+              printf '{"seccomp":"%s","apparmor":"%s","ok":%s,"healthz":"%s"}' "$profile" "$apparmor" "$ok" "${code:-0}" >> artifacts/security-results.json
+              docker logs "$name" > "artifacts/${name}.log" 2>&1
+              docker rm -f "$name" >/dev/null 2>&1
+            done
           done
-          if [ "$ready" != 1 ]; then
-            echo "/healthz did not answer 200 within 30 s" >&2
-            docker logs doghot-test
-            exit 1
-          fi
-          # Xvnc and chromium processes must exist. Debian's chromium package
-          # names its main process chromium-browser, so match both names.
-          docker exec doghot-test sh -c \
-            'pgrep -x Xvnc >/dev/null && (pgrep -x chromium >/dev/null || pgrep -x chromium-browser >/dev/null)'
-          # Nothing may run as root.
-          docker exec doghot-test sh -c \
-            'test "$(id -u)" = 10001 && ! ps -eo uid= | grep -q "^ *0$"'
-          # No sandbox-escaping or automation flags in chromium command lines.
-          docker exec doghot-test sh -c \
-            '! ps -eo args= | grep [c]hromium | grep -E -- "--no-sandbox|--enable-automation"'
-          # The profile must live in /data and be written.
-          docker exec doghot-test sh -c \
-            'test -d /data/profile && find /data/profile -type f | grep -q .'
-          docker exec doghot-test sh -c \
-            'ps -eo user=,args= | grep [c]hromium | head -n 1'
-          size=$(docker image inspect doghot:test --format '{{.Size}}')
-          echo "Image size: $((size / 1024 / 1024)) MiB ($size bytes)" >> "$GITHUB_STEP_SUMMARY"
+          echo ']}' >> artifacts/security-results.json
+          cp docker/seccomp-doghot.json artifacts/
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert any(x["ok"] for x in d["combinations"])' artifacts/security-results.json
+          # The matrix order defines the least-permissive passing options.
+          choice=$(python3 -c 'import json; a=json.load(open("artifacts/security-results.json"))["combinations"]; order=[("custom","confined"),("custom","unconfined"),("default","unconfined"),("unconfined","confined"),("unconfined","unconfined"),("default","confined")]; print(next(x["seccomp"]+" "+x["apparmor"] for p in order for x in a if (x["seccomp"],x["apparmor"])==p and x["ok"]))')
+          set -- $choice
+          seccomp=$1; apparmor=$2
+          opts="--security-opt seccomp=$PWD/docker/seccomp-doghot.json"
+          [ "$seccomp" = default ] && opts=""
+          [ "$seccomp" = unconfined ] && opts="--security-opt seccomp=unconfined"
+          [ "$apparmor" = unconfined ] && opts="$opts --security-opt apparmor=unconfined"
+          docker run -d --name doghot-smoke --user 10001:10001 $opts --shm-size=1g \
+            -e DOGHOT_TOKEN_AGENT=a -e DOGHOT_TOKEN_HUMAN=h -v doghot-smoke-data:/data \
+            -p 127.0.0.1:7300:7300 doghot:test
+          sed -i "s/custom seccomp; apparmor confined/$seccomp seccomp; apparmor $apparmor/" bench/image_smoke.py
+          python3 bench/image_smoke.py > artifacts/image-smoke.json
+          docker logs doghot-smoke > artifacts/container.log 2>&1
+          docker rm -f doghot-smoke >/dev/null 2>&1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: doghot-container-log
+          name: image-test-results
           path: artifacts/

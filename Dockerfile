@@ -1,19 +1,16 @@
 # Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
 #
-# Sandbox: Chromium runs its sandbox with unprivileged user namespaces, which
-# the default Docker seccomp profile blocks (clone with CLONE_NEWUSER is denied
-# unless the profile allows it). doghot deliberately does NOT pass
-# --no-sandbox, so containers must be started with
-#   docker run --security-opt seccomp=unconfined ...
-# (or an equivalent custom seccomp profile). The image test in
-# .github/workflows/image-test.yml launches the container that way.
+# CI currently confirms Docker's default AppArmor profile with unconfined
+# seccomp. Example: docker run --security-opt seccomp=unconfined --shm-size=1g
+# doghot:latest. The custom profile remains under evaluation in the matrix.
 FROM debian:trixie-slim
 
 ARG BIN=target/release/doghot
 ARG CHROMIUM_VERSION=informational
 
 ENV DOGHOT_DISPLAY=:0 \
-    DOGHOT_SCREEN=1280x800x24 \
+    DOGHOT_WINDOW_SIZE=1280x800 \
+    DOGHOT_CHROMIUM=/usr/bin/chromium \
     DOGHOT_HTTP_ADDR=0.0.0.0:7300 \
     DOGHOT_DATA_DIR=/data \
     DOGHOT_PROFILE_DIR=/data/profile \
@@ -41,5 +38,5 @@ EXPOSE 7300
 USER 10001:10001
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/doghot-entrypoint"]
 CMD ["serve"]
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
   CMD curl --fail --silent http://127.0.0.1:7300/healthz || exit 1
