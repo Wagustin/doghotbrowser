@@ -11,7 +11,7 @@ ENV DOGHOT_DISPLAY=:0 \
     DOGHOT_STATE_DIR=/data/state
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates chromium curl fonts-liberation fonts-noto-core procps \
+      ca-certificates chromium curl fonts-liberation fonts-noto-core procps python3 \
       fonts-noto-color-emoji tigervnc-standalone-server xauth tini \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/doghot doghot \
