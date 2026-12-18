@@ -1,0 +1,5 @@
+@view 1 t=2026-12-18T14:03:11Z screen=1280x800 state=active focus=#7 scroll=0,1240/9800
+#1 button "Main menu" 38,217,32,32
+#7 searchbox "Search Wikipedia" 400,214,380,34 [focused]
+txt 62,300 h1 "Rust (programming language)"
+dlg none

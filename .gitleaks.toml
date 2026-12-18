@@ -1,0 +1,3 @@
+title = "doghotbrowser gitleaks configuration"
+[extend]
+useDefault = true
