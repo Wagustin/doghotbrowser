@@ -7,12 +7,12 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-doghot-proto = { version = "0.0.1", path = "../doghot-proto" }
-doghot-view = { version = "0.0.1", path = "../doghot-view" }
-doghot-rest = { path = "../doghot-rest", version = "0.0.1" }
-doghot-cdp = { path = "../doghot-cdp", version = "0.0.1" }
-doghot-x11 = { path = "../doghot-x11", version = "0.0.1" }
-doghot-human = { path = "../doghot-human", version = "0.0.1" }
+doghot-proto = { version = "0.1.0", path = "../doghot-proto" }
+doghot-view = { version = "0.1.0", path = "../doghot-view" }
+doghot-rest = { path = "../doghot-rest", version = "0.1.0" }
+doghot-cdp = { path = "../doghot-cdp", version = "0.1.0" }
+doghot-x11 = { path = "../doghot-x11", version = "0.1.0" }
+doghot-human = { path = "../doghot-human", version = "0.1.0" }
 serde_json.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
