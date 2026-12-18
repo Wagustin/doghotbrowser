@@ -142,7 +142,7 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             rfb: RfbHub::default(),
             _rest: settings.rest,
         });
-    let app = http::router(health).merge(mcp);
+    let app = http::router(health).merge(mcp).merge(crate::web::router());
     let listener = tokio::net::TcpListener::bind(&settings.listen).await?;
     axum::serve(listener, app).await?;
     drop(xvnc);
