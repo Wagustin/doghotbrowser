@@ -1,5 +1,5 @@
-use super::snapshot::Geometry;
 use super::roles::string;
+use super::snapshot::Geometry;
 use doghot_proto::TextBlock;
 use serde_json::Value;
 use std::collections::BTreeMap;
