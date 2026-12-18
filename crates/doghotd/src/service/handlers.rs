@@ -2,10 +2,12 @@ use crate::{
     auth::{TokenKind, Tokens},
     mcp,
     rfb::RfbHub,
+    service::browser::BrowserHandle,
 };
 use axum::{
     extract::{ws::WebSocketUpgrade, State},
     response::IntoResponse,
+    response::Response,
     Json,
 };
 use doghot_cdp::CdpClient;
@@ -15,8 +17,7 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub(super) struct AppState {
-    pub cdp: CdpClient,
-    pub session: String,
+    pub browser: BrowserHandle,
     pub display: Arc<doghot_x11::input::Display>,
     pub tokens: Tokens,
     pub rfb: RfbHub,
@@ -45,20 +46,32 @@ pub(super) async fn mcp_handler(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(request): Json<Value>,
-) -> Json<Value> {
+) -> Response {
     let authorization = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
     if state.tokens.authorize(authorization) != Ok(TokenKind::Agent) {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),
-            "error":{"code":-32001,"message":"unauthorized"}}));
+        return (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(json!({"jsonrpc":"2.0","id":request.get("id"),
+            "error":{"code":-32001,"message":"unauthorized"}})),
+        )
+            .into_response();
+    }
+    let id = request.get("id").cloned().unwrap_or(Value::Null);
+    let notification = request.get("id").is_none()
+        || request["method"]
+            .as_str()
+            .is_some_and(|method| method.starts_with("notifications/"));
+    if notification {
+        return axum::http::StatusCode::ACCEPTED.into_response();
     }
     if state.rfb.human_in_control() {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),
-            "result":{"content":[{"type":"text","text":"human_in_control"}]}}));
+        return Json(json!({"jsonrpc":"2.0","id":id,
+            "result":{"content":[{"type":"text","text":"human_in_control"}]}}))
+        .into_response();
     }
     if request["method"] == "tools/call" {
-        let id = request.get("id").cloned().unwrap_or(Value::Null);
         let name = request
             .pointer("/params/name")
             .and_then(Value::as_str)
@@ -68,28 +81,33 @@ pub(super) async fn mcp_handler(
             .cloned()
             .unwrap_or_else(|| json!({}));
         crate::rest::record_agent_activity();
+        let (cdp, session) = {
+            let live = state.browser.read().await;
+            crate::rest_runtime::set_chromium_pid(live.pid as i32);
+            (live.cdp.clone(), live.session.clone())
+        };
         crate::rest_runtime::wake();
-        let result = match crate::actions::run(
-            &state.cdp,
-            &state.session,
-            &state.display,
-            name,
-            &args,
-        )
-        .await
-        {
+        let result = match crate::actions::run(&cdp, &session, &state.display, name, &args).await {
             Ok(text) => {
                 let pending = crate::rest_runtime::pending_json();
                 json!({"jsonrpc":"2.0","id":id,
                     "result":{"content":[{"type":"text","text":text}],"pending":pending}})
             }
-            Err(error) => json!({"jsonrpc":"2.0","id":id,
-                "error":{"code":-32000,"message":error}}),
+            Err(error) => tool_error_result(id, error),
         };
-        Json(result)
+        Json(result).into_response()
     } else {
-        Json(mcp::dispatch(&request))
+        match mcp::dispatch(&request) {
+            Some(value) => Json(value).into_response(),
+            None => axum::http::StatusCode::ACCEPTED.into_response(),
+        }
     }
+}
+
+fn tool_error_result(id: Value, error: String) -> Value {
+    json!({"jsonrpc":"2.0","id":id,
+        "result":{"content":[{"type":"text","text":error}],"isError":true,
+        "pending":crate::rest_runtime::pending_json()}})
 }
 
 pub(super) async fn vnc_handler(
@@ -153,5 +171,19 @@ pub(super) async fn control_handler(
             response
         }
         Err(_) => axum::http::StatusCode::CONFLICT.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_error_result;
+    use serde_json::json;
+
+    #[test]
+    fn tool_errors_use_is_error_result() {
+        let response = tool_error_result(json!(7), "failed".into());
+        assert_eq!(response["id"], 7);
+        assert_eq!(response["result"]["isError"], true);
+        assert_eq!(response["result"]["content"][0]["text"], "failed");
     }
 }

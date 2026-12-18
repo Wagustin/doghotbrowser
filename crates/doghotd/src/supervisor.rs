@@ -156,7 +156,7 @@ impl BrowserSupervisor {
     }
 
     pub async fn restart_after_exit(&mut self, now: Instant) -> Result<()> {
-        std::thread::sleep(self.record_exit(now));
+        tokio::time::sleep(self.record_exit(now)).await;
         self.launch().await
     }
 }
