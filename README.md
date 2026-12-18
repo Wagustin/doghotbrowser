@@ -31,10 +31,10 @@ still evolving; see [Architecture](docs/ARQUITECTURA.md) for implemented limits.
 `DOGHOT_AGENT_TOKEN` and `DOGHOT_HUMAN_TOKEN` authenticate agent and viewer.
 `DOGHOT_PROFILE`, `DOGHOT_CHROMIUM`, `DOGHOT_DISPLAY`, and `DOGHOT_LISTEN`
 override daemon settings. The image also defines `DOGHOT_SCREEN`,
-`DOGHOT_DATA_DIR`, `DOGHOT_PROFILE_DIR`, `DOGHOT_STATE_DIR`, and
-`DOGHOT_HTTP_ADDR`; the latter two daemon settings are not all currently wired
-through to runtime configuration. `DOGHOT_RFB_SOCKET` selects the VNC socket;
-`DOGHOT_WEB_DIR` selects static viewer files.
+`DOGHOT_HTTP_ADDR`, `DOGHOT_DATA_DIR`, `DOGHOT_PROFILE_DIR`, and
+`DOGHOT_STATE_DIR`; these image variables do not all configure the daemon
+(`DOGHOT_LISTEN` controls its HTTP bind). `DOGHOT_RFB_SOCKET` selects the VNC
+socket; `DOGHOT_WEB_DIR` selects static viewer files.
 
 This is an early-stage service: tabs/rest expose only partial behavior, no
 `/cdp` endpoint or `/metrics` route is currently implemented, and WebGL,

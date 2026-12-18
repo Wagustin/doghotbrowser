@@ -76,8 +76,9 @@ El daemon lee `DOGHOT_AGENT_TOKEN`, `DOGHOT_HUMAN_TOKEN`, `DOGHOT_PROFILE`,
 El servidor estático acepta `DOGHOT_WEB_DIR`. La extensión nativa acepta
 `DOGHOT_REST_SOCKET`. La imagen establece además `DOGHOT_SCREEN`,
 `DOGHOT_HTTP_ADDR`, `DOGHOT_DATA_DIR`, `DOGHOT_PROFILE_DIR` y
-`DOGHOT_STATE_DIR`; son valores de la imagen/entrypoint y no todos configuran
-el daemon (el bind actual se cambia con `DOGHOT_LISTEN`).
+`DOGHOT_STATE_DIR`; el entrypoint usa los directorios para crear el perfil y
+el estado. El daemon no consume todas esas variables para configurar su
+ejecución: el bind HTTP se cambia con `DOGHOT_LISTEN`.
 
 No hay ruta `/cdp` ni `/metrics` en esta implementación. Las funciones de
 reposo y algunas operaciones MCP siguen parciales. El modo visible no evita

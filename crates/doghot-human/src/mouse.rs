@@ -27,10 +27,14 @@ pub fn mouse_path(from: Point, to: Point, target_w: f32, seed: u64) -> Vec<Timed
         let scale = if i == count { overshoot } else { 1.0 };
         let v = t * scale;
         let one = 1.0 - v;
-        let x = one.powi(3) * from.x + 3.0 * one.powi(2) * v * c1.x
-            + 3.0 * one * v.powi(2) * c2.x + v.powi(3) * to.x;
-        let y = one.powi(3) * from.y + 3.0 * one.powi(2) * v * c1.y
-            + 3.0 * one * v.powi(2) * c2.y + v.powi(3) * to.y;
+        let x = one.powi(3) * from.x
+            + 3.0 * one.powi(2) * v * c1.x
+            + 3.0 * one * v.powi(2) * c2.x
+            + v.powi(3) * to.x;
+        let y = one.powi(3) * from.y
+            + 3.0 * one.powi(2) * v * c1.y
+            + 3.0 * one * v.powi(2) * c2.y
+            + v.powi(3) * to.y;
         points.push(TimedPoint {
             x,
             y,
@@ -38,7 +42,11 @@ pub fn mouse_path(from: Point, to: Point, target_w: f32, seed: u64) -> Vec<Timed
         });
     }
     if overshoot > 1.0 {
-        points.push(TimedPoint { x: to.x, y: to.y, t_ms: duration + 24 });
+        points.push(TimedPoint {
+            x: to.x,
+            y: to.y,
+            t_ms: duration + 24,
+        });
     }
     points
 }

@@ -1,9 +1,7 @@
 use super::RfbHub;
 use futures_util::{SinkExt, StreamExt};
 use std::{io, sync::Arc};
-use tokio::{
-    sync::Mutex as AsyncMutex,
-};
+use tokio::sync::Mutex as AsyncMutex;
 use tokio_tungstenite::{tungstenite::Message, WebSocketStream};
 
 #[allow(dead_code)]
@@ -53,7 +51,11 @@ where
                 }
                 tokio::io::AsyncWriteExt::write_all(&mut destination, &bytes).await?;
             }
-            Message::Ping(bytes) => sink.lock().await.send(Message::Pong(bytes)).await
+            Message::Ping(bytes) => sink
+                .lock()
+                .await
+                .send(Message::Pong(bytes))
+                .await
                 .map_err(io::Error::other)?,
             Message::Close(_) => return Ok(()),
             _ => {}
@@ -76,7 +78,10 @@ where
         if count == 0 {
             return Ok(());
         }
-        sink.lock().await.send(Message::Binary(buffer[..count].to_vec().into()))
-            .await.map_err(io::Error::other)?;
+        sink.lock()
+            .await
+            .send(Message::Binary(buffer[..count].to_vec().into()))
+            .await
+            .map_err(io::Error::other)?;
     }
 }

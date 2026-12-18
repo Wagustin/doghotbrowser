@@ -2,13 +2,13 @@
 mod mouse;
 mod random;
 mod scroll;
-mod typing;
 mod types;
+mod typing;
 
 pub use mouse::mouse_path;
 pub use scroll::scroll_plan;
-pub use typing::typing_plan;
 pub use types::{KeyEvent, Point, ScrollStep, TimedPoint};
+pub use typing::typing_plan;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

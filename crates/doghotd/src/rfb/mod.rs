@@ -6,10 +6,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::{
-    net::UnixStream,
-    sync::broadcast,
-};
+use tokio::{net::UnixStream, sync::broadcast};
 use tokio_tungstenite::WebSocketStream;
 
 mod proxy;
@@ -103,7 +100,14 @@ impl RfbHub {
         }
         let unix = UnixStream::connect(socket_path).await?;
         let (unix_read, unix_write) = unix.into_split();
-        let result = proxy::proxy(websocket, unix_read, unix_write, self.clone(), controller_id).await;
+        let result = proxy::proxy(
+            websocket,
+            unix_read,
+            unix_write,
+            self.clone(),
+            controller_id,
+        )
+        .await;
         if let Some(id) = controller_id {
             self.release_control(id);
         }
