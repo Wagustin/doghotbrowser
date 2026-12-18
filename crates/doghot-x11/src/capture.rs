@@ -1,5 +1,6 @@
 //! Root-window capture using the portable X11 GetImage request.
 use crate::input::{Display, Error, Result};
+use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt, ImageFormat};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

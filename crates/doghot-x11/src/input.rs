@@ -60,24 +60,22 @@ impl Display {
     pub fn key(&self, keysym: u32, down: bool) {
         let setup = self.connection.setup();
         let count = setup.max_keycode.saturating_sub(setup.min_keycode) + 1;
-        if let Ok(reply) = self
-            .connection
-            .get_keyboard_mapping(setup.min_keycode, count)
-            .and_then(|cookie| cookie.reply())
-        {
-            if let Some(index) = reply.keysyms.iter().position(|symbol| *symbol == keysym) {
-                let keycode =
-                    setup.min_keycode + (index / reply.keysyms_per_keycode as usize) as u8;
-                let _ = self.connection.xtest_fake_input(
-                    if down { 2 } else { 3 },
-                    keycode,
-                    0,
-                    self.root,
-                    0,
-                    0,
-                    0,
-                );
-                let _ = self.connection.flush();
+        if let Ok(cookie) = self.connection.get_keyboard_mapping(setup.min_keycode, count) {
+            if let Ok(reply) = cookie.reply() {
+                if let Some(index) = reply.keysyms.iter().position(|symbol| *symbol == keysym) {
+                    let keycode =
+                        setup.min_keycode + (index / reply.keysyms_per_keycode as usize) as u8;
+                    let _ = self.connection.xtest_fake_input(
+                        if down { 2 } else { 3 },
+                        keycode,
+                        0,
+                        self.root,
+                        0,
+                        0,
+                        0,
+                    );
+                    let _ = self.connection.flush();
+                }
             }
         }
     }
