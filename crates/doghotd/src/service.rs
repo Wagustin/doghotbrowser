@@ -232,14 +232,22 @@ async fn vnc_handler(
 ) -> impl IntoResponse {
     let authorization = headers
         .get(axum::http::header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok());
-    match state.tokens.authorize(authorization) {
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+        .or_else(|| {
+            headers.get(axum::http::header::COOKIE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|cookie| cookie.split(';').find_map(|part| part.trim().strip_prefix("doghot_human=")))
+                .map(|token| format!("Bearer {token}"))
+        });
+    match state.tokens.authorize(authorization.as_deref()) {
         Ok(TokenKind::Human) => {
             let socket = std::env::var("DOGHOT_RFB_SOCKET")
                 .unwrap_or_else(|_| "/run/doghot/rfb.sock".into());
+            let hub = state.rfb.clone();
             websocket
                 .on_upgrade(move |stream| async move {
-                    let _ = crate::vnc::proxy(stream, &socket).await;
+                    let _ = crate::vnc::proxy(stream, &socket, hub).await;
                 })
                 .into_response()
         }
@@ -259,7 +267,14 @@ async fn control_handler(
         return axum::http::StatusCode::UNAUTHORIZED.into_response();
     }
     match state.rfb.take_control() {
-        Ok(id) => Json(json!({"controller_id": id})).into_response(),
+        Ok(id) => {
+            let token = authorization.and_then(|value| value.strip_prefix("Bearer ")).unwrap_or("");
+            let mut response = Json(json!({"controller_id": id})).into_response();
+            if let Ok(cookie) = format!("doghot_human={token}; HttpOnly; SameSite=Strict; Path=/").parse() {
+                response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+            }
+            response
+        }
         Err(_) => axum::http::StatusCode::CONFLICT.into_response(),
     }
 }

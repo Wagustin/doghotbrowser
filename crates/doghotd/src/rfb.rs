@@ -72,6 +72,16 @@ impl RfbHub {
             .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
     }
 
+    pub fn active_controller(&self) -> Option<u64> {
+        *self.0.controller.lock().expect("controller lock poisoned")
+    }
+
+    pub fn note_remote_input(&self, id: u64) {
+        if self.active_controller() == Some(id) {
+            self.note_input(id);
+        }
+    }
+
     #[allow(dead_code)]
     pub async fn proxy<S>(
         &self,
@@ -186,18 +196,5 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn allows_one_controller_and_reports_recent_human_input() {
-        let hub = RfbHub::default();
-        let id = hub.take_control().unwrap();
-        assert_eq!(hub.take_control(), Err(ControlBusy));
-        assert!(!hub.human_in_control());
-        hub.note_input(id);
-        assert!(hub.human_in_control());
-        assert!(hub.release_control(id));
-        assert!(!hub.release_control(id));
-    }
-}
+#[path = "rfb_tests.rs"]
+mod tests;

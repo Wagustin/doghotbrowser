@@ -4,16 +4,27 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
 };
+use crate::rfb::RfbHub;
 
-pub async fn proxy(websocket: WebSocket, path: &str) -> std::io::Result<()> {
+pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Result<()> {
     let socket = UnixStream::connect(path).await?;
     let (mut reader, mut writer) = socket.into_split();
     let (mut ws_sink, mut ws_stream) = websocket.split();
+    let controller = hub.active_controller();
     let client_to_server = async {
         while let Some(message) = ws_stream.next().await {
             let message = message.map_err(std::io::Error::other)?;
             match message {
-                Message::Binary(bytes) => writer.write_all(&bytes).await?,
+                Message::Binary(bytes) => {
+                    let input = bytes.first().is_some_and(|kind| matches!(*kind, 4 | 5));
+                    if input && controller.is_none() {
+                        continue;
+                    }
+                    if input {
+                        hub.note_remote_input(controller.expect("controller checked"));
+                    }
+                    writer.write_all(&bytes).await?
+                }
                 Message::Close(_) => return Ok::<_, std::io::Error>(()),
                 _ => {}
             }
@@ -33,5 +44,7 @@ pub async fn proxy(websocket: WebSocket, path: &str) -> std::io::Result<()> {
                 .map_err(std::io::Error::other)?;
         }
     };
-    tokio::select! { result = client_to_server => result, result = server_to_client => result }
+    let result = tokio::select! { result = client_to_server => result, result = server_to_client => result };
+    if let Some(id) = controller { hub.release_control(id); }
+    result
 }
