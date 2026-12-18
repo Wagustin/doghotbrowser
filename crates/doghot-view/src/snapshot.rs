@@ -1,5 +1,5 @@
-use super::text::blocks;
 use super::roles::{attr, descendants, label, role, string};
+use super::text::blocks;
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
 
