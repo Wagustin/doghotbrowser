@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::{collections::HashMap, sync::{atomic::{AtomicU64, Ordering}, Arc}};
+use std::{collections::HashMap, pin::Pin, sync::{atomic::{AtomicU64, Ordering}, Arc}};
 use thiserror::Error;
 use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader}, sync::{broadcast, oneshot, Mutex}};
 
@@ -45,7 +45,7 @@ pub struct CdpEvent {
 }
 
 struct Inner {
-    writer: Mutex<Box<dyn AsyncWrite + Send + Unpin>>,
+    writer: Mutex<Pin<Box<dyn AsyncWrite + Send>>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value>>>>,
     next_id: AtomicU64,
     allow: Allowlist,
@@ -55,20 +55,20 @@ struct Inner {
 pub struct CdpClient(Arc<Inner>);
 
 impl CdpClient {
-    pub fn from_pipe<R, W>(read: R, write: W, allow: Allowlist) -> Self
-    where
-        R: AsyncRead + Send + Unpin + 'static,
-        W: AsyncWrite + Send + Unpin + 'static,
-    {
+    pub fn from_pipe(
+        read: impl AsyncRead + Send + 'static,
+        write: impl AsyncWrite + Send + 'static,
+        allow: Allowlist,
+    ) -> Self {
         let (events, _) = broadcast::channel(128);
         let inner = Arc::new(Inner {
-            writer: Mutex::new(Box::new(write)),
+            writer: Mutex::new(Box::pin(write)),
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             allow,
             events,
         });
-        tokio::spawn(read_loop(BufReader::new(read), inner.clone()));
+        tokio::spawn(read_loop(BufReader::new(Box::pin(read)), inner.clone()));
         Self(inner)
     }
 
@@ -102,7 +102,10 @@ impl CdpClient {
     }
 }
 
-async fn read_loop<R: AsyncRead + Unpin>(mut reader: BufReader<R>, inner: Arc<Inner>) {
+async fn read_loop(
+    mut reader: BufReader<Pin<Box<dyn AsyncRead + Send>>>,
+    inner: Arc<Inner>,
+) {
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
@@ -143,5 +146,16 @@ mod tests {
             assert!(!allow.allows(method), "{method} unexpectedly allowed");
         }
         assert!(allow.allows("Page.navigate"));
+    }
+
+    #[tokio::test]
+    async fn forbidden_call_is_rejected_before_writing_to_pipe() {
+        let (client_read, _server_write) = tokio::io::duplex(64);
+        let (_server_read, client_write) = tokio::io::duplex(64);
+        let client = CdpClient::from_pipe(client_read, client_write, Allowlist::default());
+        assert!(matches!(
+            client.call(None, "Runtime.enable", Value::Null).await,
+            Err(Error::Forbidden(method)) if method == "Runtime.enable"
+        ));
     }
 }

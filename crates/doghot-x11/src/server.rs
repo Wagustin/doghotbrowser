@@ -51,3 +51,11 @@ impl XvncServer {
 
     pub fn socket_path(&self) -> &std::path::Path { &self.socket }
 }
+
+impl Drop for XvncServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_file(&self.socket);
+    }
+}

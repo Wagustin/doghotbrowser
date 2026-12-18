@@ -17,3 +17,4 @@ thiserror.workspace = true
 axum.workspace = true
 doghot-cdp = { path = "../doghot-cdp", version = "0.0.1" }
 doghot-x11 = { path = "../doghot-x11", version = "0.0.1" }
+libc.workspace = true
