@@ -4,7 +4,7 @@ use crate::{
     rfb::RfbHub,
     supervisor::{BrowserSupervisor, ChromiumConfig},
 };
-use axum::{routing::post, Json, Router};
+use axum::{extract::{ws::WebSocketUpgrade, State}, response::IntoResponse, routing::{get, post}, Json, Router};
 use doghot_cdp::CdpClient;
 use doghot_proto::Config;
 use doghot_view::CdpCall;
@@ -93,6 +93,8 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         .store(true, std::sync::atomic::Ordering::Relaxed);
     let mcp = Router::new()
         .route("/mcp", post(mcp_handler))
+        .route("/vnc", get(vnc_handler))
+        .route("/control", post(control_handler))
         .with_state(AppState {
             cdp,
             display,
@@ -120,7 +122,7 @@ struct AppState {
 }
 
 #[derive(Clone)]
-struct CdpAdapter(CdpClient);
+pub(crate) struct CdpAdapter(pub(crate) CdpClient);
 
 #[async_trait::async_trait]
 impl CdpCall for CdpAdapter {
@@ -155,20 +157,53 @@ async fn mcp_handler(
             json!({"jsonrpc":"2.0","id":request.get("id"),"result":{"content":[{"type":"text","text":"human_in_control"}]}}),
         );
     }
-    if request.pointer("/params/name").and_then(Value::as_str) == Some("view") {
+    if request["method"] == "tools/call" {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
-        let result = match doghot_view::capture(&CdpAdapter(state.cdp.clone()), None, 1).await {
-            Ok(view) => {
-                json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":view.to_lines()}]}})
-            }
-            Err(error) => {
-                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":error.to_string()}})
-            }
+        let name = request.pointer("/params/name").and_then(Value::as_str).unwrap_or("");
+        let args = request.pointer("/params/arguments").cloned().unwrap_or_else(|| json!({}));
+        let result = match crate::actions::run(&state.cdp, &state.display, name, &args).await {
+            Ok(text) => json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}]}}),
+            Err(error) => json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":error}}),
         };
-        let _ = state.display.capture();
         Json(result)
     } else {
         Json(mcp::dispatch(&request))
+    }
+}
+
+async fn vnc_handler(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    websocket: WebSocketUpgrade,
+) -> impl IntoResponse {
+    let authorization = headers.get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    match state.tokens.authorize(authorization) {
+        Ok(TokenKind::Human) => {
+            let hub = state.rfb.clone();
+            let socket = std::env::var("DOGHOT_RFB_SOCKET")
+                .unwrap_or_else(|_| "/run/doghot/rfb.sock".into());
+            websocket.on_upgrade(move |stream| async move {
+                let _ = hub.proxy(stream, &socket, None).await;
+            }).into_response()
+        }
+        Ok(TokenKind::Agent) => axum::http::StatusCode::FORBIDDEN.into_response(),
+        Err(_) => axum::http::StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
+async fn control_handler(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    let authorization = headers.get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    if state.tokens.authorize(authorization) != Ok(TokenKind::Human) {
+        return axum::http::StatusCode::UNAUTHORIZED.into_response();
+    }
+    match state.rfb.take_control() {
+        Ok(id) => Json(json!({"controller_id": id})).into_response(),
+        Err(_) => axum::http::StatusCode::CONFLICT.into_response(),
     }
 }
 

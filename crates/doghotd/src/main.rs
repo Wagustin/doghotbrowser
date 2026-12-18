@@ -1,4 +1,5 @@
 mod auth;
+mod actions;
 mod ctl;
 mod http;
 mod mcp;
