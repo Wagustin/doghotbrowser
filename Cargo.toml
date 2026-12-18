@@ -12,4 +12,3 @@ rust-version = "1.88"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
-doghot-proto = { path = "crates/doghot-proto" }

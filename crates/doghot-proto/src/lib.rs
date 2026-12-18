@@ -193,7 +193,7 @@ impl View {
             .focus
             .map_or_else(|| "none".to_owned(), |id| format!("#{id}"));
         let mut out = format!(
-            "@view {} t={} screen={}x{} state={} focus={} scroll={},{}{}\n",
+            "@view {} t={} screen={}x{} state={} focus={} scroll={},{}{}{}\n",
             self.id,
             self.timestamp,
             self.screen_width,
