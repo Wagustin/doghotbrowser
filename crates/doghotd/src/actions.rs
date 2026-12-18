@@ -195,8 +195,5 @@ fn point(target: &str, view: &View) -> Result<(i32, i32), String> {
         .find(|e| e.id == id)
         .ok_or("element not found in current view")?
         .rect;
-    Ok((
-        rect.x + rect.width as i32 / 2,
-        rect.y + rect.height as i32 / 2,
-    ))
+    Ok((rect.x + rect.width as i32 / 2, rect.y + rect.height as i32 / 2))
 }
