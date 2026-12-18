@@ -54,7 +54,10 @@ pub async fn run(
             }
         }
         "wait" => {
-            tokio::time::sleep(std::time::Duration::from_millis(args["ms"].as_u64().unwrap_or(500).min(30_000))).await
+            tokio::time::sleep(std::time::Duration::from_millis(
+                args["ms"].as_u64().unwrap_or(500).min(30_000),
+            ))
+            .await
         }
         "move" | "click" | "drag" => {
             let view = doghot_view::capture(&adapter, None, 1)
