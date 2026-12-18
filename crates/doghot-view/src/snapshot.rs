@@ -73,7 +73,7 @@ pub(super) fn parse(
                 name = label(nodes, strings, i, attrs);
             }
             if name.is_empty() {
-                name = visible;
+                name.clone_from(&visible);
             }
             let mut value_text = String::new();
             for key in ["inputValue", "textValue"] {
