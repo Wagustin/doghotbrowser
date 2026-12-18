@@ -1,7 +1,17 @@
 use serde_json::{json, Value};
-use std::{collections::HashMap, pin::Pin, sync::{atomic::{AtomicU64, Ordering}, Arc}};
+use std::{
+    collections::HashMap,
+    pin::Pin,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+};
 use thiserror::Error;
-use tokio::{io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader}, sync::{broadcast, oneshot, Mutex}};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    sync::{broadcast, oneshot, Mutex},
+};
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -25,13 +35,25 @@ pub struct Allowlist;
 impl Allowlist {
     pub fn allows(&self, method: &str) -> bool {
         const METHODS: &[&str] = &[
-            "Accessibility.getPartialAXTree", "Accessibility.queryAXTree",
-            "Browser.getVersion", "Browser.setDownloadBehavior",
-            "DOM.describeNode", "DOM.getDocument", "DOM.getNodeForLocation",
-            "DOMSnapshot.captureSnapshot", "Page.enable", "Page.getLayoutMetrics",
-            "Page.navigate", "Page.createIsolatedWorld", "Page.setWebLifecycleState",
-            "Target.setDiscoverTargets", "Target.getTargets", "Target.attachToTarget",
-            "Target.detachFromTarget", "Target.setAutoAttach", "Memory.simulatePressureNotification",
+            "Accessibility.getPartialAXTree",
+            "Accessibility.queryAXTree",
+            "Browser.getVersion",
+            "Browser.setDownloadBehavior",
+            "DOM.describeNode",
+            "DOM.getDocument",
+            "DOM.getNodeForLocation",
+            "DOMSnapshot.captureSnapshot",
+            "Page.enable",
+            "Page.getLayoutMetrics",
+            "Page.navigate",
+            "Page.createIsolatedWorld",
+            "Page.setWebLifecycleState",
+            "Target.setDiscoverTargets",
+            "Target.getTargets",
+            "Target.attachToTarget",
+            "Target.detachFromTarget",
+            "Target.setAutoAttach",
+            "Memory.simulatePressureNotification",
         ];
         METHODS.contains(&method)
     }
@@ -89,7 +111,8 @@ impl CdpClient {
             writer.write_all(&[0]).await?;
             writer.flush().await?;
             Ok::<_, Error>(())
-        }.await;
+        }
+        .await;
         if let Err(error) = write_result {
             self.0.pending.lock().await.remove(&id);
             return Err(error);
@@ -102,10 +125,7 @@ impl CdpClient {
     }
 }
 
-async fn read_loop(
-    mut reader: BufReader<Pin<Box<dyn AsyncRead + Send>>>,
-    inner: Arc<Inner>,
-) {
+async fn read_loop(mut reader: BufReader<Pin<Box<dyn AsyncRead + Send>>>, inner: Arc<Inner>) {
     let mut bytes = Vec::new();
     loop {
         bytes.clear();
@@ -113,8 +133,12 @@ async fn read_loop(
             Ok(0) | Err(_) => break,
             Ok(_) => {}
         }
-        if bytes.last() == Some(&0) { bytes.pop(); }
-        let Ok(message) = serde_json::from_slice::<Value>(&bytes) else { continue };
+        if bytes.last() == Some(&0) {
+            bytes.pop();
+        }
+        let Ok(message) = serde_json::from_slice::<Value>(&bytes) else {
+            continue;
+        };
         if let Some(id) = message.get("id").and_then(Value::as_u64) {
             if let Some(tx) = inner.pending.lock().await.remove(&id) {
                 let result = if let Some(error) = message.get("error") {
@@ -127,12 +151,17 @@ async fn read_loop(
         } else if let Some(method) = message.get("method").and_then(Value::as_str) {
             let _ = inner.events.send(CdpEvent {
                 method: method.to_owned(),
-                session: message.get("sessionId").and_then(Value::as_str).map(str::to_owned),
+                session: message
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 params: message.get("params").cloned().unwrap_or(Value::Null),
             });
         }
     }
-    for (_, tx) in inner.pending.lock().await.drain() { let _ = tx.send(Err(Error::Closed)); }
+    for (_, tx) in inner.pending.lock().await.drain() {
+        let _ = tx.send(Err(Error::Closed));
+    }
 }
 
 #[cfg(test)]
@@ -142,7 +171,13 @@ mod tests {
     #[test]
     fn forbidden_methods_never_pass_allowlist() {
         let allow = Allowlist::default();
-        for method in ["Runtime.enable", "Console.enable", "Page.addScriptToEvaluateOnNewDocument", "Emulation.setDeviceMetricsOverride", "MadeUp.enable"] {
+        for method in [
+            "Runtime.enable",
+            "Console.enable",
+            "Page.addScriptToEvaluateOnNewDocument",
+            "Emulation.setDeviceMetricsOverride",
+            "MadeUp.enable",
+        ] {
             assert!(!allow.allows(method), "{method} unexpectedly allowed");
         }
         assert!(allow.allows("Page.navigate"));

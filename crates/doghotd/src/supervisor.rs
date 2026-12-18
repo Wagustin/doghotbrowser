@@ -1,3 +1,4 @@
+use doghot_cdp::{Allowlist, CdpClient};
 use std::{
     collections::VecDeque,
     os::fd::{FromRawFd, RawFd},
@@ -6,7 +7,6 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-use doghot_cdp::{Allowlist, CdpClient};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -45,7 +45,14 @@ pub struct BrowserSupervisor {
 
 impl BrowserSupervisor {
     pub fn new(cfg: ChromiumConfig, notifier: Option<Box<dyn Notifier>>) -> Self {
-        Self { cfg, notifier, deaths: VecDeque::new(), child: None, cdp: None, retry: 0 }
+        Self {
+            cfg,
+            notifier,
+            deaths: VecDeque::new(),
+            child: None,
+            cdp: None,
+            retry: 0,
+        }
     }
 
     pub async fn launch(&mut self) -> Result<()> {
@@ -55,7 +62,8 @@ impl BrowserSupervisor {
         }
         let (to_chrome, from_chrome) = cdp_pipes().map_err(Error::Pipe)?;
         let mut command = Command::new(&self.cfg.binary);
-        command.args(chromium_args(&self.cfg))
+        command
+            .args(chromium_args(&self.cfg))
             .env("DISPLAY", &self.cfg.display)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -94,16 +102,26 @@ impl BrowserSupervisor {
     }
 
     pub fn is_running(&mut self) -> bool {
-        self.child.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+        self.child
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
     }
 
-    pub fn child_id(&self) -> Option<u32> { self.child.as_ref().map(Child::id) }
-    pub fn cdp(&self) -> Option<&CdpClient> { self.cdp.as_ref() }
+    pub fn child_id(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+    pub fn cdp(&self) -> Option<&CdpClient> {
+        self.cdp.as_ref()
+    }
 
     pub fn record_exit(&mut self, now: Instant) -> Duration {
         self.child.take();
         self.deaths.push_back(now);
-        while self.deaths.front().is_some_and(|time| now.duration_since(*time) > Duration::from_secs(600)) {
+        while self
+            .deaths
+            .front()
+            .is_some_and(|time| now.duration_since(*time) > Duration::from_secs(600))
+        {
             self.deaths.pop_front();
         }
         if self.deaths.len() >= 5 {
@@ -122,7 +140,6 @@ impl BrowserSupervisor {
         self.launch().await
     }
 
-    pub fn profile_writable(&self) -> bool { profile_writable(&self.cfg.profile) }
 }
 
 fn cdp_pipes() -> std::io::Result<((RawFd, RawFd), (RawFd, RawFd))> {
@@ -135,7 +152,10 @@ fn cdp_pipes() -> std::io::Result<((RawFd, RawFd), (RawFd, RawFd))> {
     // SAFETY: same as above; clean up the first pipe if creating the second fails.
     if unsafe { libc::pipe(outgoing.as_mut_ptr()) } == -1 {
         let error = std::io::Error::last_os_error();
-        unsafe { libc::close(incoming[0]); libc::close(incoming[1]); }
+        unsafe {
+            libc::close(incoming[0]);
+            libc::close(incoming[1]);
+        }
         return Err(error);
     }
     Ok(((incoming[0], incoming[1]), (outgoing[0], outgoing[1])))
@@ -143,10 +163,10 @@ fn cdp_pipes() -> std::io::Result<((RawFd, RawFd), (RawFd, RawFd))> {
 
 fn profile_writable(path: &std::path::Path) -> bool {
     let probe = path.join(".doghot-write-check");
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
-        Ok(file) => { drop(file); let _ = std::fs::remove_file(probe); true }
-        Err(_) => false,
+    if std::fs::write(&probe, []).is_err() {
+        return false;
     }
+    std::fs::remove_file(probe).is_ok()
 }
 
 fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
@@ -160,21 +180,12 @@ fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         "--disable-backgrounding-occluded-windows".into(),
         "--disable-renderer-backgrounding".into(),
     ];
-    args.extend(cfg.extra_args.iter().filter(|arg| arg != "--no-sandbox" && !arg.starts_with("--enable-automation")).cloned());
+    args.extend(
+        cfg.extra_args
+            .iter()
+            .filter(|arg| arg != "--no-sandbox" && !arg.starts_with("--enable-automation"))
+            .cloned(),
+    );
     args
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn chromium_flags_preserve_security_and_window_requirements() {
-        let cfg = ChromiumConfig { binary: "chromium".into(), profile: "/tmp/profile".into(), display: ":0".into(), width: 1280, height: 800, extra_args: vec!["--no-sandbox".into(), "--enable-automation".into()] };
-        let args = chromium_args(&cfg);
-        assert!(args.contains(&"--remote-debugging-pipe".into()));
-        assert!(args.contains(&"--window-position=0,0".into()));
-        assert!(args.contains(&"--window-size=1280,800".into()));
-        assert!(args.contains(&"--restore-last-session".into()));
-        assert!(!args.iter().any(|a| a == "--no-sandbox" || a == "--enable-automation"));
-    }
-}

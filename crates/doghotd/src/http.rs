@@ -1,6 +1,13 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde_json::{json, Value};
-use std::{net::SocketAddr, path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}}};
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 
 #[derive(Clone)]
 pub struct HealthState {
@@ -61,10 +68,20 @@ pub async fn serve(address: SocketAddr, state: HealthState) -> std::io::Result<(
 }
 
 fn profile_writable(path: &std::path::Path) -> bool {
-    if std::fs::create_dir_all(path).is_err() { return false; }
+    if std::fs::create_dir_all(path).is_err() {
+        return false;
+    }
     let probe = path.join(".doghot-health-check");
-    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
-        Ok(file) => { drop(file); let _ = std::fs::remove_file(probe); true }
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(file) => {
+            drop(file);
+            let _ = std::fs::remove_file(probe);
+            true
+        }
         Err(_) => false,
     }
 }
@@ -74,7 +91,9 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn health_requires_every_dependency() {
-        let state = HealthState::new(std::env::temp_dir().join(format!("doghot-health-{}", std::process::id())));
+        let state = HealthState::new(
+            std::env::temp_dir().join(format!("doghot-health-{}", std::process::id())),
+        );
         state.xvnc_running.store(true, Ordering::Relaxed);
         state.chromium_running.store(true, Ordering::Relaxed);
         assert_eq!(state.status()["healthy"], false);
@@ -88,7 +107,12 @@ mod tests {
     fn cold_start_and_sigkill_reconnect_cdp() {
         use crate::supervisor::{BrowserSupervisor, ChromiumConfig};
         use doghot_x11::server::{XvncConfig, XvncServer};
-        use std::{path::PathBuf, process::Command, thread, time::{Duration, Instant}};
+        use std::{
+            path::PathBuf,
+            process::Command,
+            thread,
+            time::{Duration, Instant},
+        };
 
         let suffix = std::process::id();
         let socket = std::env::temp_dir().join(format!("doghot-{suffix}.sock"));
@@ -99,34 +123,62 @@ mod tests {
             width: 1280,
             height: 800,
             depth: 24,
-        }).expect("start Xvnc");
-        let mut browser = BrowserSupervisor::new(ChromiumConfig {
-            binary: PathBuf::from("chromium"),
-            profile: profile.clone(),
-            display: xvnc.display_name().into(),
-            width: 1280,
-            height: 800,
-            extra_args: Vec::new(),
-        }, None);
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        })
+        .expect("start Xvnc");
+        let mut browser = BrowserSupervisor::new(
+            ChromiumConfig {
+                binary: PathBuf::from("chromium"),
+                profile: profile.clone(),
+                display: xvnc.display_name().into(),
+                width: 1280,
+                height: 800,
+                extra_args: Vec::new(),
+            },
+            None,
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         runtime.block_on(async {
             tokio::time::sleep(Duration::from_millis(500)).await;
             browser.launch().await.expect("cold start Chromium");
-            tokio::time::timeout(Duration::from_secs(5), browser.cdp().unwrap()
-                .call(None, "Browser.getVersion", serde_json::Value::Null))
-                .await.expect("CDP pipe connected").expect("CDP version");
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                browser
+                    .cdp()
+                    .unwrap()
+                    .call(None, "Browser.getVersion", serde_json::Value::Null),
+            )
+            .await
+            .expect("CDP pipe connected")
+            .expect("CDP version");
         });
         let pid = browser.child_id().unwrap() as libc::pid_t;
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGKILL) }, 0, "kill Chromium");
+        assert_eq!(
+            unsafe { libc::kill(pid, libc::SIGKILL) },
+            0,
+            "kill Chromium"
+        );
         let started = Instant::now();
         while browser.is_running() && started.elapsed() < Duration::from_secs(5) {
             thread::sleep(Duration::from_millis(50));
         }
         runtime.block_on(async {
-            browser.restart_after_exit(Instant::now()).await.expect("restart Chromium");
-            tokio::time::timeout(Duration::from_secs(5), browser.cdp().unwrap()
-                .call(None, "Browser.getVersion", serde_json::Value::Null))
-                .await.expect("restarted CDP pipe").expect("restarted CDP version");
+            browser
+                .restart_after_exit(Instant::now())
+                .await
+                .expect("restart Chromium");
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                browser
+                    .cdp()
+                    .unwrap()
+                    .call(None, "Browser.getVersion", serde_json::Value::Null),
+            )
+            .await
+            .expect("restarted CDP pipe")
+            .expect("restarted CDP version");
         });
         let _ = std::fs::remove_dir_all(profile);
     }

@@ -1,4 +1,7 @@
-use std::{path::PathBuf, process::{Child, Command, Stdio}};
+use std::{
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+};
 
 #[derive(Debug)]
 pub enum Error {
@@ -6,7 +9,9 @@ pub enum Error {
     InvalidConfig(String),
 }
 impl From<std::io::Error> for Error {
-    fn from(error: std::io::Error) -> Self { Self::Io(error) }
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -27,7 +32,10 @@ pub struct XvncServer {
 
 impl XvncServer {
     pub fn spawn(cfg: &XvncConfig) -> Result<Self> {
-        if cfg.display.is_empty() || !cfg.display.starts_with(':') || cfg.display[1..].contains(|c: char| !c.is_ascii_digit()) {
+        if cfg.display.is_empty()
+            || !cfg.display.starts_with(':')
+            || cfg.display[1..].contains(|c: char| !c.is_ascii_digit())
+        {
             return Err(Error::InvalidConfig("display must look like :N".into()));
         }
         if let Some(parent) = cfg.socket.parent() {
@@ -35,21 +43,37 @@ impl XvncServer {
         }
         let child = Command::new("Xvnc")
             .arg(&cfg.display)
-            .arg("-rfbunixpath").arg(&cfg.socket)
+            .arg("-rfbunixpath")
+            .arg(&cfg.socket)
             .arg("-localhost")
-            .arg("-geometry").arg(format!("{}x{}", cfg.width, cfg.height))
-            .arg("-depth").arg(cfg.depth.to_string())
-            .arg("-SecurityTypes").arg("None")
-            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .arg("-geometry")
+            .arg(format!("{}x{}", cfg.width, cfg.height))
+            .arg("-depth")
+            .arg(cfg.depth.to_string())
+            .arg("-SecurityTypes")
+            .arg("None")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()?;
-        Ok(Self { child, display: cfg.display.clone(), socket: cfg.socket.clone() })
+        Ok(Self {
+            child,
+            display: cfg.display.clone(),
+            socket: cfg.socket.clone(),
+        })
     }
 
-    pub fn display_name(&self) -> &str { &self.display }
+    pub fn display_name(&self) -> &str {
+        &self.display
+    }
 
-    pub fn is_running(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
 
-    pub fn socket_path(&self) -> &std::path::Path { &self.socket }
+    pub fn socket_path(&self) -> &std::path::Path {
+        &self.socket
+    }
 }
 
 impl Drop for XvncServer {
