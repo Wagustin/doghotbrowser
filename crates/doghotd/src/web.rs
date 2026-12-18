@@ -18,7 +18,10 @@ async fn index() -> Response {
 }
 
 async fn asset(axum::extract::Path(path): axum::extract::Path<String>) -> Response {
-    if PathBuf::from(&path).components().any(|part| !matches!(part, Component::Normal(_))) {
+    if PathBuf::from(&path)
+        .components()
+        .any(|part| !matches!(part, Component::Normal(_)))
+    {
         return StatusCode::BAD_REQUEST.into_response();
     }
     file(&path).await
