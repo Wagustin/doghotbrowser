@@ -2,6 +2,7 @@ use doghot_proto::{Element, Rect, RestState, State, TextBlock, View};
 use serde_json::Value;
 
 mod delta;
+mod snapshot;
 pub use delta::{apply_budget, delta, marks_svg};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -33,29 +34,28 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
     let scale = number(&metrics, &["cssVisualViewport", "scale"]).unwrap_or(1.0);
     let scroll_x = number(&metrics, &["cssVisualViewport", "pageX"]).unwrap_or(0.0);
     let scroll_y = number(&metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
-    let mut elements = Vec::new();
-    let mut text = Vec::new();
-    parse_snapshot(
+    let snapshot_x = number(&snapshot, &["documents", "0", "scrollOffsetX"])
+        .or_else(|| snapshot.pointer("/documents/0/scrollOffsetX").and_then(Value::as_f64))
+        .unwrap_or(scroll_x);
+    let snapshot_y = number(&snapshot, &["documents", "0", "scrollOffsetY"])
+        .or_else(|| snapshot.pointer("/documents/0/scrollOffsetY").and_then(Value::as_f64))
+        .unwrap_or(scroll_y);
+    let (elements, text) = snapshot::parse(
         &snapshot,
-        Viewport {
-            width,
-            height,
-            scale,
-            scroll_x,
-            scroll_y,
-        },
-        &mut elements,
-        &mut text,
+        width,
+        height,
+        snapshot_x,
+        snapshot_y,
     );
     let mut view = View {
         id,
         timestamp: String::new(),
-        screen_width: (width * scale) as u32,
-        screen_height: (height * scale) as u32,
+        screen_width: width as u32,
+        screen_height: height as u32,
         state: RestState::Active,
         focus: None,
-        scroll_x: scroll_x as i32,
-        scroll_y: scroll_y as i32,
+        scroll_x: snapshot_x as i32,
+        scroll_y: snapshot_y as i32,
         scroll_height: 0,
         tabs: Vec::new(),
         elements,
@@ -63,112 +63,11 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
         dialog: None,
         pending: None,
     };
-    view.elements.sort_by_key(|e| (e.rect.y, e.rect.x));
     Ok(view)
 }
 
 fn number(value: &Value, path: &[&str]) -> Option<f64> {
     path.iter().try_fold(value, |v, key| v.get(*key))?.as_f64()
-}
-
-struct Viewport {
-    width: f64,
-    height: f64,
-    scale: f64,
-    scroll_x: f64,
-    scroll_y: f64,
-}
-
-fn parse_snapshot(
-    value: &Value,
-    viewport: Viewport,
-    elements: &mut Vec<Element>,
-    text: &mut Vec<TextBlock>,
-) {
-    let Some(nodes) = value.pointer("/documents/0/nodes") else {
-        return;
-    };
-    let Some(backend_ids) = nodes.get("backendNodeId").and_then(Value::as_array) else {
-        return;
-    };
-    let roles = nodes.get("role").and_then(Value::as_array);
-    let names = nodes.get("textValue").and_then(Value::as_array);
-    let Some(layout) = value.pointer("/documents/0/layout") else {
-        return;
-    };
-    let Some(node_indices) = layout.get("nodeIndex").and_then(Value::as_array) else {
-        return;
-    };
-    let Some(bounds) = layout.get("bounds").and_then(Value::as_array) else {
-        return;
-    };
-    for (index, rect_value) in node_indices.iter().zip(bounds) {
-        let Some(i) = index.as_u64().map(|n| n as usize) else {
-            continue;
-        };
-        let Some(rect) = rect_value.as_array() else {
-            continue;
-        };
-        if rect.len() < 4 {
-            continue;
-        }
-        let x = rect[0].as_f64().unwrap_or(0.0);
-        let y = rect[1].as_f64().unwrap_or(0.0);
-        let w = rect[2].as_f64().unwrap_or(0.0);
-        let h = rect[3].as_f64().unwrap_or(0.0);
-        if x + w <= 0.0 || y + h <= 0.0 || x >= viewport.width || y >= viewport.height {
-            continue;
-        }
-        let role = roles
-            .and_then(|v| v.get(i))
-            .and_then(Value::as_str)
-            .unwrap_or("text");
-        let name = names
-            .and_then(|v| v.get(i))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if [
-            "button",
-            "link",
-            "textbox",
-            "searchbox",
-            "checkbox",
-            "radio",
-            "combobox",
-            "tab",
-        ]
-        .contains(&role)
-        {
-            let id = elements.len() as u32 + 1;
-            let bx = (x + viewport.scroll_x) * viewport.scale;
-            let by = (y + viewport.scroll_y) * viewport.scale;
-            elements.push(Element {
-                id,
-                role: role.into(),
-                name: if name.is_empty() {
-                    "(sin nombre)".into()
-                } else {
-                    name.into()
-                },
-                rect: Rect {
-                    x: bx as i32,
-                    y: by as i32,
-                    width: (w * viewport.scale) as u32,
-                    height: (h * viewport.scale) as u32,
-                },
-                states: Vec::<State>::new(),
-                value: None,
-            });
-        } else if !name.trim().is_empty() {
-            text.push(TextBlock {
-                x: ((x + viewport.scroll_x) * viewport.scale) as i32,
-                y: ((y + viewport.scroll_y) * viewport.scale) as i32,
-                role: role.into(),
-                text: name.into(),
-            });
-        }
-        let _ = backend_ids;
-    }
 }
 
 #[cfg(test)]
@@ -180,7 +79,7 @@ mod tests {
         async fn call(&self, _: Option<&str>, method: &str, _: Value) -> Result<Value> {
             let raw = match method {
                 "DOMSnapshot.captureSnapshot" => {
-                    include_str!("../tests/fixtures/dom-snapshot.json")
+                    include_str!("../tests/fixtures/real_snapshot.json")
                 }
                 _ => include_str!("../tests/fixtures/layout-metrics.json"),
             };
@@ -188,11 +87,19 @@ mod tests {
         }
     }
     #[tokio::test]
-    async fn maps_snapshot_boxes_to_scaled_screen_coordinates() {
+    async fn parses_real_dom_snapshot_elements_and_text() {
         let view = capture(&Mock, None, 1).await.unwrap();
-        assert_eq!(view.elements.len(), 1);
-        assert_eq!(view.elements[0].rect.x, 125);
-        assert_eq!(view.elements[0].rect.y, 270);
+        for (role, name) in [
+            ("link", "Ownership link"), ("button", "Go now"),
+            ("textbox", "Notes"), ("combobox", ""),
+            ("textbox", "Mensaje"), ("heading", "Titulo"),
+        ] {
+            assert!(view.elements.iter().any(|e| e.role == role && (name.is_empty() || e.name == name)),
+                "missing {role} {name:?}: {:?}", view.elements);
+        }
+        assert!(view.elements.iter().all(|e| e.rect.width > 0 && e.rect.height > 0));
+        assert!(view.text.iter().any(|block| block.role == "h1" && block.text == "Titulo"));
+        assert!(view.text.iter().any(|block| block.role == "p"));
         assert!(marks_svg(&view).contains("<rect"));
     }
 }
