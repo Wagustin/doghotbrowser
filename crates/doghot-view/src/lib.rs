@@ -2,6 +2,7 @@ use doghot_proto::{Element, Rect, RestState, State, TextBlock, View};
 use serde_json::Value;
 
 mod delta;
+mod roles;
 mod snapshot;
 pub use delta::{apply_budget, delta, marks_svg};
 
@@ -35,18 +36,20 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
     let scroll_x = number(&metrics, &["cssVisualViewport", "pageX"]).unwrap_or(0.0);
     let scroll_y = number(&metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
     let snapshot_x = number(&snapshot, &["documents", "0", "scrollOffsetX"])
-        .or_else(|| snapshot.pointer("/documents/0/scrollOffsetX").and_then(Value::as_f64))
+        .or_else(|| {
+            snapshot
+                .pointer("/documents/0/scrollOffsetX")
+                .and_then(Value::as_f64)
+        })
         .unwrap_or(scroll_x);
     let snapshot_y = number(&snapshot, &["documents", "0", "scrollOffsetY"])
-        .or_else(|| snapshot.pointer("/documents/0/scrollOffsetY").and_then(Value::as_f64))
+        .or_else(|| {
+            snapshot
+                .pointer("/documents/0/scrollOffsetY")
+                .and_then(Value::as_f64)
+        })
         .unwrap_or(scroll_y);
-    let (elements, text) = snapshot::parse(
-        &snapshot,
-        width,
-        height,
-        snapshot_x,
-        snapshot_y,
-    );
+    let (elements, text) = snapshot::parse(&snapshot, width, height, snapshot_x, snapshot_y);
     let mut view = View {
         id,
         timestamp: String::new(),
@@ -90,15 +93,29 @@ mod tests {
     async fn parses_real_dom_snapshot_elements_and_text() {
         let view = capture(&Mock, None, 1).await.unwrap();
         for (role, name) in [
-            ("link", "Ownership link"), ("button", "Go now"),
-            ("textbox", "Notes"), ("combobox", ""),
-            ("textbox", "Mensaje"), ("heading", "Titulo"),
+            ("link", "Ownership link"),
+            ("button", "Go now"),
+            ("textbox", "Notes"),
+            ("combobox", ""),
+            ("textbox", "Mensaje"),
+            ("heading", "Titulo"),
         ] {
-            assert!(view.elements.iter().any(|e| e.role == role && (name.is_empty() || e.name == name)),
-                "missing {role} {name:?}: {:?}", view.elements);
+            assert!(
+                view.elements
+                    .iter()
+                    .any(|e| e.role == role && (name.is_empty() || e.name == name)),
+                "missing {role} {name:?}: {:?}",
+                view.elements
+            );
         }
-        assert!(view.elements.iter().all(|e| e.rect.width > 0 && e.rect.height > 0));
-        assert!(view.text.iter().any(|block| block.role == "h1" && block.text == "Titulo"));
+        assert!(view
+            .elements
+            .iter()
+            .all(|e| e.rect.width > 0 && e.rect.height > 0));
+        assert!(view
+            .text
+            .iter()
+            .any(|block| block.role == "h1" && block.text == "Titulo"));
         assert!(view.text.iter().any(|block| block.role == "p"));
         assert!(marks_svg(&view).contains("<rect"));
     }
