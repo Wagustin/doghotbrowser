@@ -194,12 +194,11 @@ async fn vnc_handler(
         .and_then(|value| value.to_str().ok());
     match state.tokens.authorize(authorization) {
         Ok(TokenKind::Human) => {
-            let hub = state.rfb.clone();
             let socket = std::env::var("DOGHOT_RFB_SOCKET")
                 .unwrap_or_else(|_| "/run/doghot/rfb.sock".into());
             websocket
                 .on_upgrade(move |stream| async move {
-                    let _ = hub.proxy(stream, &socket, None).await;
+                    let _ = crate::vnc::proxy(stream, &socket).await;
                 })
                 .into_response()
         }

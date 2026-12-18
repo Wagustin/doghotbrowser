@@ -6,6 +6,7 @@ mod mcp;
 mod rest;
 mod rfb;
 mod supervisor;
+mod vnc;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

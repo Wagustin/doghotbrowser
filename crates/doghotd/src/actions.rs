@@ -1,6 +1,5 @@
 use crate::service::CdpAdapter;
 use doghot_proto::{Element, View};
-use doghot_view::CdpCall;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
