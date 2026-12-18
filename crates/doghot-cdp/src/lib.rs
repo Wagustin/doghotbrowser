@@ -38,6 +38,7 @@ impl Allowlist {
             "Accessibility.getPartialAXTree",
             "Accessibility.queryAXTree",
             "Browser.getVersion",
+            "Browser.getWindowForTarget",
             "Browser.setDownloadBehavior",
             "DOM.describeNode",
             "DOM.getDocument",
