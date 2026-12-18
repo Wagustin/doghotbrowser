@@ -74,7 +74,7 @@ impl Display {
                 if reply.child != 0 {
                     let _ = self
                         .connection
-                        .set_input_focus(InputFocus::PARENT, reply.child, 0);
+                        .set_input_focus(InputFocus::PARENT, reply.child, 0u32);
                     let _ = self.connection.flush();
                 }
             }
