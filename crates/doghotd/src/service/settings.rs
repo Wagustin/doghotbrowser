@@ -57,16 +57,27 @@ fn apply_environment(
     settings: &mut Settings,
     mut get: impl FnMut(&str) -> Option<String>,
 ) -> Result<(), Box<dyn Error>> {
-    set_path(&mut settings.profile_dir, get("DOGHOT_PROFILE_DIR")
-        .or_else(|| get("DOGHOT_PROFILE")));
+    set_path(
+        &mut settings.profile_dir,
+        get("DOGHOT_PROFILE_DIR").or_else(|| get("DOGHOT_PROFILE")),
+    );
     set_path(&mut settings.state_dir, get("DOGHOT_STATE_DIR"));
-    set_string(&mut settings.http_addr, get("DOGHOT_HTTP_ADDR")
-        .or_else(|| get("DOGHOT_LISTEN")));
-    set_string(&mut settings.agent_token, get("DOGHOT_TOKEN_AGENT")
-        .or_else(|| get("DOGHOT_AGENT_TOKEN")));
-    set_string(&mut settings.human_token, get("DOGHOT_TOKEN_HUMAN")
-        .or_else(|| get("DOGHOT_HUMAN_TOKEN")));
-    set_string(&mut settings.rest.light_after, get("DOGHOT_REST_LIGHT_AFTER"));
+    set_string(
+        &mut settings.http_addr,
+        get("DOGHOT_HTTP_ADDR").or_else(|| get("DOGHOT_LISTEN")),
+    );
+    set_string(
+        &mut settings.agent_token,
+        get("DOGHOT_TOKEN_AGENT").or_else(|| get("DOGHOT_AGENT_TOKEN")),
+    );
+    set_string(
+        &mut settings.human_token,
+        get("DOGHOT_TOKEN_HUMAN").or_else(|| get("DOGHOT_HUMAN_TOKEN")),
+    );
+    set_string(
+        &mut settings.rest.light_after,
+        get("DOGHOT_REST_LIGHT_AFTER"),
+    );
     set_string(&mut settings.rest.deep_after, get("DOGHOT_REST_DEEP_AFTER"));
     if let Some(size) = get("DOGHOT_WINDOW_SIZE") {
         set_window_size(settings, &size)?;
