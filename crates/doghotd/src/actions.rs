@@ -159,7 +159,8 @@ pub async fn run(
                     cdp,
                     args["id"].as_str().ok_or("proposal id is required")?,
                     args["answer"].as_str().ok_or("answer is required")?,
-                ).await;
+                )
+                .await;
             }
             return Err("rest operation must be status or answer".into());
         }

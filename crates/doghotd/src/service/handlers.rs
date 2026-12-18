@@ -82,7 +82,7 @@ pub(super) async fn mcp_handler(
                 let pending = crate::rest_runtime::pending();
                 json!({"jsonrpc":"2.0","id":id,
                     "result":{"content":[{"type":"text","text":text}],"pending":pending}})
-            },
+            }
             Err(error) => json!({"jsonrpc":"2.0","id":id,
                 "error":{"code":-32000,"message":error}}),
         };

@@ -1,6 +1,6 @@
 use crate::rest::{self, RestController};
-use doghot_rest::{Proposal, RestConfig, RestInput, RestMachine, TabInfo};
 use doghot_cdp::CdpClient;
+use doghot_rest::{Proposal, RestConfig, RestInput, RestMachine, TabInfo};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicI32, Ordering},
@@ -26,7 +26,9 @@ pub fn wake() {
 }
 
 pub async fn answer(cdp: &CdpClient, id: &str, decision: &str) -> Result<String, String> {
-    let proposal = pending().into_iter().find(|item| item.id == id)
+    let proposal = pending()
+        .into_iter()
+        .find(|item| item.id == id)
         .ok_or("proposal not found or expired")?;
     match decision {
         "keep" => {}
@@ -34,24 +36,37 @@ pub async fn answer(cdp: &CdpClient, id: &str, decision: &str) -> Result<String,
         "close" => close(cdp, proposal.tab).await?,
         _ => return Err("answer must be keep, discard or close".into()),
     }
-    proposals().lock().expect("proposal lock poisoned")
+    proposals()
+        .lock()
+        .expect("proposal lock poisoned")
         .retain(|item| item.id != id);
     Ok(format!("proposal {id}: {decision}"))
 }
 
 async fn target_id(cdp: &CdpClient, index: u32) -> Result<String, String> {
-    let result = cdp.call(None, "Target.getTargets", json!({})).await
+    let result = cdp
+        .call(None, "Target.getTargets", json!({}))
+        .await
         .map_err(|error| error.to_string())?;
-    result["targetInfos"].as_array().and_then(|targets| targets.iter()
-        .filter(|target| target["type"] == "page").nth(index as usize))
-        .and_then(|target| target["targetId"].as_str()).map(str::to_owned)
+    result["targetInfos"]
+        .as_array()
+        .and_then(|targets| {
+            targets
+                .iter()
+                .filter(|target| target["type"] == "page")
+                .nth(index as usize)
+        })
+        .and_then(|target| target["targetId"].as_str())
+        .map(str::to_owned)
         .ok_or_else(|| "tab target not found".into())
 }
 
 async fn discard(cdp: &CdpClient, index: u32) -> Result<(), String> {
     let id = target_id(cdp, index).await?;
-    cdp.call(None, "Target.closeTarget", json!({"targetId":id})).await
-        .map(|_| ()).map_err(|error| error.to_string())
+    cdp.call(None, "Target.closeTarget", json!({"targetId":id}))
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 async fn close(cdp: &CdpClient, index: u32) -> Result<(), String> {
@@ -69,17 +84,33 @@ impl crate::rest::CdpDiscard for RestCdp {
         let cdp = self.cdp.clone();
         tokio::runtime::Handle::current().block_on(async move {
             let id = target_id(&cdp, tab).await?;
-            let attached = cdp.call(None, "Target.attachToTarget",
-                json!({"targetId":id,"flatten":true})).await.map_err(|e| e.to_string())?;
-            let session = attached["sessionId"].as_str().ok_or("missing CDP session")?;
-            cdp.call(Some(session), "Page.setWebLifecycleState",
-                json!({"state":"frozen"})).await.map(|_| ()).map_err(|e| e.to_string())
+            let attached = cdp
+                .call(
+                    None,
+                    "Target.attachToTarget",
+                    json!({"targetId":id,"flatten":true}),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            let session = attached["sessionId"]
+                .as_str()
+                .ok_or("missing CDP session")?;
+            cdp.call(
+                Some(session),
+                "Page.setWebLifecycleState",
+                json!({"state":"frozen"}),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
         })
     }
 
     fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
         let result = tokio::runtime::Handle::current().block_on(discard(&self.cdp, tab));
-        proposals().lock().expect("proposal lock poisoned")
+        proposals()
+            .lock()
+            .expect("proposal lock poisoned")
             .retain(|item| item.tab != tab);
         result
     }
@@ -121,19 +152,26 @@ pub fn start(chromium_pid: i32, cdp: CdpClient) {
             }
             let targets = cdp.call(None, "Target.getTargets", Value::Null).await;
             if let Ok(result) = targets {
-                let tabs = result["targetInfos"].as_array().into_iter().flatten()
-                    .filter(|item| item["type"] == "page").enumerate().map(|(index, item)| {
-                        TabInfo {
-                            id: index as u32,
-                            active: index == 0 || item["attached"].as_bool().unwrap_or(false),
-                            ..Default::default()
-                        }
-                    }).collect();
-                let input = RestInput { last_agent_ms: agent, last_human_ms: human, tabs };
-                let tick = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current().block_on(async {
-                        controller.tick(now, &input, &mut adapter)
+                let tabs = result["targetInfos"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|item| item["type"] == "page")
+                    .enumerate()
+                    .map(|(index, item)| TabInfo {
+                        id: index as u32,
+                        active: index == 0 || item["attached"].as_bool().unwrap_or(false),
+                        ..Default::default()
                     })
+                    .collect();
+                let input = RestInput {
+                    last_agent_ms: agent,
+                    last_human_ms: human,
+                    tabs,
+                };
+                let tick = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current()
+                        .block_on(async { controller.tick(now, &input, &mut adapter) })
                 });
                 if let Err(error) = tick {
                     eprintln!("rest transition failed: {error}");
