@@ -1,0 +1,26 @@
+name: wave 1 integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [wave/1]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: it-1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium-restart:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tigervnc-standalone-server chromium xdotool
+      - name: Run ignored integration tests
+        run: cargo test --locked -p doghotd -- --ignored
