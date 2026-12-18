@@ -18,6 +18,14 @@ pub fn record_human_activity() {
     LAST_HUMAN_MS.store(unix_ms(), Ordering::Relaxed);
 }
 
+pub fn record_human_activity_at(now: u64) {
+    LAST_HUMAN_MS.store(now, Ordering::Relaxed);
+}
+
+pub fn unix_now_ms() -> u64 {
+    unix_ms()
+}
+
 pub fn activity() -> (u64, u64) {
     (
         LAST_AGENT_MS.load(Ordering::Relaxed),
@@ -155,13 +163,25 @@ fn signal_tree(root: i32, signal: &str, signal_number: i32) -> std::io::Result<(
         index += 1;
     }
     for pid in pids.into_iter().rev() {
-        let status = std::process::Command::new("kill")
-            .args([format!("-{signal}"), pid.to_string()])
-            .status()?;
-        if !status.success() && std::path::Path::new(&format!("/proc/{pid}")).exists() {
-            return Err(std::io::Error::other(format!("kill returned {status}")));
+        // SAFETY: kill only receives a PID read from this process tree and a fixed signal.
+        if unsafe { libc::kill(pid, signal_number) } != 0
+            && std::path::Path::new(&format!("/proc/{pid}")).exists()
+        {
+            return Err(std::io::Error::last_os_error());
         }
     }
-    let _ = signal_number;
+    let _ = signal;
     Ok(())
 }
+
+pub fn resume_tree(root: i32) -> std::io::Result<()> {
+    signal_tree(root, "CONT", libc::SIGCONT)
+}
+
+pub fn pause_tree(root: i32) -> std::io::Result<()> {
+    signal_tree(root, "STOP", libc::SIGSTOP)
+}
+
+#[cfg(test)]
+#[path = "rest/tests.rs"]
+mod adapter_tests;

@@ -75,7 +75,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         .ok_or("target attach returned no session")?
         .to_owned();
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
-    crate::rest_runtime::start(pid as i32);
+    crate::rest_runtime::start(pid as i32, cdp.clone());
     tokio::spawn(async move {
         let mut browser = browser;
         loop {
