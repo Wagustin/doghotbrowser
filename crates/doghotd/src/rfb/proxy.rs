@@ -48,6 +48,8 @@ where
                 }
                 if physical_input {
                     hub.note_input(controller.expect("controller checked"));
+                    crate::rest::record_human_activity();
+                    crate::rest_runtime::wake();
                 }
                 tokio::io::AsyncWriteExt::write_all(&mut destination, &bytes).await?;
             }

@@ -148,7 +148,22 @@ pub async fn run(
                 display.key(symbol, false);
             }
         }
-        "rest" => return Ok("rest status: active; no pending proposals".into()),
+        "rest" => {
+            let operation = args["operation"].as_str().unwrap_or("status");
+            if operation == "status" {
+                return Ok(serde_json::to_string(&crate::rest_runtime::pending_json())
+                    .unwrap_or_else(|_| "[]".into()));
+            }
+            if operation == "answer" {
+                return crate::rest_runtime::answer(
+                    cdp,
+                    args["id"].as_str().ok_or("proposal id is required")?,
+                    args["answer"].as_str().ok_or("answer is required")?,
+                )
+                .await;
+            }
+            return Err("rest operation must be status or answer".into());
+        }
         _ => return Err("unknown tool".into()),
     }
     doghot_view::capture(&adapter, None, 1)

@@ -128,10 +128,11 @@ impl RestMachine {
             RestState::Active
         };
         let mut effects = Vec::new();
+        let mut pause_after_tab_effects = false;
         if next != self.state {
             match (self.state, next) {
                 (RestState::Deep, _) => effects.push(RestEffect::ResumeBrowser),
-                (_, RestState::Deep) => effects.push(RestEffect::PauseBrowser),
+                (_, RestState::Deep) => pause_after_tab_effects = true,
                 (_, RestState::Light) => {}
                 _ => {}
             }
@@ -179,6 +180,9 @@ impl RestMachine {
         }
         self.proposals
             .retain(|tab, _| input.tabs.iter().any(|item| item.id == *tab));
+        if pause_after_tab_effects {
+            effects.push(RestEffect::PauseBrowser);
+        }
         effects
     }
 }

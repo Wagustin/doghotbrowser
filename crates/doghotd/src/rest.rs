@@ -1,5 +1,61 @@
 //! Applies rest-machine decisions to Chromium and its tabs.
+//!
+//! Integration points for MCP and the RFB proxy: call [`record_agent_activity`]
+//! after each accepted MCP action, and [`record_human_activity`] for each
+//! human RFB input event. Both timestamps use milliseconds since the Unix epoch.
+//! The rest runtime should sample [`activity`] when constructing `RestInput`.
 use doghot_rest::{RestEffect, RestInput, RestMachine};
+
+pub mod proposals;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static LAST_AGENT_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_HUMAN_MS: AtomicU64 = AtomicU64::new(0);
+
+pub fn record_agent_activity() {
+    LAST_AGENT_MS.store(unix_ms(), Ordering::Relaxed);
+}
+
+pub fn record_human_activity() {
+    LAST_HUMAN_MS.store(unix_ms(), Ordering::Relaxed);
+}
+
+pub fn unix_now_ms() -> u64 {
+    unix_ms()
+}
+
+pub fn activity() -> (u64, u64) {
+    (
+        LAST_AGENT_MS.load(Ordering::Relaxed),
+        LAST_HUMAN_MS.load(Ordering::Relaxed),
+    )
+}
+
+#[cfg(test)]
+mod activity_tests {
+    use super::*;
+
+    #[test]
+    fn activity_recorders_update_independent_timestamps() {
+        let before = activity();
+        record_agent_activity();
+        let agent = activity();
+        record_human_activity();
+        let both = activity();
+        assert!(agent.0 >= before.0);
+        assert_eq!(agent.1, before.1);
+        assert!(both.1 >= agent.1);
+        assert!(both.0 >= agent.0);
+    }
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .min(u64::MAX as u128) as u64
+}
 
 pub trait CdpDiscard {
     type Error;
@@ -105,13 +161,25 @@ fn signal_tree(root: i32, signal: &str, signal_number: i32) -> std::io::Result<(
         index += 1;
     }
     for pid in pids.into_iter().rev() {
-        let status = std::process::Command::new("kill")
-            .args([format!("-{signal}"), pid.to_string()])
-            .status()?;
-        if !status.success() && std::path::Path::new(&format!("/proc/{pid}")).exists() {
-            return Err(std::io::Error::other(format!("kill returned {status}")));
+        // SAFETY: kill only receives a PID read from this process tree and a fixed signal.
+        if unsafe { libc::kill(pid, signal_number) } != 0
+            && std::path::Path::new(&format!("/proc/{pid}")).exists()
+        {
+            return Err(std::io::Error::last_os_error());
         }
     }
-    let _ = signal_number;
+    let _ = signal;
     Ok(())
 }
+
+pub fn resume_tree(root: i32) -> std::io::Result<()> {
+    signal_tree(root, "CONT", libc::SIGCONT)
+}
+
+pub fn pause_tree(root: i32) -> std::io::Result<()> {
+    signal_tree(root, "STOP", libc::SIGSTOP)
+}
+
+#[cfg(test)]
+#[path = "rest/tests.rs"]
+mod adapter_tests;

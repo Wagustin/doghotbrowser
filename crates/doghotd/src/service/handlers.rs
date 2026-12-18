@@ -67,6 +67,8 @@ pub(super) async fn mcp_handler(
             .pointer("/params/arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
+        crate::rest::record_agent_activity();
+        crate::rest_runtime::wake();
         let result = match crate::actions::run(
             &state.cdp,
             &state.session,
@@ -76,8 +78,11 @@ pub(super) async fn mcp_handler(
         )
         .await
         {
-            Ok(text) => json!({"jsonrpc":"2.0","id":id,
-                "result":{"content":[{"type":"text","text":text}]}}),
+            Ok(text) => {
+                let pending = crate::rest_runtime::pending_json();
+                json!({"jsonrpc":"2.0","id":id,
+                    "result":{"content":[{"type":"text","text":text}],"pending":pending}})
+            }
             Err(error) => json!({"jsonrpc":"2.0","id":id,
                 "error":{"code":-32000,"message":error}}),
         };

@@ -19,10 +19,7 @@ fn transitions_at_boundaries_and_wakes() {
         ..Default::default()
     });
     assert_eq!(m.tick(5, &input(0)), vec![RestEffect::Freeze(1)]);
-    assert_eq!(
-        m.tick(10, &input(0)).first(),
-        Some(&RestEffect::PauseBrowser)
-    );
+    assert!(m.tick(10, &input(0)).contains(&RestEffect::PauseBrowser));
     assert_eq!(m.tick(11, &input(11)), vec![RestEffect::ResumeBrowser]);
     assert_eq!(m.state(), RestState::Active);
 }
