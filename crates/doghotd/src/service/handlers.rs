@@ -110,20 +110,6 @@ fn tool_error_result(id: Value, error: String) -> Value {
         "pending":crate::rest_runtime::pending_json()}})
 }
 
-#[cfg(test)]
-mod tests {
-    use super::tool_error_result;
-    use serde_json::json;
-
-    #[test]
-    fn tool_errors_use_is_error_result() {
-        let response = tool_error_result(json!(7), "failed".into());
-        assert_eq!(response["id"], 7);
-        assert_eq!(response["result"]["isError"], true);
-        assert_eq!(response["result"]["content"][0]["text"], "failed");
-    }
-}
-
 pub(super) async fn vnc_handler(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
@@ -185,5 +171,19 @@ pub(super) async fn control_handler(
             response
         }
         Err(_) => axum::http::StatusCode::CONFLICT.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_error_result;
+    use serde_json::json;
+
+    #[test]
+    fn tool_errors_use_is_error_result() {
+        let response = tool_error_result(json!(7), "failed".into());
+        assert_eq!(response["id"], 7);
+        assert_eq!(response["result"]["isError"], true);
+        assert_eq!(response["result"]["content"][0]["text"], "failed");
     }
 }
