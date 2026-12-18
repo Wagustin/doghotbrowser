@@ -1,8 +1,13 @@
-name: wave-9e end-to-end
+name: e2e
 on:
   workflow_dispatch:
+    inputs:
+      phases:
+        description: Comma-separated e2e phases (core, recovery, mcp, vnc)
+        required: false
+        default: core,recovery,mcp,vnc
   push:
-    branches: [wave/9e]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -14,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - run: python3 bench/e2e.py --self-test
+      - run: pip3 install --break-system-packages mcp==2.3.0
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server xdotool
       - run: command -v google-chrome-stable
@@ -21,6 +28,7 @@ jobs:
       - run: python3 bench/e2e.py
         env:
           CARGO_TARGET_DIR: target
+          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
