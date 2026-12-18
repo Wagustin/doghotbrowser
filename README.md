@@ -1,3 +1,7 @@
 # doghotbrowser
 
-Navegador persistente y ligero para agentes (en desarrollo, aun sin publicar).
+A persistent Chromium service for AI agents.
+
+Licensed under Apache-2.0.
+
+Work in progress.

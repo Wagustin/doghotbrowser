@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/doghot-proto", "crates/doghot-cdp", "crates/doghot-x11", "crates/doghot-human", "crates/doghot-view", "crates/doghot-rest", "crates/doghotd"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.88"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+doghot-proto = { path = "crates/doghot-proto" }
