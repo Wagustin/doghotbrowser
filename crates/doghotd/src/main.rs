@@ -4,6 +4,7 @@ mod ctl;
 mod http;
 mod mcp;
 mod rest;
+mod rest_runtime;
 mod rfb;
 mod supervisor;
 mod vnc;

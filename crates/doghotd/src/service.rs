@@ -87,6 +87,7 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     let _browser_pid = browser.child_id().ok_or("Chromium process unavailable")?;
+    crate::rest_runtime::start(_browser_pid as i32);
     tokio::spawn(async move {
         let mut browser = browser;
         loop {
