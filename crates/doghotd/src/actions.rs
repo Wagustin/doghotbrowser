@@ -2,7 +2,6 @@ use crate::service::CdpAdapter;
 use doghot_proto::{Element, View};
 use serde_json::{json, Value};
 use std::sync::Arc;
-
 pub async fn run(
     cdp: &doghot_cdp::CdpClient,
     session: &str,
@@ -55,20 +54,13 @@ pub async fn run(
             }
         }
         "wait" => {
-            tokio::time::sleep(std::time::Duration::from_millis(
-                args["ms"].as_u64().unwrap_or(500).min(30_000),
-            ))
-            .await
+            tokio::time::sleep(std::time::Duration::from_millis(args["ms"].as_u64().unwrap_or(500).min(30_000))).await
         }
         "move" | "click" | "drag" => {
             let view = doghot_view::capture(&adapter, None, 1)
                 .await
                 .map_err(|e| e.to_string())?;
-            let target = if name == "drag" {
-                &args["from"]
-            } else {
-                &args["target"]
-            };
+            let target = &args[if name == "drag" { "from" } else { "target" }];
             let (x, y) = point(
                 target.as_str().ok_or("target must be a view id or x,y")?,
                 &view,
@@ -183,7 +175,6 @@ pub async fn run(
         .map(|v| v.to_lines())
         .map_err(|e| e.to_string())
 }
-
 fn point(target: &str, view: &View) -> Result<(i32, i32), String> {
     if let Some((x, y)) = target.split_once(',') {
         return Ok((

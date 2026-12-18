@@ -1,9 +1,5 @@
 //! XTest input on the connected X display.
-use std::{
-    sync::{Arc, Mutex},
-    thread,
-    time::Duration,
-};
+use std::sync::{Arc, Mutex};
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -12,6 +8,7 @@ use x11rb::{
     },
     rust_connection::RustConnection,
 };
+mod keyboard;
 
 #[derive(Debug)]
 pub enum Error {
@@ -21,20 +18,12 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Default)]
-struct KeyboardMap {
-    min_keycode: u8,
-    per_keycode: u8,
-    keysyms: Vec<u32>,
-    remapped: Option<u8>,
-}
-
 /// Connection shared by the input and capture modules.
 pub struct Display {
     pub(crate) connection: Arc<RustConnection>,
     pub(crate) screen_num: usize,
     pub(crate) root: Window,
-    keyboard: Mutex<KeyboardMap>,
+    keyboard: Mutex<keyboard::KeyboardMap>,
 }
 
 impl Display {
@@ -46,24 +35,8 @@ impl Display {
             connection: Arc::new(connection),
             screen_num,
             root,
-            keyboard: Mutex::new(KeyboardMap::default()),
+            keyboard: Mutex::new(keyboard::KeyboardMap::default()),
         })
-    }
-
-    fn refresh_map(&self, map: &mut KeyboardMap) -> Result<()> {
-        let setup = self.connection.setup();
-        let min = setup.min_keycode;
-        let count = setup.max_keycode.saturating_sub(min) + 1;
-        let reply = self
-            .connection
-            .get_keyboard_mapping(min, count)
-            .map_err(|e| Error::Reply(e.to_string()))?
-            .reply()
-            .map_err(|e| Error::Reply(e.to_string()))?;
-        map.min_keycode = min;
-        map.per_keycode = reply.keysyms_per_keycode;
-        map.keysyms = reply.keysyms;
-        Ok(())
     }
 
     pub fn move_to(&self, x: i32, y: i32) {
@@ -84,98 +57,6 @@ impl Display {
             0,
         );
         let _ = self.connection.flush();
-    }
-
-    /// Send a keysym, temporarily mapping it if the server does not provide it.
-    pub fn key(&self, keysym: u32, down: bool) -> Result<()> {
-        let mut map = self
-            .keyboard
-            .lock()
-            .map_err(|e| Error::Reply(e.to_string()))?;
-        if map.keysyms.is_empty() {
-            self.refresh_map(&mut map)?;
-        }
-        let stride = usize::from(map.per_keycode);
-        if !down {
-            if let Some(code) = map.remapped.take() {
-                self.fake_key(code, false)?;
-                let symbols = vec![0; stride.max(2)];
-                self.connection
-                    .change_keyboard_mapping(code, symbols.len() as u8, &symbols)
-                    .map_err(|e| Error::Reply(e.to_string()))?
-                    .check()
-                    .map_err(|e| Error::Reply(e.to_string()))?;
-                self.connection
-                    .flush()
-                    .map_err(|e| Error::Reply(e.to_string()))?;
-                thread::sleep(Duration::from_millis(30));
-                self.refresh_map(&mut map)?;
-                return Ok(());
-            }
-        }
-        let found = map
-            .keysyms
-            .iter()
-            .enumerate()
-            .find(|(_, symbol)| **symbol == keysym);
-        let (code, shifted) = if let Some((index, _)) = found {
-            (
-                map.min_keycode + (index / stride) as u8,
-                index % stride == 1,
-            )
-        } else if down {
-            let setup = self.connection.setup();
-            let code = (setup.min_keycode..=setup.max_keycode)
-                .find(|code| {
-                    let start = usize::from(*code - map.min_keycode) * stride;
-                    map.keysyms[start..start + stride]
-                        .iter()
-                        .all(|value| *value == 0)
-                })
-                .unwrap_or(setup.max_keycode);
-            let mut symbols = vec![0; stride.max(2)];
-            symbols[0] = keysym;
-            symbols[1] = keysym;
-            self.connection
-                .change_keyboard_mapping(code, symbols.len() as u8, &symbols)
-                .map_err(|e| Error::Reply(e.to_string()))?
-                .check()
-                .map_err(|e| Error::Reply(e.to_string()))?;
-            self.connection
-                .flush()
-                .map_err(|e| Error::Reply(e.to_string()))?;
-            thread::sleep(Duration::from_millis(30));
-            map.remapped = Some(code);
-            self.refresh_map(&mut map)?;
-            (code, false)
-        } else {
-            return Err(Error::Reply(format!("keysym 0x{keysym:x} is not mapped")));
-        };
-        if shifted {
-            let shift = map
-                .keysyms
-                .iter()
-                .position(|symbol| *symbol == 0xffe1)
-                .map(|index| map.min_keycode + (index / stride) as u8)
-                .ok_or_else(|| Error::Reply("Shift_L is not mapped".into()))?;
-            if down {
-                self.fake_key(shift, true)?;
-                self.fake_key(code, true)?;
-                return Ok(());
-            }
-            self.fake_key(code, false)?;
-            return self.fake_key(shift, false);
-        }
-        self.fake_key(code, down)
-    }
-
-    fn fake_key(&self, code: u8, down: bool) -> Result<()> {
-        self.connection
-            .xtest_fake_input(if down { 2 } else { 3 }, code, 0, self.root, 0, 0, 0)
-            .map_err(|e| Error::Reply(e.to_string()))?;
-        self.connection
-            .flush()
-            .map_err(|e| Error::Reply(e.to_string()))
     }
 
     pub fn pointer(&self) -> (i32, i32) {
