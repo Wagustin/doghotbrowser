@@ -28,7 +28,11 @@ jobs:
       - name: Build doghot
         run: cargo build --release --locked -p doghotd
       - name: Build image
-        run: docker build --build-arg BIN=target/release/doghot -t doghot:test .
+        run: |
+          # target/ is excluded from the Docker context; stage only the built binary.
+          cp target/release/doghot docker/doghot-test-bin
+          trap 'rm -f docker/doghot-test-bin' EXIT
+          docker build --build-arg BIN=docker/doghot-test-bin -t doghot:test .
       - name: Verify runtime
         run: |
           # Chromium's user-namespaced sandbox needs unprivileged user
