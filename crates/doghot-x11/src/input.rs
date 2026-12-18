@@ -72,11 +72,9 @@ impl Display {
         if let Ok(cookie) = self.connection.query_pointer(self.root) {
             if let Ok(reply) = cookie.reply() {
                 if reply.child != 0 {
-                    let _ = self.connection.set_input_focus(
-                        InputFocus::PARENT,
-                        reply.child,
-                        0,
-                    );
+                    let _ = self
+                        .connection
+                        .set_input_focus(InputFocus::PARENT, reply.child, 0);
                     let _ = self.connection.flush();
                 }
             }
