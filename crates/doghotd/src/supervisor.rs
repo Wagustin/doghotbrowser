@@ -89,7 +89,10 @@ impl BrowserSupervisor {
         self.child = Some(command.spawn()?);
         if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
             std::thread::spawn(move || {
-                for line in BufReader::new(stderr).lines().map_while(std::result::Result::ok) {
+                for line in BufReader::new(stderr)
+                    .lines()
+                    .map_while(std::result::Result::ok)
+                {
                     eprintln!("chromium: {line}");
                 }
             });

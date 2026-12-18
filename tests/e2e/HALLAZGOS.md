@@ -25,3 +25,12 @@ collection for the doghot/Xvnc process trees. `bench-out.json` records each
 check and the per-process PSS values; `doghot.log` contains child diagnostics.
 The CI result will determine whether the CDP pipe handshake and interaction
 checks pass with the runner's Chrome binary.
+
+## X11 initialization
+
+The first runner attempt passed AppArmor setup, found the runner Chrome binary,
+and built the service, but doghot exited during X11 display connection with
+`Permission denied`. The startup loop now retains the latest X11 error, detects
+an early Xvnc exit, and identifies the display in its error. Xvnc is launched
+with `-ac` because this service uses a private virtual display and relies on
+local process access; its RFB endpoint remains Unix-socket-only and localhost.

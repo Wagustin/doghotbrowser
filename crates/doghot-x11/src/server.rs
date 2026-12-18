@@ -51,6 +51,7 @@ impl XvncServer {
             .arg(format!("{}x{}", cfg.width, cfg.height))
             .arg("-depth")
             .arg(cfg.depth.to_string())
+            .arg("-ac")
             .arg("-SecurityTypes")
             .arg("None")
             .stdin(Stdio::null())
@@ -60,7 +61,10 @@ impl XvncServer {
         let mut child = child;
         if let Some(stderr) = child.stderr.take() {
             std::thread::spawn(move || {
-                for line in BufReader::new(stderr).lines().map_while(std::result::Result::ok) {
+                for line in BufReader::new(stderr)
+                    .lines()
+                    .map_while(std::result::Result::ok)
+                {
                     eprintln!("xvnc: {line}");
                 }
             });

@@ -32,16 +32,28 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         depth: 24,
     })
     .map_err(|error| format!("start Xvnc: {error:?}"))?;
+    let mut display_error = String::new();
+    let mut display_connected = false;
     for _ in 0..50 {
-        if let Ok(display) = doghot_x11::input::Display::connect(xvnc.display_name()) {
-            drop(display);
-            break;
+        match doghot_x11::input::Display::connect(xvnc.display_name()) {
+            Ok(display) => {
+                drop(display);
+                display_connected = true;
+                break;
+            }
+            Err(error) => display_error = format!("{error:?}"),
+        }
+        if !xvnc.is_running() {
+            return Err(format!("Xvnc exited while initializing display {}: {display_error}", xvnc.display_name()).into());
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
+    if !display_connected {
+        return Err(format!("cannot connect to Xvnc display {} after 5 seconds: {display_error}", xvnc.display_name()).into());
+    }
     let display = Arc::new(
         doghot_x11::input::Display::connect(xvnc.display_name())
-            .map_err(|e| format!("connect X display: {e:?}"))?,
+            .map_err(|e| format!("connect Xvnc display {}: {e:?}", xvnc.display_name()))?,
     );
     let mut browser = BrowserSupervisor::new(
         ChromiumConfig {
