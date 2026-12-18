@@ -40,5 +40,6 @@ VOLUME ["/data"]
 EXPOSE 7300
 USER 10001:10001
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/doghot-entrypoint"]
+CMD ["serve"]
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD curl --fail --silent http://127.0.0.1:7300/healthz || exit 1
