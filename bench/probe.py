@@ -48,7 +48,7 @@ def measure(headless):
         process.wait(timeout=10)
 
 
-subprocess.run(
+display_server = subprocess.Popen(
     ["Xvnc", ":1", "-geometry", "1280x800", "-depth", "24",
      "-SecurityTypes", "None", "-rfbport", "5901", "-localhost", "yes"],
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -62,4 +62,5 @@ try:
         json.dump(results, output, indent=2)
         output.write("\n")
 finally:
-    subprocess.run(["pkill", "-x", "Xvnc"], check=False)
+    display_server.terminate()
+    display_server.wait(timeout=10)
