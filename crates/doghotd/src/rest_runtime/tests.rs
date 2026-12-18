@@ -1,4 +1,5 @@
 use super::*;
+use crate::rest::CdpDiscard;
 use doghot_cdp::Allowlist;
 use doghot_rest::{RestEffect, RestState};
 use serde_json::{json, Value};
@@ -14,6 +15,7 @@ fn proposal_store_starts_empty() {
 async fn transitions_active_light_deep_without_nested_runtime() {
     let (client_read, server_write) = tokio::io::duplex(4096);
     let (server_read, client_write) = tokio::io::duplex(4096);
+    let (_, mut server_write) = tokio::io::split(server_write);
     let cdp = CdpClient::from_pipe(client_read, client_write, Allowlist);
     let methods = Arc::new(Mutex::new(Vec::new()));
     let seen_methods = methods.clone();
@@ -37,12 +39,11 @@ async fn transitions_active_light_deep_without_nested_runtime() {
                 _ => json!({}),
             };
             let response = json!({"id":request["id"],"result":result});
-            let mut writer = server_write.clone();
-            writer
+            server_write
                 .write_all(&serde_json::to_vec(&response).unwrap())
                 .await
                 .unwrap();
-            writer.write_all(&[0]).await.unwrap();
+            server_write.write_all(&[0]).await.unwrap();
         }
     });
 
