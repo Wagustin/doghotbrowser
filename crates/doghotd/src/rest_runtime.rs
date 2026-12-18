@@ -2,9 +2,7 @@ use crate::rest::{self, RestController};
 use doghot_cdp::CdpClient;
 use doghot_rest::{Proposal, RestConfig, RestInput, RestMachine, TabInfo};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicI32, Ordering},
-};
+use std::sync::atomic::{AtomicI32, Ordering};
 
 static CHROMIUM_PID: AtomicI32 = AtomicI32::new(0);
 
