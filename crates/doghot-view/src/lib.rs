@@ -34,11 +34,13 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
     let mut text = Vec::new();
     parse_snapshot(
         &snapshot,
-        width,
-        height,
-        scale,
-        scroll_x,
-        scroll_y,
+        Viewport {
+            width,
+            height,
+            scale,
+            scroll_x,
+            scroll_y,
+        },
         &mut elements,
         &mut text,
     );
@@ -66,13 +68,17 @@ fn number(value: &Value, path: &[&str]) -> Option<f64> {
     path.iter().try_fold(value, |v, key| v.get(*key))?.as_f64()
 }
 
-fn parse_snapshot(
-    value: &Value,
+struct Viewport {
     width: f64,
     height: f64,
     scale: f64,
-    sx: f64,
-    sy: f64,
+    scroll_x: f64,
+    scroll_y: f64,
+}
+
+fn parse_snapshot(
+    value: &Value,
+    viewport: Viewport,
     elements: &mut Vec<Element>,
     text: &mut Vec<TextBlock>,
 ) {
@@ -107,7 +113,7 @@ fn parse_snapshot(
         let y = rect[1].as_f64().unwrap_or(0.0);
         let w = rect[2].as_f64().unwrap_or(0.0);
         let h = rect[3].as_f64().unwrap_or(0.0);
-        if x + w <= 0.0 || y + h <= 0.0 || x >= width || y >= height {
+        if x + w <= 0.0 || y + h <= 0.0 || x >= viewport.width || y >= viewport.height {
             continue;
         }
         let role = roles
@@ -131,8 +137,8 @@ fn parse_snapshot(
         .contains(&role)
         {
             let id = elements.len() as u32 + 1;
-            let bx = (x + sx) * scale;
-            let by = (y + sy) * scale;
+            let bx = (x + viewport.scroll_x) * viewport.scale;
+            let by = (y + viewport.scroll_y) * viewport.scale;
             elements.push(Element {
                 id,
                 role: role.into(),
@@ -144,16 +150,16 @@ fn parse_snapshot(
                 rect: Rect {
                     x: bx as i32,
                     y: by as i32,
-                    width: (w * scale) as u32,
-                    height: (h * scale) as u32,
+                    width: (w * viewport.scale) as u32,
+                    height: (h * viewport.scale) as u32,
                 },
                 states: Vec::<State>::new(),
                 value: None,
             });
         } else if !name.trim().is_empty() {
             text.push(TextBlock {
-                x: ((x + sx) * scale) as i32,
-                y: ((y + sy) * scale) as i32,
+                x: ((x + viewport.scroll_x) * viewport.scale) as i32,
+                y: ((y + viewport.scroll_y) * viewport.scale) as i32,
                 role: role.into(),
                 text: name.into(),
             });
