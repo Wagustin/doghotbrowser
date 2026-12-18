@@ -3,15 +3,19 @@ use super::text::blocks;
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
 
+pub(super) struct Geometry {
+    pub width: f64,
+    pub height: f64,
+    pub scroll_x: f64,
+    pub scroll_y: f64,
+    pub zoom: f64,
+    pub off_x: i32,
+    pub off_y: i32,
+}
+
 pub(super) fn parse(
     value: &Value,
-    width: f64,
-    height: f64,
-    sx: f64,
-    sy: f64,
-    zoom: f64,
-    off_x: i32,
-    off_y: i32,
+    geometry: &Geometry,
 ) -> (Vec<Element>, Vec<TextBlock>) {
     let mut text = Vec::new();
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
@@ -54,10 +58,10 @@ pub(super) fn parse(
         );
         if w <= 0.
             || h <= 0.
-            || x - sx + w <= 0.
-            || y - sy + h <= 0.
-            || x - sx >= width
-            || y - sy >= height
+            || x - geometry.scroll_x + w <= 0.
+            || y - geometry.scroll_y + h <= 0.
+            || x - geometry.scroll_x >= geometry.width
+            || y - geometry.scroll_y >= geometry.height
         {
             continue;
         }
@@ -123,10 +127,12 @@ pub(super) fn parse(
                     role: r,
                     name: name.chars().take(80).collect(),
                     rect: Rect {
-                        x: ((x - sx) * zoom).round() as i32 + off_x,
-                        y: ((y - sy) * zoom).round() as i32 + off_y,
-                        width: (w * zoom).round() as u32,
-                        height: (h * zoom).round() as u32,
+                        x: ((x - geometry.scroll_x) * geometry.zoom).round() as i32
+                            + geometry.off_x,
+                        y: ((y - geometry.scroll_y) * geometry.zoom).round() as i32
+                            + geometry.off_y,
+                        width: (w * geometry.zoom).round() as u32,
+                        height: (h * geometry.zoom).round() as u32,
                     },
                     states: Vec::new(),
                     value: (!value_text.is_empty()).then_some(value_text),
@@ -134,7 +140,7 @@ pub(super) fn parse(
             ));
         }
     }
-    text = blocks(doc, strings, indices, bounds, sx, sy, zoom, off_x, off_y);
+    text = blocks(doc, strings, indices, bounds, geometry);
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let elements = found
         .into_iter()

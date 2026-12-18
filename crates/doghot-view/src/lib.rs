@@ -72,16 +72,16 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
         .and_then(|w| number(w, &["bounds", "height"]))
         .unwrap_or(viewport_height);
     let zoom = number(&metrics, &["cssVisualViewport", "zoom"]).unwrap_or(1.0);
-    let (elements, text) = snapshot::parse(
-        &snapshot,
-        viewport_width,
-        viewport_height,
-        snapshot_x,
-        snapshot_y,
+    let geometry = snapshot::Geometry {
+        width: viewport_width,
+        height: viewport_height,
+        scroll_x: snapshot_x,
+        scroll_y: snapshot_y,
         zoom,
         off_x,
         off_y,
-    );
+    };
+    let (elements, text) = snapshot::parse(&snapshot, &geometry);
     let view = View {
         id,
         timestamp: String::new(),
