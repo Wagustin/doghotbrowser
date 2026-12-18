@@ -10,6 +10,9 @@ rust-version.workspace = true
 doghot-proto = { version = "0.0.1", path = "../doghot-proto" }
 doghot-view = { version = "0.0.1", path = "../doghot-view" }
 serde_json.workspace = true
+futures-util = "0.3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
+tokio-tungstenite = "0.28"
 
 [[bin]]
 name = "doghot"
