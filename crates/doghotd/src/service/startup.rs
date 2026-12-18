@@ -74,7 +74,10 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         },
         None,
     );
-    eprintln!("doghot startup: launching Chromium on {}", xvnc.display_name());
+    eprintln!(
+        "doghot startup: launching Chromium on {}",
+        xvnc.display_name()
+    );
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     eprintln!("doghot startup: checking Chromium CDP handshake");
@@ -108,8 +111,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     eprintln!("doghot startup: attaching to page target");
     let attached = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        cdp
-        .call(
+        cdp.call(
             None,
             "Target.attachToTarget",
             json!({"targetId":target,"flatten":true}),
