@@ -41,6 +41,7 @@ pub struct Unauthorized;
 
 impl Unauthorized {
     /// HTTP status to return for a missing or invalid bearer token.
+    #[allow(dead_code)]
     pub const fn status_code(self) -> u16 {
         401
     }

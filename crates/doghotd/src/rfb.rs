@@ -41,6 +41,7 @@ impl Default for RfbHub {
 }
 
 impl RfbHub {
+    #[allow(dead_code)]
     pub fn events(&self) -> broadcast::Receiver<HumanInput> {
         self.0.events.subscribe()
     }
@@ -71,6 +72,7 @@ impl RfbHub {
             .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
     }
 
+    #[allow(dead_code)]
     pub async fn proxy<S>(
         &self,
         websocket: WebSocketStream<S>,
@@ -118,6 +120,7 @@ impl RfbHub {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ControlBusy;
+#[allow(dead_code)]
 async fn pump_client<S>(
     mut source: futures_util::stream::SplitStream<WebSocketStream<S>>,
     mut destination: tokio::net::unix::OwnedWriteHalf,
@@ -159,6 +162,7 @@ where
     Ok(())
 }
 
+#[allow(dead_code)]
 async fn pump_server<S>(
     mut source: tokio::net::unix::OwnedReadHalf,
     sink: Arc<AsyncMutex<futures_util::stream::SplitSink<WebSocketStream<S>, Message>>>,
