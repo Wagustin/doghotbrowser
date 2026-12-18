@@ -139,6 +139,10 @@ pub async fn run(
         }
         "type" => {
             let text = args["text"].as_str().ok_or("text is required")?;
+            // Keyboard focus follows the pointer; keep it off the browser chrome.
+            if display.pointer().1 < 100 {
+                display.move_to(640, 450);
+            }
             display.focus_under_pointer();
             for key in
                 doghot_human::typing_plan(text, args["wpm"].as_u64().unwrap_or(50) as u32, 37)
