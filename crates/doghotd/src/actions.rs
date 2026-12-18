@@ -29,6 +29,10 @@ pub async fn run(
             cdp.call(Some(session), "Page.navigate", json!({"url":url}))
                 .await
                 .map_err(|e| e.to_string())?;
+            // Give keyboard focus to the page content, not the address bar.
+            let _ = cdp
+                .call(Some(session), "Page.bringToFront", json!({}))
+                .await;
         }
         "tabs" => {
             let result = cdp

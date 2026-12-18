@@ -47,6 +47,7 @@ impl Allowlist {
             "Page.enable",
             "Page.getLayoutMetrics",
             "Page.navigate",
+            "Page.bringToFront",
             "Page.createIsolatedWorld",
             "Page.setWebLifecycleState",
             "Target.setDiscoverTargets",
