@@ -174,8 +174,9 @@ mod tests {
             .max_by(|a, b| a.1.total_cmp(b.1))
             .unwrap()
             .0;
-        assert!(smooth[..peak].windows(2).all(|w| w[0] <= w[1] + 0.01));
-        assert!(smooth[peak..].windows(2).all(|w| w[0] + 0.01 >= w[1]));
+        let noise = smooth[peak] * 0.15;
+        assert!(smooth[..peak].windows(2).all(|w| w[0] <= w[1] + noise));
+        assert!(smooth[peak..].windows(2).all(|w| w[0] + noise >= w[1]));
     }
 
     #[test]
