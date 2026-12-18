@@ -235,9 +235,14 @@ async fn vnc_handler(
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned)
         .or_else(|| {
-            headers.get(axum::http::header::COOKIE)
+            headers
+                .get(axum::http::header::COOKIE)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|cookie| cookie.split(';').find_map(|part| part.trim().strip_prefix("doghot_human=")))
+                .and_then(|cookie| {
+                    cookie
+                        .split(';')
+                        .find_map(|part| part.trim().strip_prefix("doghot_human="))
+                })
                 .map(|token| format!("Bearer {token}"))
         });
     match state.tokens.authorize(authorization.as_deref()) {
@@ -268,10 +273,16 @@ async fn control_handler(
     }
     match state.rfb.take_control() {
         Ok(id) => {
-            let token = authorization.and_then(|value| value.strip_prefix("Bearer ")).unwrap_or("");
+            let token = authorization
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .unwrap_or("");
             let mut response = Json(json!({"controller_id": id})).into_response();
-            if let Ok(cookie) = format!("doghot_human={token}; HttpOnly; SameSite=Strict; Path=/").parse() {
-                response.headers_mut().insert(axum::http::header::SET_COOKIE, cookie);
+            if let Ok(cookie) =
+                format!("doghot_human={token}; HttpOnly; SameSite=Strict; Path=/").parse()
+            {
+                response
+                    .headers_mut()
+                    .insert(axum::http::header::SET_COOKIE, cookie);
             }
             response
         }

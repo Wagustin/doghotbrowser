@@ -1,10 +1,10 @@
+use crate::rfb::RfbHub;
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
 };
-use crate::rfb::RfbHub;
 
 pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Result<()> {
     let socket = UnixStream::connect(path).await?;
@@ -44,7 +44,10 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
                 .map_err(std::io::Error::other)?;
         }
     };
-    let result = tokio::select! { result = client_to_server => result, result = server_to_client => result };
-    if let Some(id) = controller { hub.release_control(id); }
+    let result =
+        tokio::select! { result = client_to_server => result, result = server_to_client => result };
+    if let Some(id) = controller {
+        hub.release_control(id);
+    }
     result
 }
