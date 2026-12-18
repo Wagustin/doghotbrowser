@@ -47,7 +47,8 @@ does not appear within 45 seconds. Startup now logs each milestone and applies
 the exact blocked phase rather than leaving only child-process output.
 
 That trace showed `Browser.getVersion` timed out while Chrome remained alive.
-The inherited fd assignment had the daemon-to-Chrome read/write ends reversed.
-The supervisor now gives Chrome its response writer on fd 3 and command reader
-on fd 4, with matching parent endpoints. The next CI run validates the pipe
-orientation against the runner's Chrome build.
+The fd roles are now documented explicitly: Chromium reads commands from fd 3
+and writes responses to fd 4; doghot writes to the first pipe and reads from
+the second. The prior run with the opposite assignment also timed out, so the
+next check retains the protocol's expected orientation while investigating
+descriptor inheritance and Chrome's startup environment.
