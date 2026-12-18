@@ -7,8 +7,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-doghot-proto = { path = "../doghot-proto" }
-doghot-view = { path = "../doghot-view" }
+doghot-proto = { version = "0.0.1", path = "../doghot-proto" }
+doghot-view = { version = "0.0.1", path = "../doghot-view" }
 serde_json.workspace = true
 
 [[bin]]

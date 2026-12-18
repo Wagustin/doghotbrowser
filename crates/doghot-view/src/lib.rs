@@ -11,12 +11,7 @@ pub enum Error {
 
 #[async_trait::async_trait]
 pub trait CdpCall: Send + Sync {
-    async fn call(
-        &self,
-        session: Option<&str>,
-        method: &str,
-        params: Value,
-    ) -> Result<Value>;
+    async fn call(&self, session: Option<&str>, method: &str, params: Value) -> Result<Value>;
 }
 
 pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Result<View> {
@@ -37,7 +32,16 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
     let scroll_y = number(&metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
     let mut elements = Vec::new();
     let mut text = Vec::new();
-    parse_snapshot(&snapshot, width, height, scale, scroll_x, scroll_y, &mut elements, &mut text);
+    parse_snapshot(
+        &snapshot,
+        width,
+        height,
+        scale,
+        scroll_x,
+        scroll_y,
+        &mut elements,
+        &mut text,
+    );
     let mut view = View {
         id,
         timestamp: String::new(),
@@ -72,48 +76,113 @@ fn parse_snapshot(
     elements: &mut Vec<Element>,
     text: &mut Vec<TextBlock>,
 ) {
-    let Some(nodes) = value.pointer("/documents/0/nodes") else { return };
-    let Some(backend_ids) = nodes.get("backendNodeId").and_then(Value::as_array) else { return };
+    let Some(nodes) = value.pointer("/documents/0/nodes") else {
+        return;
+    };
+    let Some(backend_ids) = nodes.get("backendNodeId").and_then(Value::as_array) else {
+        return;
+    };
     let roles = nodes.get("role").and_then(Value::as_array);
     let names = nodes.get("textValue").and_then(Value::as_array);
-    let Some(layout) = value.pointer("/documents/0/layout") else { return };
-    let Some(node_indices) = layout.get("nodeIndex").and_then(Value::as_array) else { return };
-    let Some(bounds) = layout.get("bounds").and_then(Value::as_array) else { return };
+    let Some(layout) = value.pointer("/documents/0/layout") else {
+        return;
+    };
+    let Some(node_indices) = layout.get("nodeIndex").and_then(Value::as_array) else {
+        return;
+    };
+    let Some(bounds) = layout.get("bounds").and_then(Value::as_array) else {
+        return;
+    };
     for (index, rect_value) in node_indices.iter().zip(bounds) {
-        let Some(i) = index.as_u64().map(|n| n as usize) else { continue };
-        let Some(rect) = rect_value.as_array() else { continue };
-        if rect.len() < 4 { continue; }
+        let Some(i) = index.as_u64().map(|n| n as usize) else {
+            continue;
+        };
+        let Some(rect) = rect_value.as_array() else {
+            continue;
+        };
+        if rect.len() < 4 {
+            continue;
+        }
         let x = rect[0].as_f64().unwrap_or(0.0);
         let y = rect[1].as_f64().unwrap_or(0.0);
         let w = rect[2].as_f64().unwrap_or(0.0);
         let h = rect[3].as_f64().unwrap_or(0.0);
-        if x + w <= 0.0 || y + h <= 0.0 || x >= width || y >= height { continue; }
-        let role = roles.and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or("text");
-        let name = names.and_then(|v| v.get(i)).and_then(Value::as_str).unwrap_or("");
-        if ["button", "link", "textbox", "searchbox", "checkbox", "radio", "combobox", "tab"].contains(&role) {
+        if x + w <= 0.0 || y + h <= 0.0 || x >= width || y >= height {
+            continue;
+        }
+        let role = roles
+            .and_then(|v| v.get(i))
+            .and_then(Value::as_str)
+            .unwrap_or("text");
+        let name = names
+            .and_then(|v| v.get(i))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if [
+            "button",
+            "link",
+            "textbox",
+            "searchbox",
+            "checkbox",
+            "radio",
+            "combobox",
+            "tab",
+        ]
+        .contains(&role)
+        {
             let id = elements.len() as u32 + 1;
             let bx = (x + sx) * scale;
             let by = (y + sy) * scale;
             elements.push(Element {
-                id, role: role.into(),
-                name: if name.is_empty() { "(sin nombre)".into() } else { name.into() },
-                rect: Rect { x: bx as i32, y: by as i32, width: (w * scale) as u32, height: (h * scale) as u32 },
-                states: Vec::<State>::new(), value: None,
+                id,
+                role: role.into(),
+                name: if name.is_empty() {
+                    "(sin nombre)".into()
+                } else {
+                    name.into()
+                },
+                rect: Rect {
+                    x: bx as i32,
+                    y: by as i32,
+                    width: (w * scale) as u32,
+                    height: (h * scale) as u32,
+                },
+                states: Vec::<State>::new(),
+                value: None,
             });
         } else if !name.trim().is_empty() {
-            text.push(TextBlock { x: ((x + sx) * scale) as i32, y: ((y + sy) * scale) as i32, role: role.into(), text: name.into() });
+            text.push(TextBlock {
+                x: ((x + sx) * scale) as i32,
+                y: ((y + sy) * scale) as i32,
+                role: role.into(),
+                text: name.into(),
+            });
         }
         let _ = backend_ids;
     }
 }
 
 pub fn delta(previous: &View, current: &View) -> Delta {
-    let old: std::collections::BTreeMap<_, _> = previous.elements.iter().map(|e| (e.id, e)).collect();
-    let new: std::collections::BTreeMap<_, _> = current.elements.iter().map(|e| (e.id, e)).collect();
+    let old: std::collections::BTreeMap<_, _> =
+        previous.elements.iter().map(|e| (e.id, e)).collect();
+    let new: std::collections::BTreeMap<_, _> =
+        current.elements.iter().map(|e| (e.id, e)).collect();
     Delta {
-        added: new.iter().filter(|(id, _)| !old.contains_key(id)).map(|(_, e)| (*e).clone()).collect(),
-        removed: old.keys().filter(|id| !new.contains_key(id)).copied().collect(),
-        changed: new.iter().filter(|(id, e)| old.get(id).is_some_and(|prev| **prev != **e)).map(|(_, e)| (*e).clone()).collect(),
+        added: new
+            .iter()
+            .filter(|(id, _)| !old.contains_key(id))
+            .map(|(_, e)| (*e).clone())
+            .collect(),
+        removed: old
+            .keys()
+            .filter(|id| !new.contains_key(id))
+            .copied()
+            .collect(),
+        changed: new
+            .iter()
+            .filter(|(id, e)| old.get(id).is_some_and(|prev| **prev != **e))
+            .map(|(_, e)| (*e).clone())
+            .collect(),
         state: current.state.clone(),
         pending: current.pending.clone(),
     }
@@ -140,7 +209,9 @@ mod tests {
     impl CdpCall for Mock {
         async fn call(&self, _: Option<&str>, method: &str, _: Value) -> Result<Value> {
             let raw = match method {
-                "DOMSnapshot.captureSnapshot" => include_str!("../tests/fixtures/dom-snapshot.json"),
+                "DOMSnapshot.captureSnapshot" => {
+                    include_str!("../tests/fixtures/dom-snapshot.json")
+                }
                 _ => include_str!("../tests/fixtures/layout-metrics.json"),
             };
             serde_json::from_str(raw).map_err(|e| Error::Cdp(e.to_string()))
