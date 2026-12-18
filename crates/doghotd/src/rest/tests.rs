@@ -38,7 +38,8 @@ async fn rest_effects_call_the_cdp_adapter() {
         ],
         &mut fake,
         -1,
-    ).await
+    )
+    .await
     .unwrap();
     assert_eq!(fake.0, ["freeze:2", "discard:3", "proposal:4"]);
 }

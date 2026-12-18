@@ -27,7 +27,10 @@ async fn transitions_active_light_deep_without_nested_runtime() {
             }
             let request: Value = serde_json::from_slice(&line[..line.len() - 1]).unwrap();
             let method = request["method"].as_str().unwrap();
-            seen_methods.lock().unwrap().push((method.to_owned(), request["params"].clone()));
+            seen_methods
+                .lock()
+                .unwrap()
+                .push((method.to_owned(), request["params"].clone()));
             let result = match method {
                 "Target.getTargets" => json!({"targetInfos":[{"targetId":"tab","type":"page"}]}),
                 "Target.attachToTarget" => json!({"sessionId":"session"}),
@@ -35,7 +38,10 @@ async fn transitions_active_light_deep_without_nested_runtime() {
             };
             let response = json!({"id":request["id"],"result":result});
             let mut writer = server_write.clone();
-            writer.write_all(&serde_json::to_vec(&response).unwrap()).await.unwrap();
+            writer
+                .write_all(&serde_json::to_vec(&response).unwrap())
+                .await
+                .unwrap();
             writer.write_all(&[0]).await.unwrap();
         }
     });
@@ -50,7 +56,10 @@ async fn transitions_active_light_deep_without_nested_runtime() {
     let input = RestInput {
         last_agent_ms: 10,
         last_human_ms: 10,
-        tabs: vec![TabInfo { id: 0, ..Default::default() }],
+        tabs: vec![TabInfo {
+            id: 0,
+            ..Default::default()
+        }],
     };
 
     assert_eq!(state(), "active");
@@ -67,10 +76,17 @@ async fn transitions_active_light_deep_without_nested_runtime() {
     publish_level(&cdp, 2).await;
     assert_eq!(state(), "deep");
     let methods = methods.lock().unwrap();
-    assert!(methods.iter().any(|(method, _)| method == "Target.getTargets"));
-    assert!(methods.iter().any(|(method, _)| method == "Target.attachToTarget"));
-    assert!(methods.iter().any(|(method, _)| method == "Page.setWebLifecycleState"));
-    let pressure_levels: Vec<_> = methods.iter()
+    assert!(methods
+        .iter()
+        .any(|(method, _)| method == "Target.getTargets"));
+    assert!(methods
+        .iter()
+        .any(|(method, _)| method == "Target.attachToTarget"));
+    assert!(methods
+        .iter()
+        .any(|(method, _)| method == "Page.setWebLifecycleState"));
+    let pressure_levels: Vec<_> = methods
+        .iter()
         .filter(|(method, _)| method == "Memory.simulatePressureNotification")
         .map(|(_, params)| params["level"].as_str().unwrap())
         .collect();

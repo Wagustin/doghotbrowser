@@ -124,7 +124,9 @@ async fn apply_effects<C: CdpDiscard>(
         match effect {
             RestEffect::Freeze(tab) => cdp.freeze(tab).await.map_err(ApplyError::Cdp)?,
             RestEffect::Discard(tab) => cdp.discard(tab).await.map_err(ApplyError::Cdp)?,
-            RestEffect::Propose(proposal) => cdp.proposal(proposal).await.map_err(ApplyError::Cdp)?,
+            RestEffect::Propose(proposal) => {
+                cdp.proposal(proposal).await.map_err(ApplyError::Cdp)?
+            }
             RestEffect::PauseBrowser => {
                 signal_tree(pid, "STOP", 19).map_err(|source| ApplyError::Signal {
                     pid,

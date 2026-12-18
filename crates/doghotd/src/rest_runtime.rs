@@ -84,7 +84,11 @@ async fn close(cdp: &CdpClient, index: u32) -> Result<(), String> {
     cdp::discard(cdp, index).await
 }
 
-pub fn start(chromium_pid: i32, cdp: CdpClient, config: doghot_proto::Config) -> Result<(), String> {
+pub fn start(
+    chromium_pid: i32,
+    cdp: CdpClient,
+    config: doghot_proto::Config,
+) -> Result<(), String> {
     CHROMIUM_PID.store(chromium_pid, Ordering::Relaxed);
     rest::record_agent_activity();
     let config = RestConfig {
@@ -140,7 +144,13 @@ pub fn start(chromium_pid: i32, cdp: CdpClient, config: doghot_proto::Config) ->
                 };
                 let tick = controller.tick(now, &input, &mut adapter).await;
                 let idle_ms = now.saturating_sub(agent.max(human));
-                let level = if idle_ms >= deep_after_ms { 2 } else if idle_ms >= light_after_ms { 1 } else { 0 };
+                let level = if idle_ms >= deep_after_ms {
+                    2
+                } else if idle_ms >= light_after_ms {
+                    1
+                } else {
+                    0
+                };
                 publish_level(&cdp, level).await;
                 if let Err(error) = tick {
                     eprintln!("rest transition failed: {error}");
