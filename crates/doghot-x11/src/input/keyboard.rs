@@ -99,7 +99,7 @@ impl Display {
 
     fn change_mapping(&self, code: u8, symbols: Vec<u32>) -> Result<()> {
         self.connection
-            .change_keyboard_mapping(code, symbols.len() as u8, &symbols)
+            .change_keyboard_mapping(1, code, symbols.len() as u8, &symbols)
             .map_err(|e| Error::Reply(e.to_string()))?
             .check()
             .map_err(|e| Error::Reply(e.to_string()))?;

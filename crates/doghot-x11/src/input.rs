@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use x11rb::{
     connection::Connection,
     protocol::{
-        xproto::{ConnectionExt, InputFocus, Window, CURRENT_TIME},
+        xproto::{ConnectionExt, InputFocus, Window},
         xtest::ConnectionExt as XTestExt,
     },
     rust_connection::RustConnection,
@@ -75,7 +75,7 @@ impl Display {
                     let _ = self.connection.set_input_focus(
                         InputFocus::PARENT,
                         reply.child,
-                        CURRENT_TIME,
+                        0,
                     );
                     let _ = self.connection.flush();
                 }
