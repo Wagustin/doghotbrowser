@@ -86,6 +86,18 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     );
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
+    let _browser_pid = browser.child_id().ok_or("Chromium process unavailable")?;
+    tokio::spawn(async move {
+        let mut browser = browser;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            if !browser.is_running() {
+                if let Err(error) = browser.restart_after_exit(std::time::Instant::now()).await {
+                    eprintln!("Chromium restart failed: {error}");
+                }
+            }
+        }
+    });
     let health = http::HealthState::new(settings.profile);
     health
         .xvnc_running
