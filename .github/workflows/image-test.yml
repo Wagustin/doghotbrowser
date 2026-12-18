@@ -35,8 +35,9 @@ jobs:
               raise SystemExit
           subprocess.Popen(["Xvnc", os.environ["DOGHOT_DISPLAY"], "-geometry",
                             os.environ["DOGHOT_SCREEN"].split("x24")[0], "-depth", "24",
-                            "-SecurityTypes", "None", "-localhost", "yes"],
+                            "-SecurityTypes", "None", "-localhost"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          os.environ["DISPLAY"] = os.environ["DOGHOT_DISPLAY"]
           subprocess.Popen(["chromium", "--no-first-run", "--disable-gpu",
                             "--user-data-dir=/tmp/chromium-test", "about:blank"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -57,6 +58,10 @@ jobs:
           trap 'docker rm -f doghot-test >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:7300/healthz; then break; fi
+            if ! docker inspect --format '{{.State.Running}}' doghot-test | grep -q true; then
+              docker logs doghot-test
+              exit 1
+            fi
             sleep 1
           done
           docker inspect --format '{{.State.Health.Status}}' doghot-test | grep -q healthy
