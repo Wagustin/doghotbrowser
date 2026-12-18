@@ -1,6 +1,6 @@
+use super::roles::{attr, descendants, label, role, string};
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
-use super::roles::{attr, descendants, label, role, string};
 
 pub(super) fn parse(
     value: &Value,
