@@ -33,6 +33,9 @@ version = "0.0.1"
 [[package]]
 name = "doghotd"
 version = "0.0.1"
+dependencies = [
+ "doghot-rest",
+]
 
 [[package]]
 name = "equivalent"
