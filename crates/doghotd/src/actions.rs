@@ -73,8 +73,9 @@ pub async fn run(
                 target.as_str().ok_or("target must be a view id or x,y")?,
                 &view,
             )?;
+            let (start_x, start_y) = display.pointer();
             let points = doghot_human::mouse_path(
-                doghot_human::Point { x: 0.0, y: 0.0 },
+                doghot_human::Point { x: start_x as f32, y: start_y as f32 },
                 doghot_human::Point {
                     x: x as f32,
                     y: y as f32,
@@ -87,13 +88,19 @@ pub async fn run(
                 tokio::time::sleep(std::time::Duration::from_millis(12)).await;
             }
             if name == "click" {
+                display.focus_under_pointer();
                 let button = if args["button"] == "right" { 3 } else { 1 };
-                for _ in 0..args["count"].as_u64().unwrap_or(1).clamp(1, 3) {
+                let count = args["count"].as_u64().unwrap_or(1).clamp(1, 3);
+                for index in 0..count {
+                    if index > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                    }
                     display.button(button, true);
                     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                     display.button(button, false);
                 }
             } else if name == "drag" {
+                display.focus_under_pointer();
                 display.button(1, true);
                 let (tx, ty) = point(args["to"].as_str().ok_or("to is required")?, &view)?;
                 for p in doghot_human::mouse_path(
@@ -123,29 +130,32 @@ pub async fn run(
         }
         "type" => {
             let text = args["text"].as_str().ok_or("text is required")?;
+            display.focus_under_pointer();
             for key in
                 doghot_human::typing_plan(text, args["wpm"].as_u64().unwrap_or(50) as u32, 37)
             {
-                let symbol = if key.ch.is_ascii() {
-                    key.ch as u32
-                } else {
-                    0x0100_0000 | key.ch as u32
-                };
-                display.key(symbol, true);
+                let symbol = doghot_x11::keys::keysym_for_char(key.ch);
+                display
+                    .key(symbol, true)
+                    .map_err(|e| format!("cannot type U+{:04X}: {e:?}", key.ch as u32))?;
                 tokio::time::sleep(std::time::Duration::from_millis(key.hold_ms as u64)).await;
-                display.key(symbol, false);
+                display
+                    .key(symbol, false)
+                    .map_err(|e| format!("cannot type U+{:04X}: {e:?}", key.ch as u32))?;
                 tokio::time::sleep(std::time::Duration::from_millis(60)).await;
             }
         }
         "key" => {
-            for ch in args["combo"].as_str().ok_or("combo is required")?.chars() {
-                let symbol = if ch.is_ascii() {
-                    ch as u32
-                } else {
-                    0x0100_0000 | ch as u32
-                };
-                display.key(symbol, true);
-                display.key(symbol, false);
+            let symbols = doghot_x11::keys::parse_combo(
+                args["combo"].as_str().ok_or("combo is required")?,
+            )?;
+            for symbol in &symbols {
+                display.key(*symbol, true).map_err(|e| format!("{e:?}"))?;
+                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+            }
+            for symbol in symbols.iter().rev() {
+                display.key(*symbol, false).map_err(|e| format!("{e:?}"))?;
+                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
             }
         }
         "rest" => {
