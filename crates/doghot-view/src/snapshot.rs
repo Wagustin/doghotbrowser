@@ -13,10 +13,7 @@ pub(super) struct Geometry {
     pub off_y: i32,
 }
 
-pub(super) fn parse(
-    value: &Value,
-    geometry: &Geometry,
-) -> (Vec<Element>, Vec<TextBlock>) {
+pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<TextBlock>) {
     let mut text = Vec::new();
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
         return (Vec::new(), text);
