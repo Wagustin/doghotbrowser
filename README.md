@@ -41,3 +41,16 @@ This is an early-stage service: tabs/rest expose only partial behavior, no
 interactive anti-bot challenges, site policies, and server-side session
 timeouts remain outside its guarantees. Protect port 7300; use a trusted
 network or TLS-terminating proxy rather than exposing it directly.
+
+## v0.1.0
+
+Included: a persistent headful Chromium with a fixed profile, driven over a CDP
+pipe; human-like mouse and keyboard through X11 (XTest) with a screen-space text
+view of the page; 11 MCP tools (view, move, click, drag, scroll, type, key,
+wait, navigate, tabs, rest); rest levels (active, light, deep); a VNC viewer
+over WebSocket with separate human and agent tokens; a hardened runtime image
+(see tests/image/SEGURIDAD.md) and a signed release workflow.
+
+Not included yet: cgroup freezing, memory reclaim, accessibility-tree view and
+audio. Known limit: with no window manager, click a field before typing so the
+page has keyboard focus.

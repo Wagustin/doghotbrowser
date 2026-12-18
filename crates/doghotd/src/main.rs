@@ -43,6 +43,6 @@ mod service;
 mod tests {
     #[test]
     fn reports_package_version() {
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.0.1");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
     }
 }
