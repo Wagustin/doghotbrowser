@@ -1,6 +1,7 @@
 use super::roles::{attr, descendants, label, role, string};
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
+use super::text::blocks;
 
 pub(super) fn parse(
     value: &Value,
@@ -94,13 +95,18 @@ pub(super) fn parse(
                 }
             }
             if tag.eq_ignore_ascii_case("select") {
-                let selected = nodes["optionSelected"]["index"].as_array()
-                    .into_iter().flatten().filter_map(Value::as_u64)
+                let selected = nodes["optionSelected"]["index"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
                     .find(|option| {
                         let option = *option as usize;
                         let mut parent = nodes["parentIndex"][option].as_i64().unwrap_or(-1);
                         while parent >= 0 {
-                            if parent as usize == i { return true; }
+                            if parent as usize == i {
+                                return true;
+                            }
                             parent = nodes["parentIndex"][parent as usize].as_i64().unwrap_or(-1);
                         }
                         false
@@ -110,8 +116,8 @@ pub(super) fn parse(
                 }
             }
             found.push((
-            y - sy,
-            x - sx,
+                y - sy,
+                x - sx,
                 Element {
                     id: 0,
                     role: r,
@@ -128,44 +134,7 @@ pub(super) fn parse(
             ));
         }
     }
-    let mut grouped: std::collections::BTreeMap<usize, (String, i32, i32)> =
-        std::collections::BTreeMap::new();
-    let parents = nodes["parentIndex"].as_array().cloned().unwrap_or_default();
-    let types = nodes["nodeType"].as_array().cloned().unwrap_or_default();
-    let values = nodes["nodeValue"].as_array().cloned().unwrap_or_default();
-    for (layout_i, node) in indices.iter().filter_map(Value::as_u64).enumerate() {
-        let i = node as usize;
-        if types.get(i).and_then(Value::as_u64) != Some(3) { continue; }
-        let raw = string(strings, values.get(i).unwrap_or(&Value::Null)).trim();
-        if raw.is_empty() { continue; }
-        let Some(b) = bounds.get(layout_i).and_then(Value::as_array) else { continue; };
-        if b.len() < 4 { continue; }
-        let mut ancestor = parents.get(i).and_then(Value::as_i64).unwrap_or(-1);
-        while ancestor >= 0 {
-            let a = ancestor as usize;
-            let tag = string(strings, &nodes["nodeName"][a]).to_ascii_lowercase();
-            if matches!(tag.as_str(), "head" | "title" | "script" | "style" | "noscript" | "template") { break; }
-            if types.get(a).and_then(Value::as_u64) == Some(1) {
-                if matches!(tag.as_str(), "a" | "button" | "select") { break; }
-                let entry = grouped.entry(a).or_insert_with(|| (
-                    String::new(),
-                    ((b[0].as_f64().unwrap_or(0.) - sx) * zoom).round() as i32 + off_x,
-                    ((b[1].as_f64().unwrap_or(0.) - sy) * zoom).round() as i32 + off_y,
-                ));
-                if !entry.0.is_empty() { entry.0.push(' '); }
-                entry.0.push_str(raw);
-                break;
-            }
-            ancestor = parents.get(a).and_then(Value::as_i64).unwrap_or(-1);
-        }
-    }
-    for (i, (content, x, y)) in grouped {
-        let role = string(strings, &nodes["nodeName"][i]).to_ascii_lowercase();
-        let text_value: String = content.chars().take(1000).collect();
-        if !text_value.is_empty() {
-            text.push(TextBlock { x, y, role, text: text_value });
-        }
-    }
+    text = blocks(doc, strings, indices, bounds, sx, sy, zoom, off_x, off_y);
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let elements = found
         .into_iter()
