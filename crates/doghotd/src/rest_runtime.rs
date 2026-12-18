@@ -2,9 +2,22 @@ use crate::rest::{self, RestController};
 use doghot_cdp::CdpClient;
 use doghot_rest::{Proposal, RestConfig, RestInput, RestMachine, TabInfo};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 
 static CHROMIUM_PID: AtomicI32 = AtomicI32::new(0);
+static REST_STATE: AtomicU8 = AtomicU8::new(0);
+
+pub fn state() -> &'static str {
+    match REST_STATE.load(Ordering::Relaxed) { 1 => "light", 2 => "deep", _ => "active" }
+}
+
+pub fn parse_duration(s: &str) -> Result<u64, String> {
+    let (number, unit) = ["ms", "s", "m", "h"].iter()
+        .find_map(|unit| s.strip_suffix(unit).map(|n| (n, *unit))).unwrap_or((s, "s"));
+    let value: u64 = number.parse().map_err(|_| format!("invalid duration '{s}'"))?;
+    value.checked_mul(match unit { "ms" => 1, "s" => 1_000, "m" => 60_000, "h" => 3_600_000, _ => 1 })
+        .ok_or_else(|| format!("duration '{s}' is too large"))
+}
 
 pub fn set_chromium_pid(pid: i32) {
     CHROMIUM_PID.store(pid, Ordering::Relaxed);
@@ -29,6 +42,7 @@ pub fn pending_json() -> Vec<Value> {
 }
 
 pub fn wake() {
+    REST_STATE.store(0, Ordering::Relaxed);
     let pid = CHROMIUM_PID.load(Ordering::Relaxed);
     if pid > 0 {
         let _ = crate::rest::resume_tree(pid);
@@ -86,11 +100,9 @@ struct RestCdp {
 impl crate::rest::CdpDiscard for RestCdp {
     type Error = String;
 
-    fn freeze(&mut self, tab: u32) -> Result<(), Self::Error> {
-        let cdp = self.cdp.clone();
-        tokio::runtime::Handle::current().block_on(async move {
-            let id = target_id(&cdp, tab).await?;
-            let attached = cdp
+    async fn freeze(&mut self, tab: u32) -> Result<(), Self::Error> {
+            let id = target_id(&self.cdp, tab).await?;
+            let attached = self.cdp
                 .call(
                     None,
                     "Target.attachToTarget",
@@ -101,7 +113,7 @@ impl crate::rest::CdpDiscard for RestCdp {
             let session = attached["sessionId"]
                 .as_str()
                 .ok_or("missing CDP session")?;
-            cdp.call(
+            self.cdp.call(
                 Some(session),
                 "Page.setWebLifecycleState",
                 json!({"state":"frozen"}),
@@ -109,27 +121,34 @@ impl crate::rest::CdpDiscard for RestCdp {
             .await
             .map(|_| ())
             .map_err(|e| e.to_string())
-        })
     }
 
-    fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
-        let result = tokio::runtime::Handle::current().block_on(discard(&self.cdp, tab));
+    async fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
+        let result = discard(&self.cdp, tab).await;
         crate::rest::proposals::remove_tab(tab);
         result
     }
 
-    fn proposal(&mut self, proposal: Proposal) -> Result<(), Self::Error> {
+    async fn proposal(&mut self, proposal: Proposal) -> Result<(), Self::Error> {
         crate::rest::proposals::add(proposal);
         Ok(())
     }
 }
 
-pub fn start(chromium_pid: i32, cdp: CdpClient) {
+pub fn start(chromium_pid: i32, cdp: CdpClient, config: doghot_proto::Config) -> Result<(), String> {
     CHROMIUM_PID.store(chromium_pid, Ordering::Relaxed);
     rest::record_agent_activity();
+    let config = RestConfig {
+        light_after_ms: parse_duration(&config.light_after)?,
+        deep_after_ms: parse_duration(&config.deep_after)?,
+        proposal_ttl_ms: parse_duration(&config.proposal_ttl)?,
+        heavy_bg_mb: config.heavy_bg_mb,
+        heavy_bg_for_ms: parse_duration(&config.heavy_bg_for)?,
+        kill_tab_mb: config.kill_tab_mb,
+    };
     tokio::spawn(async move {
-        let config = RestConfig::default();
         let deep_after_ms = config.deep_after_ms;
+        let light_after_ms = config.light_after_ms;
         let mut controller = RestController::new(RestMachine::new(config), chromium_pid);
         let mut adapter = RestCdp { cdp: cdp.clone() };
         loop {
@@ -151,7 +170,7 @@ pub fn start(chromium_pid: i32, cdp: CdpClient) {
                     continue;
                 }
             }
-            let targets = cdp.call(None, "Target.getTargets", Value::Null).await;
+            let targets = cdp.call(None, "Target.getTargets", json!({})).await;
             if let Ok(result) = targets {
                 let tabs = result["targetInfos"]
                     .as_array()
@@ -170,10 +189,14 @@ pub fn start(chromium_pid: i32, cdp: CdpClient) {
                     last_human_ms: human,
                     tabs,
                 };
-                let tick = tokio::task::block_in_place(|| {
-                    tokio::runtime::Handle::current()
-                        .block_on(async { controller.tick(now, &input, &mut adapter) })
-                });
+                let tick = controller.tick(now, &input, &mut adapter).await;
+                let idle_ms = now.saturating_sub(agent.max(human));
+                let level = if idle_ms >= deep_after_ms { 2 } else if idle_ms >= light_after_ms { 1 } else { 0 };
+                if REST_STATE.swap(level, Ordering::Relaxed) != level && level > 0 {
+                    if let Err(error) = cdp.call(None, "Memory.simulatePressureNotification", json!({"level": if level == 1 {"moderate"} else {"critical"}})).await {
+                        eprintln!("rest memory pressure notification failed: {error}");
+                    }
+                }
                 if let Err(error) = tick {
                     eprintln!("rest transition failed: {error}");
                 }
@@ -184,6 +207,7 @@ pub fn start(chromium_pid: i32, cdp: CdpClient) {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
+    Ok(())
 }
 
 #[cfg(test)]

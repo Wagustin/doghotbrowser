@@ -14,7 +14,14 @@ pub async fn run(
         "view" => {
             return doghot_view::capture(&adapter, None, 1)
                 .await
-                .map(|v| v.to_lines())
+                .map(|mut v| {
+                    v.state = match crate::rest_runtime::state() {
+                        "light" => doghot_proto::RestState::Light,
+                        "deep" => doghot_proto::RestState::Deep,
+                        _ => doghot_proto::RestState::Active,
+                    };
+                    v.to_lines()
+                })
                 .map_err(|e| e.to_string())
         }
         "navigate" => {

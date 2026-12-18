@@ -32,6 +32,7 @@ impl HealthState {
             "xvnc": self.xvnc_running.load(Ordering::Relaxed),
             "chromium": self.chromium_running.load(Ordering::Relaxed),
             "cdp_pipe": self.cdp_pipe_connected.load(Ordering::Relaxed),
+            "rest": {"state": crate::rest_runtime::state(), "idle_ms": crate::rest::unix_now_ms().saturating_sub(crate::rest::activity().0.max(crate::rest::activity().1))},
             "profile_writable": writable,
             "healthy": self.xvnc_running.load(Ordering::Relaxed)
                 && self.chromium_running.load(Ordering::Relaxed)
