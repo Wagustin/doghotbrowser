@@ -6,19 +6,30 @@ struct RestCdp;
 impl crate::rest::CdpDiscard for RestCdp {
     type Error = std::convert::Infallible;
 
-    fn freeze(&mut self, _: u32) -> Result<(), Self::Error> { Ok(()) }
-    fn discard(&mut self, _: u32) -> Result<(), Self::Error> { Ok(()) }
-    fn proposal(&mut self, _: Proposal) -> Result<(), Self::Error> { Ok(()) }
+    fn freeze(&mut self, _: u32) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn discard(&mut self, _: u32) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn proposal(&mut self, _: Proposal) -> Result<(), Self::Error> {
+        Ok(())
+    }
 }
 
 pub fn start(chromium_pid: i32) {
     tokio::spawn(async move {
-        let mut controller = RestController::new(RestMachine::new(RestConfig::default()), chromium_pid);
+        let mut controller =
+            RestController::new(RestMachine::new(RestConfig::default()), chromium_pid);
         let mut cdp = RestCdp;
         let started = tokio::time::Instant::now();
         loop {
             let elapsed = started.elapsed().as_millis() as u64;
-            let input = RestInput { last_agent_ms: 0, last_human_ms: 0, tabs: Vec::new() };
+            let input = RestInput {
+                last_agent_ms: 0,
+                last_human_ms: 0,
+                tabs: Vec::new(),
+            };
             if let Err(error) = controller.tick(elapsed, &input, &mut cdp) {
                 eprintln!("rest transition failed: {error}");
             }
