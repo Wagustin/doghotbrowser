@@ -1,4 +1,3 @@
-use futures_util::{SinkExt, StreamExt};
 use std::{
     io,
     sync::{
@@ -7,11 +6,10 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::{
-    net::UnixStream,
-    sync::{broadcast, Mutex as AsyncMutex},
-};
-use tokio_tungstenite::{tungstenite::Message, WebSocketStream};
+use tokio::{net::UnixStream, sync::broadcast};
+use tokio_tungstenite::WebSocketStream;
+
+mod proxy;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HumanInput {
@@ -101,21 +99,15 @@ impl RfbHub {
             ));
         }
         let unix = UnixStream::connect(socket_path).await?;
-        let (ws_sink, ws_stream) = websocket.split();
         let (unix_read, unix_write) = unix.into_split();
-        let sink = Arc::new(AsyncMutex::new(ws_sink));
-        let client_to_server = pump_client(
-            ws_stream,
+        let result = proxy::proxy(
+            websocket,
+            unix_read,
             unix_write,
-            sink.clone(),
             self.clone(),
             controller_id,
-        );
-        let server_to_client = pump_server(unix_read, sink);
-        let result = tokio::select! {
-            result = client_to_server => result,
-            result = server_to_client => result,
-        };
+        )
+        .await;
         if let Some(id) = controller_id {
             self.release_control(id);
         }
@@ -130,71 +122,6 @@ impl RfbHub {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ControlBusy;
-#[allow(dead_code)]
-async fn pump_client<S>(
-    mut source: futures_util::stream::SplitStream<WebSocketStream<S>>,
-    mut destination: tokio::net::unix::OwnedWriteHalf,
-    sink: Arc<AsyncMutex<futures_util::stream::SplitSink<WebSocketStream<S>, Message>>>,
-    hub: RfbHub,
-    controller: Option<u64>,
-) -> io::Result<()>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    while let Some(message) = source.next().await {
-        let message = message.map_err(io::Error::other)?;
-        match message {
-            Message::Binary(bytes) => {
-                let client_input = bytes.first().is_some_and(|kind| matches!(*kind, 4..=6));
-                let physical_input = bytes.first().is_some_and(|kind| matches!(*kind, 4 | 5));
-                let can_control = controller.is_some_and(|id| {
-                    *hub.0.controller.lock().expect("controller lock poisoned") == Some(id)
-                });
-                if client_input && !can_control {
-                    continue;
-                }
-                if physical_input {
-                    hub.note_input(controller.expect("controller checked"));
-                }
-                tokio::io::AsyncWriteExt::write_all(&mut destination, &bytes).await?;
-            }
-            Message::Ping(bytes) => {
-                sink.lock()
-                    .await
-                    .send(Message::Pong(bytes))
-                    .await
-                    .map_err(io::Error::other)?;
-            }
-            Message::Close(_) => return Ok(()),
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-#[allow(dead_code)]
-async fn pump_server<S>(
-    mut source: tokio::net::unix::OwnedReadHalf,
-    sink: Arc<AsyncMutex<futures_util::stream::SplitSink<WebSocketStream<S>, Message>>>,
-) -> io::Result<()>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    use tokio::io::AsyncReadExt;
-    let mut buffer = vec![0; 16 * 1024];
-    loop {
-        let count = source.read(&mut buffer).await?;
-        if count == 0 {
-            return Ok(());
-        }
-        sink.lock()
-            .await
-            .send(Message::Binary(buffer[..count].to_vec().into()))
-            .await
-            .map_err(io::Error::other)?;
-    }
-}
-
 #[cfg(test)]
-#[path = "rfb_tests.rs"]
+#[path = "../rfb_tests.rs"]
 mod tests;

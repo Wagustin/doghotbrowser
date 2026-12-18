@@ -1,132 +1,14 @@
 //! Deterministic, synthetic human input plans.
+mod mouse;
+mod random;
+mod scroll;
+mod types;
+mod typing;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point {
-    pub x: f32,
-    pub y: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TimedPoint {
-    pub x: f32,
-    pub y: f32,
-    pub t_ms: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KeyEvent {
-    pub ch: char,
-    pub down_ms: u32,
-    pub hold_ms: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScrollStep {
-    pub delta: i32,
-    pub delay_ms: u32,
-}
-
-fn random(seed: &mut u64) -> f32 {
-    *seed ^= *seed << 13;
-    *seed ^= *seed >> 7;
-    *seed ^= *seed << 17;
-    ((*seed >> 40) as f32) / ((1_u32 << 24) as f32)
-}
-
-/// Creates a Fitts-timed, curved minimum-jerk path with a small corrective overshoot.
-pub fn mouse_path(from: Point, to: Point, target_w: f32, seed: u64) -> Vec<TimedPoint> {
-    let mut rng = seed.max(1);
-    let dx = to.x - from.x;
-    let dy = to.y - from.y;
-    let distance = dx.hypot(dy);
-    let width = target_w.max(1.0);
-    let duration = (80.0 + 120.0 * (distance / width + 1.0).log2()).round() as u32;
-    let count = ((duration as f32 / 12.0).ceil() as usize).clamp(8, 100);
-    let bend = (random(&mut rng) - 0.5) * distance.max(1.0) * 0.12;
-    let normal = (-dy / distance.max(1.0), dx / distance.max(1.0));
-    let c1 = Point {
-        x: from.x + dx / 3.0 + normal.0 * bend,
-        y: from.y + dy / 3.0 + normal.1 * bend,
-    };
-    let c2 = Point {
-        x: from.x + dx * 2.0 / 3.0 + normal.0 * bend,
-        y: from.y + dy * 2.0 / 3.0 + normal.1 * bend,
-    };
-    let overshoot = if distance > width * 2.0 { 1.025 } else { 1.0 };
-    let mut points = Vec::with_capacity(count + 2);
-    for i in 0..=count {
-        let u = i as f32 / count as f32;
-        let t = u * u * u * (10.0 + u * (-15.0 + 6.0 * u));
-        let scale = if i == count { overshoot } else { 1.0 };
-        let v = t * scale;
-        let one = 1.0 - v;
-        let x = one.powi(3) * from.x
-            + 3.0 * one.powi(2) * v * c1.x
-            + 3.0 * one * v.powi(2) * c2.x
-            + v.powi(3) * to.x;
-        let y = one.powi(3) * from.y
-            + 3.0 * one.powi(2) * v * c1.y
-            + 3.0 * one * v.powi(2) * c2.y
-            + v.powi(3) * to.y;
-        points.push(TimedPoint {
-            x,
-            y,
-            t_ms: (duration as f32 * u).round() as u32,
-        });
-    }
-    if overshoot > 1.0 {
-        points.push(TimedPoint {
-            x: to.x,
-            y: to.y,
-            t_ms: duration + 24,
-        });
-    }
-    points
-}
-
-/// Plans text at the requested words-per-minute; non-ASCII characters are preserved.
-pub fn typing_plan(text: &str, wpm: u32, seed: u64) -> Vec<KeyEvent> {
-    let mut rng = seed.max(1);
-    let median = 60_000.0 / (wpm.max(1) as f32 * 5.0);
-    let mut now = 0_u32;
-    text.chars()
-        .map(|ch| {
-            let jitter = 0.82 + random(&mut rng) * 0.36;
-            let punctuation = if ch.is_whitespace() {
-                1.18
-            } else if ",.!?:;¿¡".contains(ch) {
-                1.45
-            } else {
-                1.0
-            };
-            now += (median * jitter * punctuation).round() as u32;
-            let event = KeyEvent {
-                ch,
-                down_ms: now,
-                hold_ms: 70 + (random(&mut rng) * 51.0) as u32,
-            };
-            now += event.hold_ms;
-            event
-        })
-        .collect()
-}
-
-/// Splits wheel movement into deterministic bursts of three to eight notches.
-pub fn scroll_plan(delta: i32, seed: u64) -> Vec<ScrollStep> {
-    let mut rng = seed.max(1);
-    let mut remaining = delta;
-    let mut steps = Vec::new();
-    while remaining != 0 {
-        let size = 3 + (random(&mut rng) * 6.0) as i32;
-        let amount = remaining.signum() * remaining.abs().min(size);
-        steps.push(ScrollStep {
-            delta: amount,
-            delay_ms: 45 + (random(&mut rng) * 76.0) as u32,
-        });
-        remaining -= amount;
-    }
-    steps
-}
+pub use mouse::mouse_path;
+pub use scroll::scroll_plan;
+pub use types::{KeyEvent, Point, ScrollStep, TimedPoint};
+pub use typing::typing_plan;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
