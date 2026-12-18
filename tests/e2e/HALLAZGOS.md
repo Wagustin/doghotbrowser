@@ -34,3 +34,9 @@ and built the service, but doghot exited during X11 display connection with
 an early Xvnc exit, and identifies the display in its error. Xvnc is launched
 with `-ac` because this service uses a private virtual display and relies on
 local process access; its RFB endpoint remains Unix-socket-only and localhost.
+
+The next run showed the actual `Permission denied` was not X11: the test
+overrode `profile` but inherited the production `/data/state` default, which
+the unprivileged Actions user cannot create. The fixture now puts both profile
+and state below `/tmp`, and reports the doghot log if health never becomes
+ready instead of issuing a misleading MCP request afterward.

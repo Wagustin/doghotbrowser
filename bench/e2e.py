@@ -8,9 +8,11 @@ import urllib.request
 
 root = pathlib.Path(__file__).resolve().parents[1]
 profile = pathlib.Path("/tmp/doghot-e2e-profile")
+state = pathlib.Path("/tmp/doghot-e2e-state")
 config = pathlib.Path("/tmp/doghot-e2e.toml")
 config.write_text(
-    f'profile = "{profile}"\nchromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
+    f'profile = "{profile}"\nstate_dir = "{state}"\n'
+    f'chromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
     'display = ":99"\nsocket = "/tmp/doghot-e2e.sock"\n'
     'listen = "127.0.0.1:7300"\n'
 )
@@ -61,6 +63,9 @@ try:
                 break
         except Exception:
             time.sleep(.5)
+    if not result["checks"].get("healthz"):
+        log.flush()
+        raise RuntimeError(f"doghot /healthz did not become ready: {pathlib.Path('doghot.log').read_text()}")
     result["navigate_response"] = call("navigate", {
         "url": (root / "tests/e2e/page.html").as_uri()})
     result["checks"]["mcp_navigate"] = "error" not in result["navigate_response"]
