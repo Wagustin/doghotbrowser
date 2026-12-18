@@ -1,4 +1,8 @@
-use crate::{http, mcp, supervisor::{BrowserSupervisor, ChromiumConfig}};
+use crate::{
+    auth::{TokenKind, Tokens},
+    http, mcp, rfb::RfbHub,
+    supervisor::{BrowserSupervisor, ChromiumConfig},
+};
 use axum::{routing::post, Json, Router};
 use doghot_cdp::CdpClient;
 use doghot_proto::Config;
@@ -71,7 +75,16 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
     let mcp = Router::new()
         .route("/mcp", post(mcp_handler))
-        .with_state(AppState { cdp, display, _rest: settings.rest });
+        .with_state(AppState {
+            cdp,
+            display,
+            tokens: Tokens::new(
+                std::env::var("DOGHOT_AGENT_TOKEN").unwrap_or_default(),
+                std::env::var("DOGHOT_HUMAN_TOKEN").unwrap_or_default(),
+            ),
+            rfb: RfbHub::default(),
+            _rest: settings.rest,
+        });
     let app = http::router(health).merge(mcp);
     let listener = tokio::net::TcpListener::bind(&settings.listen).await?;
     axum::serve(listener, app).await?;
@@ -83,6 +96,8 @@ async fn run(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 struct AppState {
     cdp: CdpClient,
     display: Arc<doghot_x11::input::Display>,
+    tokens: Tokens,
+    rfb: RfbHub,
     _rest: Config,
 }
 
@@ -96,8 +111,17 @@ impl CdpCall for CdpClient {
 
 async fn mcp_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(request): Json<Value>,
 ) -> Json<Value> {
+    let authorization = headers.get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    if state.tokens.authorize(authorization) != Ok(TokenKind::Agent) {
+        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),"error":{"code":-32001,"message":"unauthorized"}}));
+    }
+    if state.rfb.human_in_control() {
+        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),"result":{"content":[{"type":"text","text":"human_in_control"}]}}));
+    }
     if request.pointer("/params/name").and_then(Value::as_str) == Some("view") {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
         let result = match doghot_view::capture(&state.cdp, None, 1).await {
