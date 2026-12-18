@@ -1,6 +1,6 @@
 use super::{
     handlers::{self, AppState},
-    settings::{load, Settings},
+    settings::load,
 };
 use crate::{
     http,
@@ -11,11 +11,10 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 use std::{error::Error, sync::Arc};
 
-pub(super) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
+pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
