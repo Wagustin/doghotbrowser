@@ -1,6 +1,7 @@
 use crate::{
     auth::{TokenKind, Tokens},
-    http, mcp, rfb::RfbHub,
+    http, mcp,
+    rfb::RfbHub,
     supervisor::{BrowserSupervisor, ChromiumConfig},
 };
 use axum::{routing::post, Json, Router};
@@ -136,13 +137,18 @@ async fn mcp_handler(
     headers: axum::http::HeaderMap,
     Json(request): Json<Value>,
 ) -> Json<Value> {
-    let authorization = headers.get(axum::http::header::AUTHORIZATION)
+    let authorization = headers
+        .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
     if state.tokens.authorize(authorization) != Ok(TokenKind::Agent) {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),"error":{"code":-32001,"message":"unauthorized"}}));
+        return Json(
+            json!({"jsonrpc":"2.0","id":request.get("id"),"error":{"code":-32001,"message":"unauthorized"}}),
+        );
     }
     if state.rfb.human_in_control() {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),"result":{"content":[{"type":"text","text":"human_in_control"}]}}));
+        return Json(
+            json!({"jsonrpc":"2.0","id":request.get("id"),"result":{"content":[{"type":"text","text":"human_in_control"}]}}),
+        );
     }
     if request.pointer("/params/name").and_then(Value::as_str) == Some("view") {
         let id = request.get("id").cloned().unwrap_or(Value::Null);
