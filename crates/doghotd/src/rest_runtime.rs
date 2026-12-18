@@ -6,6 +6,10 @@ use std::sync::atomic::{AtomicI32, Ordering};
 
 static CHROMIUM_PID: AtomicI32 = AtomicI32::new(0);
 
+pub fn set_chromium_pid(pid: i32) {
+    CHROMIUM_PID.store(pid, Ordering::Relaxed);
+}
+
 pub fn pending() -> Vec<Proposal> {
     crate::rest::proposals::list()
 }

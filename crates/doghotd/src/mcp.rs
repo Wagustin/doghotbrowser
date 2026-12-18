@@ -55,18 +55,35 @@ pub fn tools() -> Vec<Value> {
         ),
     ];
     definitions.into_iter().map(|(name, properties, required)| json!({
-        "name":name, "description":format!("{name} browser action"),
+        "name":name, "description":description(name),
         "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}
     })).collect()
 }
 
-pub fn dispatch(request: &Value) -> Value {
+fn description(name: &str) -> &'static str {
+    match name {
+        "view" => "Text view of the visible page: one line per interactive element #id role \"name\" x,y,w,h, plus text blocks. Coordinates are screen pixels.",
+        "move" => "Move the real mouse to #id from the last view or x,y screen pixels.",
+        "click" => "Move the real mouse along a human path and click. target is #id from the last view or x,y screen pixels.",
+        "drag" => "Drag the real mouse from one #id or x,y screen-pixel target to another.",
+        "scroll" => "Scroll the page; dy uses wheel notches, positive is down. Optional at is a #id or x,y screen-pixel target.",
+        "type" => "Type text with the real keyboard into the focused element. Unicode is supported.",
+        "key" => "Press a key combination such as Enter, ctrl+l, alt+Left, or shift+Tab.",
+        "wait" => "Wait for a duration in milliseconds or until the requested page condition.",
+        "navigate" => "Navigate the current tab to a URL.",
+        "tabs" => "List tabs, activate a tab, or close a tab by index.",
+        "rest" => "Check rest status or answer a pending proposal with keep or close.",
+        _ => "",
+    }
+}
+
+pub fn dispatch(request: &Value) -> Option<Value> {
     let id = request.get("id").cloned().unwrap_or(Value::Null);
-    match request["method"].as_str().unwrap_or("") {
+    let result = match request["method"].as_str().unwrap_or("") {
         "initialize" => json!({"jsonrpc":"2.0","id":id,"result":{
-            "protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"doghot","version":env!("CARGO_PKG_VERSION")}
+            "protocolVersion":protocol_version(request),"capabilities":{"tools":{}},"serverInfo":{"name":"doghot","version":env!("CARGO_PKG_VERSION")}
         }}),
-        "notifications/initialized" => Value::Null,
+        "notifications/initialized" => return None,
         "ping" => json!({"jsonrpc":"2.0","id":id,"result":{}}),
         "tools/list" => json!({"jsonrpc":"2.0","id":id,"result":{"tools":tools()}}),
         "tools/call" => {
@@ -81,6 +98,16 @@ pub fn dispatch(request: &Value) -> Value {
             }
         }
         _ => json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"method not found"}}),
+    };
+    Some(result)
+}
+
+fn protocol_version(request: &Value) -> &'static str {
+    match request.pointer("/params/protocolVersion").and_then(Value::as_str) {
+        Some("2025-03-26") => "2025-03-26",
+        Some("2025-06-18") => "2025-06-18",
+        Some("2025-11-25") => "2025-11-25",
+        _ => "2025-03-26",
     }
 }
 
@@ -101,5 +128,17 @@ mod tests {
         assert!(listed
             .iter()
             .all(|t| t["inputSchema"]["additionalProperties"] == false));
+    }
+
+    #[test]
+    fn initialized_notification_has_no_response() {
+        assert!(dispatch(&json!({"jsonrpc":"2.0","method":"notifications/initialized"})).is_none());
+    }
+
+    #[test]
+    fn initialize_negotiates_supported_protocol() {
+        let response = dispatch(&json!({"id":1,"method":"initialize",
+            "params":{"protocolVersion":"2025-11-25"}})).unwrap();
+        assert_eq!(response.pointer("/result/protocolVersion").unwrap(), "2025-11-25");
     }
 }

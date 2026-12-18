@@ -2,10 +2,12 @@ use crate::{
     auth::{TokenKind, Tokens},
     mcp,
     rfb::RfbHub,
+    service::browser::BrowserHandle,
 };
 use axum::{
     extract::{ws::WebSocketUpgrade, State},
     response::IntoResponse,
+    response::Response,
     Json,
 };
 use doghot_cdp::CdpClient;
@@ -15,8 +17,7 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub(super) struct AppState {
-    pub cdp: CdpClient,
-    pub session: String,
+    pub browser: BrowserHandle,
     pub display: Arc<doghot_x11::input::Display>,
     pub tokens: Tokens,
     pub rfb: RfbHub,
@@ -45,20 +46,26 @@ pub(super) async fn mcp_handler(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(request): Json<Value>,
-) -> Json<Value> {
+) -> Response {
     let authorization = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
     if state.tokens.authorize(authorization) != Ok(TokenKind::Agent) {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),
-            "error":{"code":-32001,"message":"unauthorized"}}));
+        return (axum::http::StatusCode::UNAUTHORIZED,
+            Json(json!({"jsonrpc":"2.0","id":request.get("id"),
+            "error":{"code":-32001,"message":"unauthorized"}}))).into_response();
+    }
+    let id = request.get("id").cloned().unwrap_or(Value::Null);
+    let notification = request.get("id").is_none()
+        || request["method"].as_str().is_some_and(|method| method.starts_with("notifications/"));
+    if notification {
+        return axum::http::StatusCode::ACCEPTED.into_response();
     }
     if state.rfb.human_in_control() {
-        return Json(json!({"jsonrpc":"2.0","id":request.get("id"),
-            "result":{"content":[{"type":"text","text":"human_in_control"}]}}));
+        return Json(json!({"jsonrpc":"2.0","id":id,
+            "result":{"content":[{"type":"text","text":"human_in_control"}]}})).into_response();
     }
     if request["method"] == "tools/call" {
-        let id = request.get("id").cloned().unwrap_or(Value::Null);
         let name = request
             .pointer("/params/name")
             .and_then(Value::as_str)
@@ -69,9 +76,13 @@ pub(super) async fn mcp_handler(
             .unwrap_or_else(|| json!({}));
         crate::rest::record_agent_activity();
         crate::rest_runtime::wake();
+        let (cdp, session) = {
+            let live = state.browser.read().await;
+            (live.cdp.clone(), live.session.clone())
+        };
         let result = match crate::actions::run(
-            &state.cdp,
-            &state.session,
+            &cdp,
+            &session,
             &state.display,
             name,
             &args,
@@ -84,11 +95,15 @@ pub(super) async fn mcp_handler(
                     "result":{"content":[{"type":"text","text":text}],"pending":pending}})
             }
             Err(error) => json!({"jsonrpc":"2.0","id":id,
-                "error":{"code":-32000,"message":error}}),
+                "result":{"content":[{"type":"text","text":error}],"isError":true,
+                "pending":crate::rest_runtime::pending_json()}}),
         };
-        Json(result)
+        Json(result).into_response()
     } else {
-        Json(mcp::dispatch(&request))
+        match mcp::dispatch(&request) {
+            Some(value) => Json(value).into_response(),
+            None => axum::http::StatusCode::ACCEPTED.into_response(),
+        }
     }
 }
 

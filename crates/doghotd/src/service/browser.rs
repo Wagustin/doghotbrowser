@@ -1,0 +1,45 @@
+use doghot_cdp::CdpClient;
+use serde_json::{json, Value};
+
+pub(crate) struct Live {
+    pub cdp: CdpClient,
+    pub session: String,
+    pub pid: u32,
+}
+
+pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
+
+pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp.call(None, "Browser.getVersion", json!({})),
+    )
+    .await
+    .map_err(|_| "Chromium CDP Browser.getVersion timed out".to_owned())?
+    .map_err(|error| format!("Chromium CDP startup handshake failed: {error}"))?;
+    let targets = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp.call(None, "Target.getTargets", json!({})),
+    )
+    .await
+    .map_err(|_| "Chromium CDP Target.getTargets timed out".to_owned())?
+    .map_err(|error| error.to_string())?;
+    let target = targets
+        .pointer("/targetInfos")
+        .and_then(Value::as_array)
+        .and_then(|items| items.iter().find(|item| item["type"] == "page"))
+        .and_then(|item| item["targetId"].as_str())
+        .ok_or_else(|| "no browser page target".to_owned())?;
+    let attached = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        cdp.call(None, "Target.attachToTarget", json!({"targetId":target,"flatten":true})),
+    )
+    .await
+    .map_err(|_| "Chromium CDP Target.attachToTarget timed out".to_owned())?
+    .map_err(|error| error.to_string())?;
+    let session = attached["sessionId"]
+        .as_str()
+        .ok_or_else(|| "target attach returned no session".to_owned())?
+        .to_owned();
+    Ok(Live { cdp, session, pid })
+}

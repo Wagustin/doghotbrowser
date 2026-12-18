@@ -1,4 +1,5 @@
 use super::{
+    browser::{self, BrowserHandle},
     handlers::{self, AppState},
     settings::load,
 };
@@ -11,7 +12,6 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use serde_json::{json, Value};
 use std::{error::Error, sync::Arc};
 
 pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
@@ -81,78 +81,54 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     eprintln!("doghot startup: checking Chromium CDP handshake");
-    tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        cdp.call(None, "Browser.getVersion", json!({})),
-    )
-        .await
-        .map_err(|_| "Chromium CDP Browser.getVersion timed out")?
-        .map_err(|error| {
-            let status = browser
-                .child_id()
-                .and_then(|pid| std::fs::read_to_string(format!("/proc/{pid}/stat")).ok())
-                .map(|stat| format!("; Chromium process stat: {}", stat.trim()))
-                .unwrap_or_default();
-            format!("Chromium CDP startup handshake failed: {error}{status}; check browser binary, DISPLAY, sandbox policy, and pipe descriptors")
-        })?;
-    eprintln!("doghot startup: CDP handshake ready; listing targets");
-    let targets = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        cdp.call(None, "Target.getTargets", json!({})),
-    )
-    .await
-    .map_err(|_| "Chromium CDP Target.getTargets timed out")??;
-    let target = targets
-        .pointer("/targetInfos")
-        .and_then(Value::as_array)
-        .and_then(|items| items.iter().find(|item| item["type"] == "page"))
-        .and_then(|item| item["targetId"].as_str())
-        .ok_or("no browser page target")?;
-    eprintln!("doghot startup: attaching to page target");
-    let attached = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        cdp.call(
-            None,
-            "Target.attachToTarget",
-            json!({"targetId":target,"flatten":true}),
-        ),
-    )
-    .await
-    .map_err(|_| "Chromium CDP Target.attachToTarget timed out")??;
-    let session = attached["sessionId"]
-        .as_str()
-        .ok_or("target attach returned no session")?
-        .to_owned();
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
     crate::rest_runtime::start(pid as i32, cdp.clone());
+    let live = browser::attach(cdp, pid).await?;
+    let handle: BrowserHandle = Arc::new(tokio::sync::RwLock::new(live));
+    let health = http::HealthState::new(settings.profile_dir);
+    health.xvnc_running.store(true, std::sync::atomic::Ordering::Relaxed);
+    health.chromium_running.store(true, std::sync::atomic::Ordering::Relaxed);
+    health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
+    let monitor_handle = handle.clone();
+    let monitor_health = health.clone();
     tokio::spawn(async move {
         let mut browser = browser;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if !browser.is_running() {
+                monitor_health.chromium_running.store(false, std::sync::atomic::Ordering::Relaxed);
+                monitor_health.cdp_pipe_connected.store(false, std::sync::atomic::Ordering::Relaxed);
                 if let Err(error) = browser.restart_after_exit(std::time::Instant::now()).await {
                     eprintln!("Chromium restart failed: {error}");
+                    continue;
+                }
+                loop {
+                    if !browser.is_running() { break; }
+                    let Some(cdp) = browser.cdp().cloned() else { break; };
+                    let Some(pid) = browser.child_id() else { break; };
+                    match browser::attach(cdp, pid).await {
+                        Ok(live) => {
+                            crate::rest_runtime::set_chromium_pid(pid as i32);
+                            *monitor_handle.write().await = live;
+                            monitor_health.chromium_running.store(true, std::sync::atomic::Ordering::Relaxed);
+                            monitor_health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
+                            break;
+                        }
+                        Err(error) => {
+                            eprintln!("Chromium reattach failed: {error}");
+                            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                        }
+                    }
                 }
             }
         }
     });
-    let health = http::HealthState::new(settings.profile_dir);
-    health
-        .xvnc_running
-        .store(true, std::sync::atomic::Ordering::Relaxed);
-    health
-        .chromium_running
-        .store(true, std::sync::atomic::Ordering::Relaxed);
-    health
-        .cdp_pipe_connected
-        .store(true, std::sync::atomic::Ordering::Relaxed);
     let routes = Router::new()
         .route("/mcp", post(handlers::mcp_handler))
         .route("/vnc", get(handlers::vnc_handler))
         .route("/control", post(handlers::control_handler))
         .with_state(AppState {
-            cdp,
-            session,
+            browser: handle,
             display,
             tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
             rfb: RfbHub::default(),

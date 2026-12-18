@@ -1,4 +1,5 @@
 mod handlers;
+mod browser;
 mod settings;
 mod startup;
 
