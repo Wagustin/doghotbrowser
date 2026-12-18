@@ -13,6 +13,7 @@ serde_json.workspace = true
 futures-util = "0.3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
 tokio-tungstenite = "0.28"
+doghot-rest = { path = "../doghot-rest", version = "0.0.1" }
 
 [[bin]]
 name = "doghot"

@@ -2,6 +2,8 @@ mod auth;
 mod ctl;
 mod http;
 mod mcp;
+// The daemon loop is wired in wave 6; keep this wave's tested adapter available.
+#[allow(dead_code)]
 mod rest;
 mod rfb;
 mod supervisor;
