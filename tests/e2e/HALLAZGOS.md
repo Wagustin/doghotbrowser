@@ -78,4 +78,23 @@ What each check measures (`bench-out.json` `checks`):
 Extra output: `latency_ms[tool]` (samples, p50, p95), `pss_active_kb_total` and
 `pss_after_restart_kb_total`, `errors` (script exceptions per phase; must be empty).
 
-First run: pending (filled in below after the wave/fin-5 run).
+First run (`gh workflow run it-8.yml --ref wave/fin-5`, run 50379159458, commit
+63cc595): job red, `errors` empty, so every false below is a service result.
+
+- true: `healthz`, `mcp_navigate`, `view`, `type`, `key`, `chromium_recovered`,
+  `vnc_no_token_401`, `vnc_agent_403`, `vnc_human_101`, `viewer_page`.
+- false: `view_has_textbox`, `typed_text_visible`, `click`, `click_hit_target`,
+  `trusted_mouse_order`, `key_enter_submit`, `mcp_after_restart`,
+  `mcp_python_client`.
+- Observed: after `navigate` to the fixture, `view` returns only the header and
+  `dlg none`, with no elements and no text blocks, for the full 10 s poll. The
+  Chromium CDP handshake and the page attach succeed (`doghot.log`), so the gap
+  is between the attached page and the DOM snapshot (crates/, owned by fin-1..4).
+  Downstream checks fail because of it, not because of the script.
+- PSS: active tree 580213 kB, after restart 584643 kB (`bench-out.json`).
+- The official MCP client lists the 11 tools and then fails on `call_tool("view")`;
+  the first run only showed the `ExceptionGroup` wrapper, so the client now
+  flattens sub-exceptions for the next run.
+- Workflow name: GitHub keeps the old registered name "wave-9e end-to-end" for
+  the workflow until the default branch carries the rename; the run itself is
+  the `it-8.yml` file on wave/fin-5.

@@ -10,6 +10,13 @@ AGENT_TOKEN = "wave8-agent"
 EXPECTED_TOOLS = 11
 
 
+def describe(error):
+    nested = getattr(error, "exceptions", None)
+    if nested:
+        return [line for sub in nested for line in describe(sub)]
+    return [f"{type(error).__name__}: {error}"]
+
+
 async def check(url):
     report = {"url": url}
     http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {AGENT_TOKEN}"})
@@ -27,7 +34,7 @@ async def check(url):
             passed = (len(names) == EXPECTED_TOOLS and not called.is_error
                       and bool(text))
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = describe(error)
     finally:
         await http.aclose()
     report["ok"] = passed
