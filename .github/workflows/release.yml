@@ -43,7 +43,7 @@ jobs:
       - name: Check static linking
         run: |
           file docker-bin/doghot
-          file docker-bin/doghot | grep -q 'statically linked'
+          file docker-bin/doghot | grep -qE 'statically linked|static-pie linked'
       - uses: actions/upload-artifact@v4
         with:
           name: doghot-musl
