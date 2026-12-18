@@ -52,7 +52,7 @@ jobs:
               done
               [ "$first" = 1 ] || echo ',' >> artifacts/security-results.json
               first=0
-              printf '{"seccomp":"%s","apparmor":"%s","ok":%s,"healthz":%s}' "$profile" "$apparmor" "$ok" "${code:-0}" >> artifacts/security-results.json
+              printf '{"seccomp":"%s","apparmor":"%s","ok":%s,"healthz":"%s"}' "$profile" "$apparmor" "$ok" "${code:-0}" >> artifacts/security-results.json
               docker logs "$name" > "artifacts/${name}.log" 2>&1
               docker rm -f "$name" >/dev/null 2>&1
             done

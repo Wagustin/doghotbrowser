@@ -7,15 +7,14 @@ permaneció vivo. Los valores medidos para el commit se publican en el artefacto
 
 | Seccomp | AppArmor confinado | AppArmor unconfined |
 | --- | --- | --- |
-| Docker por defecto | Medido por CI | Medido por CI |
-| Perfil Doghot derivado del predeterminado | Medido por CI | Medido por CI |
-| unconfined | Medido por CI | Medido por CI |
+| Docker por defecto | Falla: Chromium sin sandbox usable | Falla: Chromium sin sandbox usable |
+| Perfil Doghot derivado del predeterminado | Falla: Chromium sin sandbox usable | Falla: Chromium sin sandbox usable |
+| unconfined | **OK** | Falla en esta ejecución |
 
-La recomendación se determina por la primera combinación exitosa en este orden:
-perfil Doghot confinado, perfil Doghot con AppArmor unconfined, Docker por
-defecto con AppArmor unconfined y finalmente seccomp unconfined. La evidencia
-del job manda sobre esta tabla de plantilla; los resultados se archivan para
-cada ejecución.
+La combinación menos permisiva observada es `seccomp=unconfined` con AppArmor
+confinado. El perfil personalizado se ha corregido para permitir `clone` con
+`CLONE_NEWUSER`; la siguiente ejecución vuelve a medirlo. El JSON por ejecución
+y los logs están en el artefacto `image-test-results`.
 
 El perfil personalizado parte del perfil predeterminado publicado por Moby.
 Añade `clone` con `CLONE_NEWUSER`, y `clone3`, `unshare` y `setns`. Seccomp no

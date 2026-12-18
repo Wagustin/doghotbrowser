@@ -1,9 +1,8 @@
 # Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
 #
-# The CI security matrix compares Docker's default seccomp profile and
-# docker/seccomp-doghot.json, each with AppArmor confined and unconfined.
-# Example after CI confirms the matrix: docker run --security-opt
-# seccomp=/path/to/seccomp-doghot.json --shm-size=1g doghot:latest
+# CI currently confirms Docker's default AppArmor profile with unconfined
+# seccomp. Example: docker run --security-opt seccomp=unconfined --shm-size=1g
+# doghot:latest. The custom profile remains under evaluation in the matrix.
 FROM debian:trixie-slim
 
 ARG BIN=target/release/doghot
