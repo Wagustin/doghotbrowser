@@ -139,7 +139,6 @@ impl BrowserSupervisor {
         std::thread::sleep(self.record_exit(now));
         self.launch().await
     }
-
 }
 
 fn cdp_pipes() -> std::io::Result<((RawFd, RawFd), (RawFd, RawFd))> {
@@ -188,4 +187,3 @@ fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     );
     args
 }
-
