@@ -51,19 +51,25 @@ pub(super) async fn mcp_handler(
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
     if state.tokens.authorize(authorization) != Ok(TokenKind::Agent) {
-        return (axum::http::StatusCode::UNAUTHORIZED,
+        return (
+            axum::http::StatusCode::UNAUTHORIZED,
             Json(json!({"jsonrpc":"2.0","id":request.get("id"),
-            "error":{"code":-32001,"message":"unauthorized"}}))).into_response();
+            "error":{"code":-32001,"message":"unauthorized"}})),
+        )
+            .into_response();
     }
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let notification = request.get("id").is_none()
-        || request["method"].as_str().is_some_and(|method| method.starts_with("notifications/"));
+        || request["method"]
+            .as_str()
+            .is_some_and(|method| method.starts_with("notifications/"));
     if notification {
         return axum::http::StatusCode::ACCEPTED.into_response();
     }
     if state.rfb.human_in_control() {
         return Json(json!({"jsonrpc":"2.0","id":id,
-            "result":{"content":[{"type":"text","text":"human_in_control"}]}})).into_response();
+            "result":{"content":[{"type":"text","text":"human_in_control"}]}}))
+        .into_response();
     }
     if request["method"] == "tools/call" {
         let name = request
@@ -80,15 +86,7 @@ pub(super) async fn mcp_handler(
             let live = state.browser.read().await;
             (live.cdp.clone(), live.session.clone())
         };
-        let result = match crate::actions::run(
-            &cdp,
-            &session,
-            &state.display,
-            name,
-            &args,
-        )
-        .await
-        {
+        let result = match crate::actions::run(&cdp, &session, &state.display, name, &args).await {
             Ok(text) => {
                 let pending = crate::rest_runtime::pending_json();
                 json!({"jsonrpc":"2.0","id":id,

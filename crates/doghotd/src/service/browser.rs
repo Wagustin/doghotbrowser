@@ -32,7 +32,11 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
         .ok_or_else(|| "no browser page target".to_owned())?;
     let attached = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        cdp.call(None, "Target.attachToTarget", json!({"targetId":target,"flatten":true})),
+        cdp.call(
+            None,
+            "Target.attachToTarget",
+            json!({"targetId":target,"flatten":true}),
+        ),
     )
     .await
     .map_err(|_| "Chromium CDP Target.attachToTarget timed out".to_owned())?

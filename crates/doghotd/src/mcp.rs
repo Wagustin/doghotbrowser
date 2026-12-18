@@ -103,7 +103,10 @@ pub fn dispatch(request: &Value) -> Option<Value> {
 }
 
 fn protocol_version(request: &Value) -> &'static str {
-    match request.pointer("/params/protocolVersion").and_then(Value::as_str) {
+    match request
+        .pointer("/params/protocolVersion")
+        .and_then(Value::as_str)
+    {
         Some("2025-03-26") => "2025-03-26",
         Some("2025-06-18") => "2025-06-18",
         Some("2025-11-25") => "2025-11-25",
@@ -138,7 +141,11 @@ mod tests {
     #[test]
     fn initialize_negotiates_supported_protocol() {
         let response = dispatch(&json!({"id":1,"method":"initialize",
-            "params":{"protocolVersion":"2025-11-25"}})).unwrap();
-        assert_eq!(response.pointer("/result/protocolVersion").unwrap(), "2025-11-25");
+            "params":{"protocolVersion":"2025-11-25"}}))
+        .unwrap();
+        assert_eq!(
+            response.pointer("/result/protocolVersion").unwrap(),
+            "2025-11-25"
+        );
     }
 }

@@ -86,9 +86,15 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let live = browser::attach(cdp, pid).await?;
     let handle: BrowserHandle = Arc::new(tokio::sync::RwLock::new(live));
     let health = http::HealthState::new(settings.profile_dir);
-    health.xvnc_running.store(true, std::sync::atomic::Ordering::Relaxed);
-    health.chromium_running.store(true, std::sync::atomic::Ordering::Relaxed);
-    health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .xvnc_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .chromium_running
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    health
+        .cdp_pipe_connected
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     let monitor_handle = handle.clone();
     let monitor_health = health.clone();
     tokio::spawn(async move {
@@ -96,22 +102,36 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if !browser.is_running() {
-                monitor_health.chromium_running.store(false, std::sync::atomic::Ordering::Relaxed);
-                monitor_health.cdp_pipe_connected.store(false, std::sync::atomic::Ordering::Relaxed);
+                monitor_health
+                    .chromium_running
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
+                monitor_health
+                    .cdp_pipe_connected
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
                 if let Err(error) = browser.restart_after_exit(std::time::Instant::now()).await {
                     eprintln!("Chromium restart failed: {error}");
                     continue;
                 }
                 loop {
-                    if !browser.is_running() { break; }
-                    let Some(cdp) = browser.cdp().cloned() else { break; };
-                    let Some(pid) = browser.child_id() else { break; };
+                    if !browser.is_running() {
+                        break;
+                    }
+                    let Some(cdp) = browser.cdp().cloned() else {
+                        break;
+                    };
+                    let Some(pid) = browser.child_id() else {
+                        break;
+                    };
                     match browser::attach(cdp, pid).await {
                         Ok(live) => {
                             crate::rest_runtime::set_chromium_pid(pid as i32);
                             *monitor_handle.write().await = live;
-                            monitor_health.chromium_running.store(true, std::sync::atomic::Ordering::Relaxed);
-                            monitor_health.cdp_pipe_connected.store(true, std::sync::atomic::Ordering::Relaxed);
+                            monitor_health
+                                .chromium_running
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
+                            monitor_health
+                                .cdp_pipe_connected
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
                             break;
                         }
                         Err(error) => {
