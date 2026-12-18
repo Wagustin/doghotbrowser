@@ -20,7 +20,12 @@ pub enum ApplyError<E> {
 
 impl<E: std::fmt::Debug> std::fmt::Display for ApplyError<E> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::Cdp(error) => write!(f, "CDP rest effect failed: {error:?}"),
+            Self::Signal { pid, signal, source } => {
+                write!(f, "signal {signal} failed for process {pid}: {source}")
+            }
+        }
     }
 }
 
