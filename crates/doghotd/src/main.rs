@@ -1,3 +1,11 @@
+mod auth;
+mod ctl;
+mod http;
+mod mcp;
+mod rest;
+mod rfb;
+mod supervisor;
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("doghot {}", env!("CARGO_PKG_VERSION"));
