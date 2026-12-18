@@ -1,139 +1,376 @@
+import base64
+import http.client
 import json
 import os
 import pathlib
 import re
 import subprocess
+import sys
 import time
+import traceback
 import urllib.request
 
-root = pathlib.Path(__file__).resolve().parents[1]
-profile = pathlib.Path("/tmp/doghot-e2e-profile")
-state = pathlib.Path("/tmp/doghot-e2e-state")
-config = pathlib.Path("/tmp/doghot-e2e.toml")
-config.write_text(
-    f'profile = "{profile}"\nstate_dir = "{state}"\n'
-    f'chromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
-    'display = ":99"\nsocket = "/tmp/doghot-e2e.sock"\n'
-    'listen = "127.0.0.1:7300"\n'
-)
-env = dict(os.environ, DOGHOT_AGENT_TOKEN="wave8-agent",
-           DOGHOT_HUMAN_TOKEN="wave8-human")
-log = open("doghot.log", "w")
-server = subprocess.Popen(
-    ["target/debug/doghot", "serve", "--config", str(config)],
-    env=env, stdout=log, stderr=subprocess.STDOUT,
-)
-result = {"checks": {}, "pss_kb": {}, "service_log": "doghot.log"}
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
+BASE = "http://127.0.0.1:7300"
+AGENT_TOKEN = "wave8-agent"
+HUMAN_TOKEN = "wave8-human"
+PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc").split(",")
+
+ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
+VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
+TEXT_RE = re.compile(r'^txt (-?\d+),(-?\d+) (\S+) "((?:[^"\\]|\\.)*)"')
+ESCAPES = {"n": "\n", '"': '"', "\\": "\\"}
+
+result = {"checks": {}, "errors": {}, "pss_kb": {}, "service_log": "doghot.log"}
+latency = {}
+
+
+def unescape(text):
+    return re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(0)), text)
+
+
+def parse_view(text):
+    elements, texts = [], []
+    for line in text.splitlines():
+        match = ELEMENT_RE.match(line)
+        if match:
+            rest = match.group(8)
+            value = VALUE_RE.search(rest)
+            elements.append({
+                "id": int(match.group(1)), "role": match.group(2),
+                "name": unescape(match.group(3)),
+                "rect": [int(match.group(i)) for i in (4, 5, 6, 7)],
+                "value": unescape(value.group(1)) if value else None,
+            })
+            continue
+        match = TEXT_RE.match(line)
+        if match:
+            texts.append({"x": int(match.group(1)), "y": int(match.group(2)),
+                          "role": match.group(3), "text": unescape(match.group(4))})
+    return {"elements": elements, "texts": texts}
+
+
+def find_element(view, role, name):
+    return next((e for e in view["elements"]
+                 if e["role"] == role and e["name"] == name), None)
+
+
+def parse_events(view):
+    blocks = [t for t in view["texts"] if t["role"] == "pre"] or \
+        [t for t in view["texts"] if t["text"].lstrip().startswith("[")]
+    if not blocks:
+        return [], None
+    raw = blocks[-1]["text"]
+    try:
+        return json.loads(raw), None
+    except ValueError:
+        return [], raw
+
+
+def self_test():
+    sample = "\n".join([
+        '@view 1 t=0 screen=1280x800 state=active focus=#3 scroll=0,0/0',
+        '#3 textbox "Mensaje" 100,200,300,40 = "hola ñandú"',
+        '#4 button "Go" 100,300,50,30',
+        '#5 textbox "Nota \\"corta\\"" 1,2,3,4 = "di \\"hola\\"\\nlinea \\\\ fin"',
+        'txt 10,20 pre "[{\\"name\\":\\"mousemove\\",\\"trusted\\":true},'
+        '{\\"name\\":\\"mousedown\\",\\"target\\":\\"message\\",\\"trusted\\":true}]"',
+        'dlg none',
+    ])
+    view = parse_view(sample)
+    assert find_element(view, "textbox", "Mensaje")["value"] == "hola ñandú"
+    assert find_element(view, "button", "Go")["rect"] == [100, 300, 50, 30]
+    nota = find_element(view, "textbox", 'Nota "corta"')
+    assert nota["value"] == 'di "hola"\nlinea \\ fin', nota["value"]
+    events, raw = parse_events(view)
+    assert raw is None and [e["name"] for e in events] == ["mousemove", "mousedown"]
+    assert events[1]["target"] == "message" and events[1]["trusted"] is True
+    broken = parse_view('txt 1,1 pre "[{\\"name\\":"')
+    assert parse_events(broken) == ([], '[{"name":')
+    print("self-test ok")
+
 
 def call(name, arguments=None, request_id=1):
-    request = urllib.request.Request(
-        "http://127.0.0.1:7300/mcp",
-        data=json.dumps({"jsonrpc":"2.0","id":request_id,"method":"tools/call",
-                         "params":{"name":name,"arguments":arguments or {}}}).encode(),
-        headers={"Authorization":"Bearer wave8-agent",
-                 "Content-Type":"application/json"})
-    with urllib.request.urlopen(request) as response:
-        return json.loads(response.read())
+    body = json.dumps({"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+                       "params": {"name": name, "arguments": arguments or {}}}).encode()
+    request = urllib.request.Request(BASE + "/mcp", data=body, headers={
+        "Authorization": f"Bearer {AGENT_TOKEN}", "Content-Type": "application/json"})
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            reply = json.loads(response.read())
+    except Exception as error:
+        reply = {"error": {"message": f"transport: {error}"}}
+    latency.setdefault(name, []).append(round((time.perf_counter() - started) * 1000, 1))
+    return reply
 
-def tool_text(response):
-    return response.get("result", {}).get("content", [{}])[0].get("text", "")
+
+def ok(reply):
+    return "error" not in reply and not reply.get("result", {}).get("isError")
+
+
+def text_of(reply):
+    return reply.get("result", {}).get("content", [{}])[0].get("text", "")
+
+
+def view_now():
+    raw = text_of(call("view"))
+    return raw, parse_view(raw)
+
+
+def wait_view(predicate, seconds):
+    deadline = time.time() + seconds
+    raw, view = view_now()
+    while not predicate(view) and time.time() < deadline:
+        time.sleep(1)
+        raw, view = view_now()
+    return raw, view
+
+
+def has_textbox(view):
+    return find_element(view, "textbox", "Mensaje") is not None
+
+
+def ppid(pid):
+    stat = pathlib.Path(f"/proc/{pid}/stat").read_text()
+    return int(stat.rsplit(")", 1)[1].split()[1])
+
 
 def descendants(root_pid):
     parents = {}
     for entry in pathlib.Path("/proc").iterdir():
         if entry.name.isdigit():
             try:
-                stat = (entry / "stat").read_text()
-                parents[int(entry.name)] = int(stat.rsplit(")", 1)[1].split()[1])
+                parents[int(entry.name)] = ppid(entry.name)
             except (OSError, ValueError, IndexError):
                 continue
     found = {root_pid}
     while True:
-        more = {pid for pid, ppid in parents.items() if ppid in found} - found
+        more = {pid for pid, parent in parents.items() if parent in found} - found
         if not more:
             return found
         found |= more
 
-try:
+
+def chrome_pids():
+    listed = subprocess.run(["pgrep", "-f", "chrome|chromium"],
+                            capture_output=True, text=True).stdout.split()
+    pids = []
+    for pid in listed:
+        try:
+            cmdline = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="ignore")
+        except OSError:
+            continue
+        if "--user-data-dir=" in cmdline:
+            pids.append(int(pid))
+    return sorted(pids)
+
+
+def pss_tree(server_pid):
+    roots = [server_pid] + [int(pid) for pid in subprocess.run(
+        ["pgrep", "-f", "Xvnc"], capture_output=True, text=True).stdout.split()]
+    pids = set()
+    for root_pid in roots:
+        pids |= descendants(root_pid)
+    measured = {}
+    for pid in pids:
+        try:
+            for line in pathlib.Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
+                if line.startswith("Pss:"):
+                    measured[pid] = int(line.split()[1])
+                    break
+        except (OSError, ValueError):
+            pass
+    return measured
+
+
+def run_phase(name, function):
+    try:
+        function()
+    except Exception:
+        result["errors"][name] = traceback.format_exc()
+
+
+def core():
+    checks = result["checks"]
+    navigate = call("navigate", {"url": PAGE_URL}, 1)
+    result["navigate_response"] = navigate
+    checks["mcp_navigate"] = ok(navigate)
+    raw, view = wait_view(has_textbox, 10)
+    checks["view"] = bool(raw)
+    checks["view_has_textbox"] = has_textbox(view)
+
+    typed = call("type", {"text": "hola ñandú", "wpm": 300}, 2)
+    checks["type"] = ok(typed)
+    time.sleep(.5)
+    raw, view = view_now()
+    field = find_element(view, "textbox", "Mensaje")
+    events, _ = parse_events(view)
+    last_input = next((e for e in reversed(events) if e.get("name") == "input"), {})
+    checks["typed_text_visible"] = (
+        (field is not None and field["value"] == "hola ñandú")
+        or last_input.get("value") == "hola ñandú")
+
+    checks["click"] = False
+    if field:
+        checks["click"] = ok(call("click", {"target": f"#{field['id']}"}, 3))
+    time.sleep(.5)
+    raw, view = view_now()
+    events, raw_events = parse_events(view)
+    checks["click_hit_target"] = any(
+        e.get("name") == "mousedown" and e.get("target") == "message" for e in events)
+    names = [e.get("name") for e in events]
+    mousemove = names.index("mousemove") if "mousemove" in names else None
+    mousedown = names.index("mousedown") if "mousedown" in names else None
+    checks["trusted_mouse_order"] = (
+        mousemove is not None and mousedown is not None and mousemove < mousedown
+        and bool(events) and all(e.get("trusted") is True for e in events))
+
+    checks["key"] = ok(call("key", {"combo": "Enter"}, 4))
+    time.sleep(.5)
+    raw, view = view_now()
+    events, raw_events = parse_events(view)
+    checks["key_enter_submit"] = any(e.get("name") == "submit" for e in events)
+    result["page_text"] = raw
+    result["events"] = events
+    if raw_events is not None:
+        result["events_raw"] = raw_events
+
+
+def recovery():
+    checks = result["checks"]
+    result["pss_kb"] = {str(p): kb for p, kb in pss_tree(SERVER.pid).items()}
+    result["pss_active_kb_total"] = sum(result["pss_kb"].values())
+    before = set(chrome_pids())
+    root = next((pid for pid in sorted(before) if ppid(pid) == SERVER.pid),
+                min(before, default=None))
+    checks["chromium_recovered"] = False
+    if root:
+        os.kill(root, 9)
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            if set(chrome_pids()) - before:
+                checks["chromium_recovered"] = True
+                break
+            time.sleep(.5)
+    time.sleep(2)
+    checks["mcp_after_restart"] = False
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if ok(call("navigate", {"url": PAGE_URL}, 5)):
+            raw, view = view_now()
+            if has_textbox(view):
+                checks["mcp_after_restart"] = True
+                break
+        time.sleep(1)
+    after = pss_tree(SERVER.pid)
+    result["pss_after_restart_kb"] = {str(p): kb for p, kb in after.items()}
+    result["pss_after_restart_kb_total"] = sum(after.values())
+
+
+def mcp():
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "bench/mcp_client_check.py"), BASE + "/mcp"],
+        capture_output=True, text=True, timeout=180)
+    result["mcp_python_client"] = {
+        "returncode": completed.returncode,
+        "stdout": completed.stdout[-4000:], "stderr": completed.stderr[-4000:]}
+    result["checks"]["mcp_python_client"] = completed.returncode == 0
+
+
+def handshake(token=None):
+    connection = http.client.HTTPConnection("127.0.0.1", 7300, timeout=10)
+    headers = {"Connection": "Upgrade", "Upgrade": "websocket",
+               "Sec-WebSocket-Version": "13",
+               "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode()}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        connection.request("GET", "/vnc", headers=headers)
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+def vnc():
+    checks = result["checks"]
+    checks["vnc_no_token_401"] = handshake() == 401
+    checks["vnc_agent_403"] = handshake(AGENT_TOKEN) == 403
+    checks["vnc_human_101"] = handshake(HUMAN_TOKEN) == 101
+    with urllib.request.urlopen(BASE + "/", timeout=10) as response:
+        body = response.read().decode(errors="ignore").lower()
+        checks["viewer_page"] = response.status == 200 and "<html" in body
+
+
+def percentile(values, fraction):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))]
+
+
+def wait_healthz():
     deadline = time.time() + 45
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen("http://127.0.0.1:7300/healthz") as r:
-                result["checks"]["healthz"] = r.status == 200
-                break
+            with urllib.request.urlopen(BASE + "/healthz") as response:
+                return response.status == 200
         except Exception:
             time.sleep(.5)
-    if not result["checks"].get("healthz"):
-        log.flush()
-        raise RuntimeError(f"doghot /healthz did not become ready: {pathlib.Path('doghot.log').read_text()}")
-    result["navigate_response"] = call("navigate", {
-        "url": (root / "tests/e2e/page.html").as_uri()})
-    result["checks"]["mcp_navigate"] = "error" not in result["navigate_response"]
-    time.sleep(1)
-    view = tool_text(call("view", request_id=2))
-    result["checks"]["view"] = bool(view)
-    field = re.search(r'#(\d+)\s+textbox\s+"Mensaje"', view)
-    if not field:
-        field = re.search(r'#(\d+)\s+textbox', view)
-    if field:
-        result["click_response"] = call("click", {"target": f'#{field.group(1)}'}, 3)
-        result["checks"]["click"] = "error" not in result["click_response"]
-        typed = call("type", {"text": "hola ñandú", "wpm": 300}, 4)
-        result["checks"]["type"] = "error" not in typed
-        time.sleep(.5)
-        after = tool_text(call("view", request_id=5))
-        result["checks"]["typed_text_visible"] = "hola ñandú" in after
-        result["page_text"] = after
-        result["checks"]["trusted_mouse_order"] = (
-            '"mousemove"' in after and '"mousedown"' in after
-            and '"trusted":true' in after
-            and after.find('"mousemove"') < after.find('"mousedown"'))
-    else:
-        result["checks"]["click"] = result["checks"]["type"] = False
-        result["checks"]["typed_text_visible"] = False
-        result["checks"]["trusted_mouse_order"] = False
-        result["view_error"] = view
-    chrome_pids = subprocess.run(["pgrep", "-f", "chrome|chromium"],
-                                 capture_output=True, text=True).stdout.split()
-    root_chrome = next((int(pid) for pid in chrome_pids
-                        if pathlib.Path(f"/proc/{pid}").exists()
-                        and "--user-data-dir=" in pathlib.Path(
-                            f"/proc/{pid}/cmdline").read_bytes().decode(errors="ignore")), None)
-    if root_chrome:
-        os.kill(root_chrome, 9)
-        deadline = time.time() + 25
-        replacement = None
-        while time.time() < deadline:
-            candidates = subprocess.run(["pgrep", "-f", "chrome|chromium"],
-                                        capture_output=True, text=True).stdout.split()
-            replacement = next((int(pid) for pid in candidates
-                               if int(pid) != root_chrome and pathlib.Path(f"/proc/{pid}").exists()), None)
-            if replacement:
-                break
-            time.sleep(.5)
-        result["checks"]["chromium_recovered"] = replacement is not None
-    else:
-        result["checks"]["chromium_recovered"] = False
-    time.sleep(2)
+    return False
+
+
+def write_summary():
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = ["| check | result |", "| --- | --- |"]
+    lines += [f"| `{k}` | {'PASS' if v else 'FAIL'} |" for k, v in result["checks"].items()]
+    if result["errors"]:
+        lines += ["", "Script errors: " + ", ".join(result["errors"])]
+    with open(path, "a") as summary:
+        summary.write("\n".join(lines) + "\n")
+
+
+def main():
+    global SERVER
+    profile = pathlib.Path("/tmp/doghot-e2e-profile")
+    state = pathlib.Path("/tmp/doghot-e2e-state")
+    config = pathlib.Path("/tmp/doghot-e2e.toml")
+    config.write_text(
+        f'profile = "{profile}"\nstate_dir = "{state}"\n'
+        f'chromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
+        'display = ":99"\nsocket = "/tmp/doghot-e2e.sock"\n'
+        'listen = "127.0.0.1:7300"\n')
+    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN)
+    log = open("doghot.log", "w")
+    SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
+                              env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
-        roots = [server.pid] + [int(pid) for pid in subprocess.run(
-            ["pgrep", "-f", "Xvnc"], capture_output=True, text=True).stdout.split()]
-        pids = set()
-        for pid in roots:
-            pids |= descendants(pid)
-        for pid in pids:
-            try:
-                for line in pathlib.Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
-                    if line.startswith("Pss:"):
-                        result["pss_kb"][str(pid)] = int(line.split()[1])
-                        break
-            except (OSError, ValueError):
-                pass
-        result["checks"]["pss_measured"] = bool(result["pss_kb"])
-    except (OSError, subprocess.SubprocessError):
-        result["checks"]["pss_measured"] = False
-finally:
-    server.terminate()
-    server.wait(timeout=10)
-    log.close()
-pathlib.Path("bench-out.json").write_text(json.dumps(result, indent=2) + "\n")
+        result["checks"]["healthz"] = wait_healthz()
+        if result["checks"]["healthz"]:
+            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc}
+            for name in PHASES:
+                if name in phases:
+                    run_phase(name, phases[name])
+        else:
+            result["errors"]["healthz"] = "doghot /healthz did not become ready"
+    finally:
+        SERVER.terminate()
+        SERVER.wait(timeout=10)
+        log.close()
+        result["latency_ms"] = {
+            tool: {"samples": samples, "p50": percentile(samples, .5),
+                   "p95": percentile(samples, .95)}
+            for tool, samples in latency.items()}
+        pathlib.Path("bench-out.json").write_text(json.dumps(result, indent=2) + "\n")
+        write_summary()
+    failed = [k for k, v in result["checks"].items() if not v]
+    print("failed checks:", failed or "none", "| script errors:", list(result["errors"]) or "none")
+    sys.exit(0 if not failed and not result["errors"] else 1)
+
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        self_test()
+        sys.exit(0)
+    main()

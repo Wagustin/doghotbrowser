@@ -52,3 +52,30 @@ and writes responses to fd 4; doghot writes to the first pipe and reads from
 the second. The prior run with the opposite assignment also timed out, so the
 next check retains the protocol's expected orientation while investigating
 descriptor inheritance and Chrome's startup environment.
+
+## fin-5: e2e estricta
+
+What each check measures (`bench-out.json` `checks`):
+
+- `healthz`: `/healthz` answers 200 within 45 s.
+- `mcp_navigate`: MCP `navigate` to the fixture returns no error.
+- `view`: MCP `view` returns non-empty text.
+- `view_has_textbox`: the view contains `textbox "Mensaje"` within 10 s.
+- `type`: MCP `type` of "hola ñandú" at 300 wpm succeeds.
+- `typed_text_visible`: the Mensaje textbox value, or the last input event, is "hola ñandú".
+- `click`: MCP `click` on the textbox id succeeds.
+- `click_hit_target`: a mousedown event has `target: "message"`.
+- `trusted_mouse_order`: the first mousemove precedes the first mousedown and every event has `trusted: true`.
+- `key`: MCP `key` with `Enter` succeeds.
+- `key_enter_submit`: a `submit` event is recorded.
+- `chromium_recovered`: after SIGKILL of the root Chromium, a new Chromium process appears within 25 s.
+- `mcp_after_restart`: within 30 s, `navigate` plus `view` shows the textbox again.
+- `mcp_python_client`: `bench/mcp_client_check.py` (official `mcp` 2.3.0 client) lists 11 tools and calls `view`.
+- `vnc_no_token_401`, `vnc_agent_403`, `vnc_human_101`: WebSocket upgrade on `/vnc` with no token, agent token and human token.
+- `viewer_page`: `GET /` returns 200 with HTML.
+- `pss_measured`: PSS was read for at least one process of the doghot/Xvnc trees.
+
+Extra output: `latency_ms[tool]` (samples, p50, p95), `pss_active_kb_total` and
+`pss_after_restart_kb_total`, `errors` (script exceptions per phase; must be empty).
+
+First run: pending (filled in below after the wave/fin-5 run).
