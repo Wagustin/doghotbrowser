@@ -1,0 +1,29 @@
+name: wave-8 end-to-end
+on:
+  workflow_dispatch:
+  push:
+    branches: [wave/8a]
+permissions:
+  contents: read
+concurrency:
+  group: it-8-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server chromium xdotool
+      - run: cargo build --locked -p doghotd
+      - run: python3 bench/e2e.py
+        env:
+          CARGO_TARGET_DIR: target
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: it-8-e2e
+          path: |
+            bench-out.json
+            doghot.log
+            tests/e2e/HALLAZGOS.md
