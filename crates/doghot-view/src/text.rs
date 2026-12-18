@@ -1,3 +1,4 @@
+use super::snapshot::Geometry;
 use super::roles::string;
 use doghot_proto::TextBlock;
 use serde_json::Value;
@@ -8,11 +9,7 @@ pub(super) fn blocks(
     strings: &[Value],
     indices: &[Value],
     bounds: &[Value],
-    sx: f64,
-    sy: f64,
-    zoom: f64,
-    off_x: i32,
-    off_y: i32,
+    geometry: &Geometry,
 ) -> Vec<TextBlock> {
     let nodes = &doc["nodes"];
     let parents = nodes["parentIndex"].as_array().cloned().unwrap_or_default();
@@ -51,8 +48,12 @@ pub(super) fn blocks(
                 let entry = grouped.entry(a).or_insert_with(|| {
                     (
                         String::new(),
-                        ((b[0].as_f64().unwrap_or(0.) - sx) * zoom).round() as i32 + off_x,
-                        ((b[1].as_f64().unwrap_or(0.) - sy) * zoom).round() as i32 + off_y,
+                        ((b[0].as_f64().unwrap_or(0.) - geometry.scroll_x) * geometry.zoom).round()
+                            as i32
+                            + geometry.off_x,
+                        ((b[1].as_f64().unwrap_or(0.) - geometry.scroll_y) * geometry.zoom).round()
+                            as i32
+                            + geometry.off_y,
                     )
                 });
                 if !entry.0.is_empty() {
