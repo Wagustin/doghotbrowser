@@ -105,7 +105,9 @@ jobs:
           tar -C dist -czf "dist/doghotbrowser-${version}-x86_64-unknown-linux-musl.tar.gz" "doghotbrowser-${version}-x86_64-unknown-linux-musl"
           cd dist
           sha256sum doghotbrowser-*.tar.gz > SHA256SUMS
-      - uses: actions/attest-build-provenance@v2
+      # Attestations are unavailable in private user repositories.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/*.tar.gz
       - uses: docker/setup-buildx-action@v3
@@ -126,7 +128,9 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/Wagustin/doghotbrowser
           tags: ghcr.io/wagustin/doghotbrowser:${{ github.ref_name }}
-      - uses: actions/attest-build-provenance@v2
+      # Attestations are unavailable in private user repositories.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
         with:
           subject-name: ghcr.io/wagustin/doghotbrowser
           subject-digest: ${{ steps.image.outputs.digest }}
