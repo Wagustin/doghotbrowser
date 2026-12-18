@@ -192,6 +192,8 @@ fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     let mut args = vec![
         format!("--user-data-dir={}", cfg.profile.display()),
         "--remote-debugging-pipe".into(),
+        "--no-first-run".into(),
+        "--no-default-browser-check".into(),
         "--window-position=0,0".into(),
         format!("--window-size={},{}", cfg.width, cfg.height),
         "--restore-last-session".into(),
