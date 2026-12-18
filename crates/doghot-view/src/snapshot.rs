@@ -1,7 +1,7 @@
+use super::text::blocks;
 use super::roles::{attr, descendants, label, role, string};
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
-use super::text::blocks;
 
 pub(super) fn parse(
     value: &Value,
