@@ -4,6 +4,7 @@ use serde_json::Value;
 mod delta;
 mod roles;
 mod snapshot;
+mod text;
 pub use delta::{apply_budget, delta, marks_svg};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -62,11 +63,24 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
         .as_ref()
         .map(|w| screen_origin(w, &metrics))
         .unwrap_or((0, 0));
-    let screen_width = window.as_ref().and_then(|w| number(w, &["bounds", "width"])).unwrap_or(viewport_width);
-    let screen_height = window.as_ref().and_then(|w| number(w, &["bounds", "height"])).unwrap_or(viewport_height);
+    let screen_width = window
+        .as_ref()
+        .and_then(|w| number(w, &["bounds", "width"]))
+        .unwrap_or(viewport_width);
+    let screen_height = window
+        .as_ref()
+        .and_then(|w| number(w, &["bounds", "height"]))
+        .unwrap_or(viewport_height);
     let zoom = number(&metrics, &["cssVisualViewport", "zoom"]).unwrap_or(1.0);
     let (elements, text) = snapshot::parse(
-        &snapshot, viewport_width, viewport_height, snapshot_x, snapshot_y, zoom, off_x, off_y,
+        &snapshot,
+        viewport_width,
+        viewport_height,
+        snapshot_x,
+        snapshot_y,
+        zoom,
+        off_x,
+        off_y,
     );
     let view = View {
         id,
@@ -157,15 +171,29 @@ mod tests {
             .iter()
             .any(|block| block.role == "h1" && block.text == "Titulo"));
         assert!(view.text.iter().any(|block| block.role == "p"));
-        assert!(view.text.iter().any(|block| block.role == "pre" && block.text.contains("\"mousemove\"")));
+        assert!(view
+            .text
+            .iter()
+            .any(|block| block.role == "pre" && block.text.contains("\"mousemove\"")));
         let message = view.elements.iter().find(|e| e.name == "Mensaje").unwrap();
-        assert_eq!((message.rect.x, message.rect.y, message.rect.width, message.rect.height), (66, 96, 185, 21));
+        assert_eq!(
+            (
+                message.rect.x,
+                message.rect.y,
+                message.rect.width,
+                message.rect.height
+            ),
+            (66, 96, 185, 21)
+        );
         assert_eq!((view.screen_width, view.screen_height), (1280, 800));
         assert!(marks_svg(&view).contains("<rect"));
     }
 
     #[test]
     fn missing_window_bounds_use_zero_origin() {
-        assert_eq!(screen_origin(&serde_json::json!({}), &serde_json::json!({})), (0, 0));
+        assert_eq!(
+            screen_origin(&serde_json::json!({}), &serde_json::json!({})),
+            (0, 0)
+        );
     }
 }
