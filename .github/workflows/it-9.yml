@@ -1,0 +1,31 @@
+name: wave-qrest rest and viewer
+on:
+  workflow_dispatch:
+  push:
+    branches: [wave/q-rest]
+permissions:
+  contents: read
+concurrency:
+  group: it-9-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server
+      - run: command -v google-chrome-stable
+      - run: cargo build --locked -p doghotd
+      - run: python3 bench/e2e_rest.py
+        env:
+          CARGO_TARGET_DIR: target
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: it-9-e2e-rest
+          path: |
+            bench-rest-out.json
+            doghot-rest.log
+            tests/e2e/HALLAZGOS-REST.md
