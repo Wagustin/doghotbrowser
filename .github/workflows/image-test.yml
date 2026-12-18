@@ -64,7 +64,11 @@ jobs:
             fi
             sleep 1
           done
-          docker inspect --format '{{.State.Health.Status}}' doghot-test | grep -q healthy
+          for i in $(seq 1 40); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' doghot-test)" = healthy ]; then break; fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' doghot-test)" = healthy
           docker exec doghot-test sh -c \
             'test "$(id -u)" = 10001 && ! ps -eo uid= | grep -q "^ *0$"'
           docker exec doghot-test sh -c \
