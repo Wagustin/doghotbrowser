@@ -1,0 +1,34 @@
+name: Fix patch
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to format and lock
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: fix-${{ inputs.branch }}
+  cancel-in-progress: true
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Update lockfile and format
+        run: |
+          cargo fetch
+          cargo fmt --all
+      - name: Build patch
+        run: |
+          git diff > fix.patch
+          wc -l fix.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fix-patch
+          path: fix.patch
