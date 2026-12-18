@@ -180,7 +180,7 @@ pub fn delta(previous: &View, current: &View) -> Delta {
             .collect(),
         changed: new
             .iter()
-            .filter(|(id, e)| old.get(id).is_some_and(|prev| **prev != *e))
+            .filter(|(id, e)| old.get(id).is_some_and(|prev| *prev != **e))
             .map(|(_, e)| (*e).clone())
             .collect(),
         state: current.state.clone(),
