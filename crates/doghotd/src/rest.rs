@@ -20,10 +20,6 @@ pub fn record_human_activity() {
     LAST_HUMAN_MS.store(unix_ms(), Ordering::Relaxed);
 }
 
-pub fn record_human_activity_at(now: u64) {
-    LAST_HUMAN_MS.store(now, Ordering::Relaxed);
-}
-
 pub fn unix_now_ms() -> u64 {
     unix_ms()
 }
