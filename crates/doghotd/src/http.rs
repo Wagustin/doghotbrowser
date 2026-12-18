@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde_json::{json, Value};
 use std::{

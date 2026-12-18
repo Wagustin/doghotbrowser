@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use doghot_cdp::{Allowlist, CdpClient};
 use std::{
     collections::VecDeque,
@@ -172,7 +174,7 @@ fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     let mut args = vec![
         format!("--user-data-dir={}", cfg.profile.display()),
         "--remote-debugging-pipe".into(),
-        format!("--window-position=0,0"),
+        "--window-position=0,0".into(),
         format!("--window-size={},{}", cfg.width, cfg.height),
         "--restore-last-session".into(),
         "--disable-background-timer-throttling".into(),
