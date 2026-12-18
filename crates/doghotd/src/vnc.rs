@@ -1,6 +1,9 @@
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
-use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::UnixStream};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::UnixStream,
+};
 
 pub async fn proxy(websocket: WebSocket, path: &str) -> std::io::Result<()> {
     let socket = UnixStream::connect(path).await?;
@@ -21,9 +24,13 @@ pub async fn proxy(websocket: WebSocket, path: &str) -> std::io::Result<()> {
         let mut buffer = vec![0; 16 * 1024];
         loop {
             let count = reader.read(&mut buffer).await?;
-            if count == 0 { return Ok::<_, std::io::Error>(()); }
-            ws_sink.send(Message::Binary(buffer[..count].to_vec().into()))
-                .await.map_err(std::io::Error::other)?;
+            if count == 0 {
+                return Ok::<_, std::io::Error>(());
+            }
+            ws_sink
+                .send(Message::Binary(buffer[..count].to_vec().into()))
+                .await
+                .map_err(std::io::Error::other)?;
         }
     };
     tokio::select! { result = client_to_server => result, result = server_to_client => result }
