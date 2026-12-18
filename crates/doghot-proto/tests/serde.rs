@@ -2,7 +2,10 @@ use doghot_proto::{Action, Config};
 
 #[test]
 fn action_round_trips_through_toml() {
-    let action = Action::Navigate { url: "https://example.com".into(), fast: Some(false) };
+    let action = Action::Navigate {
+        url: "https://example.com".into(),
+        fast: Some(false),
+    };
     let encoded = toml::to_string(&action).unwrap();
     let decoded: Action = toml::from_str(&encoded).unwrap();
     assert_eq!(decoded, action);
