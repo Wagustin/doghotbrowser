@@ -6,24 +6,24 @@ struct FakeCdp(Vec<String>);
 impl CdpDiscard for FakeCdp {
     type Error = ();
 
-    fn freeze(&mut self, tab: u32) -> Result<(), Self::Error> {
+    async fn freeze(&mut self, tab: u32) -> Result<(), Self::Error> {
         self.0.push(format!("freeze:{tab}"));
         Ok(())
     }
 
-    fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
+    async fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
         self.0.push(format!("discard:{tab}"));
         Ok(())
     }
 
-    fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error> {
+    async fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error> {
         self.0.push(format!("proposal:{}", proposal.tab));
         Ok(())
     }
 }
 
-#[test]
-fn rest_effects_call_the_cdp_adapter() {
+#[tokio::test]
+async fn rest_effects_call_the_cdp_adapter() {
     let mut fake = FakeCdp::default();
     apply_effects(
         vec![
@@ -39,6 +39,7 @@ fn rest_effects_call_the_cdp_adapter() {
         &mut fake,
         -1,
     )
+    .await
     .unwrap();
     assert_eq!(fake.0, ["freeze:2", "discard:3", "proposal:4"]);
 }

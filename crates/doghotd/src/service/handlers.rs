@@ -21,7 +21,6 @@ pub(super) struct AppState {
     pub display: Arc<doghot_x11::input::Display>,
     pub tokens: Tokens,
     pub rfb: RfbHub,
-    pub _rest: doghot_proto::Config,
     pub socket: std::path::PathBuf,
 }
 

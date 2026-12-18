@@ -59,9 +59,9 @@ fn unix_ms() -> u64 {
 
 pub trait CdpDiscard {
     type Error;
-    fn freeze(&mut self, tab: u32) -> Result<(), Self::Error>;
-    fn discard(&mut self, tab: u32) -> Result<(), Self::Error>;
-    fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error>;
+    async fn freeze(&mut self, tab: u32) -> Result<(), Self::Error>;
+    async fn discard(&mut self, tab: u32) -> Result<(), Self::Error>;
+    async fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error>;
 }
 
 #[derive(Debug)]
@@ -104,27 +104,29 @@ impl RestController {
         }
     }
 
-    pub fn tick<C: CdpDiscard>(
+    pub async fn tick<C: CdpDiscard>(
         &mut self,
         now_ms: u64,
         input: &RestInput,
         cdp: &mut C,
     ) -> Result<(), ApplyError<C::Error>> {
         let effects = self.machine.tick(now_ms, input);
-        apply_effects(effects, cdp, self.chromium_pid)
+        apply_effects(effects, cdp, self.chromium_pid).await
     }
 }
 
-fn apply_effects<C: CdpDiscard>(
+async fn apply_effects<C: CdpDiscard>(
     effects: Vec<RestEffect>,
     cdp: &mut C,
     pid: i32,
 ) -> Result<(), ApplyError<C::Error>> {
     for effect in effects {
         match effect {
-            RestEffect::Freeze(tab) => cdp.freeze(tab).map_err(ApplyError::Cdp)?,
-            RestEffect::Discard(tab) => cdp.discard(tab).map_err(ApplyError::Cdp)?,
-            RestEffect::Propose(proposal) => cdp.proposal(proposal).map_err(ApplyError::Cdp)?,
+            RestEffect::Freeze(tab) => cdp.freeze(tab).await.map_err(ApplyError::Cdp)?,
+            RestEffect::Discard(tab) => cdp.discard(tab).await.map_err(ApplyError::Cdp)?,
+            RestEffect::Propose(proposal) => {
+                cdp.proposal(proposal).await.map_err(ApplyError::Cdp)?
+            }
             RestEffect::PauseBrowser => {
                 signal_tree(pid, "STOP", 19).map_err(|source| ApplyError::Signal {
                     pid,

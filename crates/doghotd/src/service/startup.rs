@@ -82,7 +82,8 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     eprintln!("doghot startup: checking Chromium CDP handshake");
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
-    crate::rest_runtime::start(pid as i32, cdp.clone());
+    crate::rest_runtime::start(pid as i32, cdp.clone(), settings.rest.clone())
+        .map_err(|error| format!("invalid rest configuration: {error}"))?;
     let live = browser::attach(cdp, pid).await?;
     let handle: BrowserHandle = Arc::new(tokio::sync::RwLock::new(live));
     let health = http::HealthState::new(settings.profile_dir);
@@ -152,7 +153,6 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             display,
             tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
             rfb: RfbHub::default(),
-            _rest: settings.rest,
             socket: settings.socket,
         });
     let app = http::router(health)

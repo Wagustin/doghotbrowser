@@ -144,7 +144,7 @@ def pss_mb():
     return {"pss_mb": round(total / 1024, 1), "processes": found}
 
 
-def wait_for_rest(seconds):
+def wait_for_rest(seconds, expected=None):
     deadline = time.time() + seconds
     while time.time() < deadline:
         status, body = get("/status")
@@ -153,7 +153,9 @@ def wait_for_rest(seconds):
             level = data.get("rest")
             if isinstance(level, dict):
                 level = level.get("state")
-            if level in ("light", "deep"):
+            if expected and level == expected:
+                return level
+            if not expected and level in ("light", "deep"):
                 return level
         time.sleep(1)
     return None
@@ -276,54 +278,46 @@ try:
     result["pss_mb"]["active"] = pss_mb()
     result["checks"]["pss_measured_active"] = result["pss_mb"]["active"]["processes"] > 0
 
-    # Rest levels: the service may ignore the short DOGHOT_REST_* values.
+    # Observe light and then deep; measuring only the first state misses deep.
     level = wait_for_rest(90)
     result["rest"]["level_from_status"] = level
     if level == "light":
         result["pss_mb"]["light"] = pss_mb()
         result["checks"]["light_observed"] = True
+        level = wait_for_rest(90, expected="deep")
+        result["rest"]["deep_from_status"] = level == "deep"
     else:
         result["checks"]["light_observed"] = False
         findings.append(
             "DOGHOT_REST_LIGHT_AFTER=10s was set, but the service runtime "
-            "uses RestConfig::default() and /status only returns health "
-            "fields. No light state was observable within 90 seconds.")
+            "did not expose a light state within 90 seconds.")
         result["pss_mb"]["light"] = pss_mb()
-        if level == "deep":
-            result["pss_mb"]["deep"] = pss_mb()
-            result["checks"]["deep_observed"] = True
-            response, elapsed = wake_up("view")
-            result["wake_up"]["mcp_view_after_deep"] = elapsed
-            result["checks"]["mcp_view_wakes_deep_rest"] = (
-                elapsed < 5 and "error" not in response and bool(tool_text(response)))
-        else:
-            # Fallback: SIGSTOP/SIGCONT reproduces the deep-rest mechanism.
-            result["checks"]["deep_observed"] = False
-            pid = chromium_root()
-            browser_tree = descendants(pid) if pid else set()
-            if browser_tree:
-                for child in browser_tree:
-                    try:
-                        os.kill(child, signal.SIGSTOP)
-                    except ProcessLookupError:
-                        pass
-                result["checks"]["sigstop_accepted"] = wait_stopped(10)
-                result["pss_mb"]["deep"] = pss_mb()
-                response, elapsed = wake_up("view")
-                result["wake_up"]["mcp_view_after_sigstop"] = elapsed
-                if "error" in response and stopped_state():
-                    for child in browser_tree:
-                        try:
-                            os.kill(child, signal.SIGCONT)
-                        except ProcessLookupError:
-                            pass
-                    wait_wake()
-                    response, elapsed = wake_up("view", request_id=100)
-                    result["wake_up"]["mcp_view_after_sigstop_cont"] = elapsed
-                result["checks"]["sigstop_woke_within_5s"] = (
-                    "error" not in response and elapsed < 5)
-            else:
-                issues.append("Chromium tree not found for SIGSTOP fallback")
+        if level != "deep":
+            level = wait_for_rest(90, expected="deep")
+
+    result["checks"]["deep_observed"] = level == "deep"
+    if level == "deep":
+        result["checks"]["chromium_stopped"] = wait_stopped(10)
+        result["pss_mb"]["deep"] = pss_mb()
+        response, elapsed = wake_up("view")
+        result["wake_up"]["mcp_view_after_deep"] = elapsed
+        result["checks"]["mcp_view_wakes_deep_rest"] = (
+            elapsed < 5 and "error" not in response and bool(tool_text(response)))
+        deadline = time.time() + 5
+        rest_state = None
+        while time.time() < deadline:
+            status, body = get("/status")
+            if status == 200:
+                rest = json.loads(body).get("rest", {})
+                rest_state = rest.get("state") if isinstance(rest, dict) else rest
+                if rest_state == "active":
+                    break
+            time.sleep(.1)
+        result["rest"]["after_wake"] = rest_state
+        result["checks"]["status_active_after_wake"] = rest_state == "active"
+    else:
+        result["checks"]["chromium_stopped"] = False
+        issues.append("deep rest was not observable; skipped wake measurement")
 finally:
     server.terminate()
     try:
