@@ -1,14 +1,19 @@
 use super::roles::{attr, descendants, label, role, string};
+use super::text::blocks;
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
 
-pub(super) fn parse(
-    value: &Value,
-    width: f64,
-    height: f64,
-    sx: f64,
-    sy: f64,
-) -> (Vec<Element>, Vec<TextBlock>) {
+pub(super) struct Geometry {
+    pub width: f64,
+    pub height: f64,
+    pub scroll_x: f64,
+    pub scroll_y: f64,
+    pub zoom: f64,
+    pub off_x: i32,
+    pub off_y: i32,
+}
+
+pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<TextBlock>) {
     let mut text = Vec::new();
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
         return (Vec::new(), text);
@@ -50,10 +55,10 @@ pub(super) fn parse(
         );
         if w <= 0.
             || h <= 0.
-            || x - sx + w <= 0.
-            || y - sy + h <= 0.
-            || x - sx >= width
-            || y - sy >= height
+            || x - geometry.scroll_x + w <= 0.
+            || y - geometry.scroll_y + h <= 0.
+            || x - geometry.scroll_x >= geometry.width
+            || y - geometry.scroll_y >= geometry.height
         {
             continue;
         }
@@ -90,38 +95,49 @@ pub(super) fn parse(
                     }
                 }
             }
+            if tag.eq_ignore_ascii_case("select") {
+                let selected = nodes["optionSelected"]["index"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .find(|option| {
+                        let option = *option as usize;
+                        let mut parent = nodes["parentIndex"][option].as_i64().unwrap_or(-1);
+                        while parent >= 0 {
+                            if parent as usize == i {
+                                return true;
+                            }
+                            parent = nodes["parentIndex"][parent as usize].as_i64().unwrap_or(-1);
+                        }
+                        false
+                    });
+                if let Some(option) = selected {
+                    value_text = descendants(nodes, strings, option as usize);
+                }
+            }
             found.push((
-                y - sy,
-                x - sx,
+                y - geometry.scroll_y,
+                x - geometry.scroll_x,
                 Element {
                     id: 0,
                     role: r,
                     name: name.chars().take(80).collect(),
                     rect: Rect {
-                        x: (x - sx) as i32,
-                        y: (y - sy) as i32,
-                        width: w as u32,
-                        height: h as u32,
+                        x: ((x - geometry.scroll_x) * geometry.zoom).round() as i32
+                            + geometry.off_x,
+                        y: ((y - geometry.scroll_y) * geometry.zoom).round() as i32
+                            + geometry.off_y,
+                        width: (w * geometry.zoom).round() as u32,
+                        height: (h * geometry.zoom).round() as u32,
                     },
                     states: Vec::new(),
                     value: (!value_text.is_empty()).then_some(value_text),
                 },
             ));
         }
-        let lower = tag.to_ascii_lowercase();
-        if matches!(
-            lower.as_str(),
-            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
-        ) && !visible.is_empty()
-        {
-            text.push(TextBlock {
-                x: (x - sx) as i32,
-                y: (y - sy) as i32,
-                role: lower,
-                text: visible,
-            });
-        }
     }
+    text = blocks(doc, strings, indices, bounds, geometry);
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let elements = found
         .into_iter()
