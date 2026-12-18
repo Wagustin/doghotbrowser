@@ -130,7 +130,8 @@ impl CdpCall for CdpAdapter {
         method: &str,
         params: Value,
     ) -> doghot_view::Result<Value> {
-        self.0.call(session, method, params)
+        self.0
+            .call(session, method, params)
             .await
             .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
     }
