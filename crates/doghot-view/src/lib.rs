@@ -1,4 +1,4 @@
-use doghot_proto::{Element, Rect, RestState, State, TextBlock, View};
+use doghot_proto::{RestState, View};
 use serde_json::Value;
 
 mod delta;
@@ -32,7 +32,6 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
         .await?;
     let width = number(&metrics, &["cssVisualViewport", "clientWidth"]).unwrap_or(1280.0);
     let height = number(&metrics, &["cssVisualViewport", "clientHeight"]).unwrap_or(800.0);
-    let scale = number(&metrics, &["cssVisualViewport", "scale"]).unwrap_or(1.0);
     let scroll_x = number(&metrics, &["cssVisualViewport", "pageX"]).unwrap_or(0.0);
     let scroll_y = number(&metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
     let snapshot_x = number(&snapshot, &["documents", "0", "scrollOffsetX"])
@@ -50,7 +49,7 @@ pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Res
         })
         .unwrap_or(scroll_y);
     let (elements, text) = snapshot::parse(&snapshot, width, height, snapshot_x, snapshot_y);
-    let mut view = View {
+    let view = View {
         id,
         timestamp: String::new(),
         screen_width: width as u32,

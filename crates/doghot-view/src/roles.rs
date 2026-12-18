@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-pub(super) fn string(strings: &[Value], index: &Value) -> &str {
+pub(super) fn string<'a>(strings: &'a [Value], index: &Value) -> &'a str {
     index
         .as_u64()
         .and_then(|i| strings.get(i as usize))
