@@ -109,7 +109,7 @@ pub fn start(
             let (agent, human) = rest::activity();
             let deep = now.saturating_sub(agent.max(human)) >= deep_after_ms;
             let mut woke_for_expiry = false;
-            if deep {
+            if deep && state() == "deep" {
                 let expiry = pending().iter().map(|item| item.expires_at_ms).min();
                 if let Some(expiry) = expiry {
                     if expiry > now {
