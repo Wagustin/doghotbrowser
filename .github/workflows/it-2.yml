@@ -1,0 +1,24 @@
+name: wave-2-integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [wave/2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: it-2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install X11 test tools
+        run: sudo apt-get update && sudo apt-get install -y tigervnc-standalone-server chromium xdotool
+      - name: Run ignored integration tests
+        run: cargo test --locked -- --ignored
