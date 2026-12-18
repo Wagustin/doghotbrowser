@@ -45,3 +45,9 @@ With the writable state path, both Xvnc and Chrome start, but HTTP health still
 does not appear within 45 seconds. Startup now logs each milestone and applies
 10-second timeouts to the initial CDP calls so the next CI artifact identifies
 the exact blocked phase rather than leaving only child-process output.
+
+That trace showed `Browser.getVersion` timed out while Chrome remained alive.
+The inherited fd assignment had the daemon-to-Chrome read/write ends reversed.
+The supervisor now gives Chrome its response writer on fd 3 and command reader
+on fd 4, with matching parent endpoints. The next CI run validates the pipe
+orientation against the runner's Chrome build.
