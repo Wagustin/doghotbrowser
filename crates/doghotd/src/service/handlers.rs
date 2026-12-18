@@ -81,11 +81,12 @@ pub(super) async fn mcp_handler(
             .cloned()
             .unwrap_or_else(|| json!({}));
         crate::rest::record_agent_activity();
-        crate::rest_runtime::wake();
         let (cdp, session) = {
             let live = state.browser.read().await;
+            crate::rest_runtime::set_chromium_pid(live.pid as i32);
             (live.cdp.clone(), live.session.clone())
         };
+        crate::rest_runtime::wake();
         let result = match crate::actions::run(&cdp, &session, &state.display, name, &args).await {
             Ok(text) => {
                 let pending = crate::rest_runtime::pending_json();
