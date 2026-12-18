@@ -151,7 +151,7 @@ pub async fn run(
         "rest" => {
             let operation = args["operation"].as_str().unwrap_or("status");
             if operation == "status" {
-                return Ok(serde_json::to_string(&crate::rest_runtime::pending())
+                return Ok(serde_json::to_string(&crate::rest_runtime::pending_json())
                     .unwrap_or_else(|_| "[]".into()));
             }
             if operation == "answer" {

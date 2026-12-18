@@ -4,18 +4,26 @@ use doghot_rest::{Proposal, RestConfig, RestInput, RestMachine, TabInfo};
 use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicI32, Ordering},
-    Mutex, OnceLock,
 };
 
-static PROPOSALS: OnceLock<Mutex<Vec<Proposal>>> = OnceLock::new();
 static CHROMIUM_PID: AtomicI32 = AtomicI32::new(0);
 
-fn proposals() -> &'static Mutex<Vec<Proposal>> {
-    PROPOSALS.get_or_init(|| Mutex::new(Vec::new()))
+pub fn pending() -> Vec<Proposal> {
+    crate::rest::proposals::list()
 }
 
-pub fn pending() -> Vec<Proposal> {
-    proposals().lock().expect("proposal lock poisoned").clone()
+pub fn pending_json() -> Vec<Value> {
+    pending()
+        .into_iter()
+        .map(|proposal| {
+            json!({
+                "id": proposal.id,
+                "tab": proposal.tab,
+                "expires_at_ms": proposal.expires_at_ms,
+                "reason": proposal.reason
+            })
+        })
+        .collect()
 }
 
 pub fn wake() {
@@ -32,14 +40,10 @@ pub async fn answer(cdp: &CdpClient, id: &str, decision: &str) -> Result<String,
         .ok_or("proposal not found or expired")?;
     match decision {
         "keep" => {}
-        "discard" => discard(cdp, proposal.tab).await?,
         "close" => close(cdp, proposal.tab).await?,
-        _ => return Err("answer must be keep, discard or close".into()),
+        _ => return Err("answer must be keep or close".into()),
     }
-    proposals()
-        .lock()
-        .expect("proposal lock poisoned")
-        .retain(|item| item.id != id);
+    crate::rest::proposals::remove_id(id);
     Ok(format!("proposal {id}: {decision}"))
 }
 
@@ -108,18 +112,12 @@ impl crate::rest::CdpDiscard for RestCdp {
 
     fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
         let result = tokio::runtime::Handle::current().block_on(discard(&self.cdp, tab));
-        proposals()
-            .lock()
-            .expect("proposal lock poisoned")
-            .retain(|item| item.tab != tab);
+        crate::rest::proposals::remove_tab(tab);
         result
     }
 
     fn proposal(&mut self, proposal: Proposal) -> Result<(), Self::Error> {
-        let mut items = proposals().lock().expect("proposal lock poisoned");
-        if !items.iter().any(|item| item.id == proposal.id) {
-            items.push(proposal);
-        }
+        crate::rest::proposals::add(proposal);
         Ok(())
     }
 }
@@ -129,12 +127,13 @@ pub fn start(chromium_pid: i32, cdp: CdpClient) {
     rest::record_agent_activity();
     tokio::spawn(async move {
         let config = RestConfig::default();
+        let deep_after_ms = config.deep_after_ms;
         let mut controller = RestController::new(RestMachine::new(config), chromium_pid);
         let mut adapter = RestCdp { cdp: cdp.clone() };
         loop {
             let now = rest::unix_now_ms();
             let (agent, human) = rest::activity();
-            let deep = now.saturating_sub(agent.max(human)) >= config.deep_after_ms;
+            let deep = now.saturating_sub(agent.max(human)) >= deep_after_ms;
             let mut woke_for_expiry = false;
             if deep {
                 let expiry = pending().iter().map(|item| item.expires_at_ms).min();

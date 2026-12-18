@@ -5,6 +5,8 @@
 //! human RFB input event. Both timestamps use milliseconds since the Unix epoch.
 //! The rest runtime should sample [`activity`] when constructing `RestInput`.
 use doghot_rest::{RestEffect, RestInput, RestMachine};
+
+pub mod proposals;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static LAST_AGENT_MS: AtomicU64 = AtomicU64::new(0);
