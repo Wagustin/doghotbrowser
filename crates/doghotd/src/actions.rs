@@ -75,7 +75,10 @@ pub async fn run(
             )?;
             let (start_x, start_y) = display.pointer();
             let points = doghot_human::mouse_path(
-                doghot_human::Point { x: start_x as f32, y: start_y as f32 },
+                doghot_human::Point {
+                    x: start_x as f32,
+                    y: start_y as f32,
+                },
                 doghot_human::Point {
                     x: x as f32,
                     y: y as f32,
@@ -146,9 +149,8 @@ pub async fn run(
             }
         }
         "key" => {
-            let symbols = doghot_x11::keys::parse_combo(
-                args["combo"].as_str().ok_or("combo is required")?,
-            )?;
+            let symbols =
+                doghot_x11::keys::parse_combo(args["combo"].as_str().ok_or("combo is required")?)?;
             for symbol in &symbols {
                 display.key(*symbol, true).map_err(|e| format!("{e:?}"))?;
                 tokio::time::sleep(std::time::Duration::from_millis(30)).await;
