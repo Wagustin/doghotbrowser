@@ -3,8 +3,10 @@ name: Runtime image test
 on:
   workflow_dispatch:
   push:
-    branches: [wave/fin-6b]
+    branches: [main, v0.2-lite]
     paths: [Dockerfile, .dockerignore, docker/**, .github/workflows/image-test.yml, bench/image_smoke.py, tests/image/**]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, docker/**, crates/**, .github/workflows/image-test.yml, bench/image_smoke.py, tests/image/**]
 
 permissions:
   contents: read
@@ -54,6 +56,11 @@ jobs:
               first=0
               printf '{"seccomp":"%s","apparmor":"%s","ok":%s,"healthz":"%s"}' "$profile" "$apparmor" "$ok" "${code:-0}" >> artifacts/security-results.json
               docker logs "$name" > "artifacts/${name}.log" 2>&1
+              if [ "$ok" != "true" ]; then
+                echo "::group::FAIL $profile/$apparmor (healthz=${code:-0})"
+                tail -n 40 "artifacts/${name}.log" || true
+                echo "::endgroup::"
+              fi
               docker rm -f "$name" >/dev/null 2>&1
             done
           done
