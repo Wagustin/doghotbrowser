@@ -58,6 +58,9 @@ async fn publish_level(cdp: &CdpClient, level: u8) {
         {
             eprintln!("rest memory pressure notification failed: {error}");
         }
+        if level == 1 {
+            crate::meminfo::try_cgroup_reclaim(128 * 1024 * 1024);
+        }
     }
 }
 

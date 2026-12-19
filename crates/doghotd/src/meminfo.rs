@@ -135,3 +135,11 @@ fn read_cgroup_mb() -> u64 {
         .map(|bytes| bytes / (1024 * 1024))
         .unwrap_or(0)
 }
+
+#[cfg(target_os = "linux")]
+pub fn try_cgroup_reclaim(bytes: u64) {
+    let _ = std::fs::write("/sys/fs/cgroup/memory.reclaim", bytes.to_string());
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn try_cgroup_reclaim(_bytes: u64) {}

@@ -60,6 +60,10 @@ impl BrowserSupervisor {
         command
             .args(chromium_args(&self.cfg))
             .env("DISPLAY", &self.cfg.display)
+            .env(
+                "MALLOC_ARENA_MAX",
+                std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into()),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());

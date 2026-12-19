@@ -1,5 +1,13 @@
 use std::path::PathBuf;
 
+const LOW_MEM_FEATURES: &str = concat!(
+    "Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,",
+    "SpareRendererForSitePerProcess,BackForwardCache,AudioServiceOutOfProcess,",
+    "Prerender2,SpeculationRulesPrefetchProxy,HeavyAdIntervention,",
+    "AutofillServerCommunication,InterestFeedV2,CertificateTransparencyComponentUpdater,",
+    "PaintHolding"
+);
+
 #[derive(Clone, Debug)]
 pub struct ChromiumConfig {
     pub binary: PathBuf,
@@ -43,8 +51,12 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--disable-breakpad".into(),
             "--disable-background-networking".into(),
             "--metrics-recording-only".into(),
-            "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider"
-                .into(),
+            "--media-cache-size=1048576".into(),
+            "--no-pings".into(),
+            "--disable-client-side-phishing-detection".into(),
+            "--disable-speech-api".into(),
+            "--disable-gpu-shader-disk-cache".into(),
+            format!("--disable-features={LOW_MEM_FEATURES}"),
         ]);
         if cfg.opts.max_old_space_mb > 0 {
             args.push(format!(
@@ -67,6 +79,7 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     }
     if cfg.opts.disable_gpu {
         args.push("--disable-gpu".into());
+        args.push("--disable-software-rasterizer".into());
     }
     args.extend(
         cfg.opts
@@ -105,7 +118,11 @@ mod tests {
             .iter()
             .any(|a| a == "--disable-backgrounding-occluded-windows"));
         assert!(!args.iter().any(|a| a == "--disable-renderer-backgrounding"));
-        assert!(args.iter().any(|a| a == "--disable-background-networking"));
+        assert!(args.iter().any(|a| a == "--media-cache-size=1048576"));
+        assert!(args.iter().any(|a| a == "--no-pings"));
+        assert!(args
+            .iter()
+            .any(|a| a.contains("SpareRendererForSitePerProcess")));
         assert!(args
             .iter()
             .any(|a| a == "--js-flags=--max-old-space-size=256"));
@@ -132,6 +149,7 @@ mod tests {
         ];
         let args = chromium_args(&cfg);
         assert!(args.iter().any(|a| a == "--disable-gpu"));
+        assert!(args.iter().any(|a| a == "--disable-software-rasterizer"));
         assert!(args.iter().any(|a| a == "--lang=es-ES"));
         for banned in [
             "--no-sandbox",

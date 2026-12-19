@@ -52,8 +52,16 @@ impl XvncServer {
             .arg("-depth")
             .arg(cfg.depth.to_string())
             .arg("-ac")
+            .arg("-extension")
+            .arg("GLX")
+            .arg("-extension")
+            .arg("COMPOSITE")
             .arg("-SecurityTypes")
             .arg("None")
+            .env(
+                "MALLOC_ARENA_MAX",
+                std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into()),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

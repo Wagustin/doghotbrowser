@@ -14,12 +14,13 @@ ENV DOGHOT_DISPLAY=:0 \
     DOGHOT_PROFILE_DIR=/data/profile \
     DOGHOT_STATE_DIR=/data/state \
     DOGHOT_RFB_SOCKET=/data/state/rfb.sock \
+    MALLOC_ARENA_MAX=2 \
     HOME=/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates chromium fonts-liberation fonts-noto-core \
       fonts-noto-color-emoji tigervnc-standalone-server xauth tini \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/doghot doghot \
     && install -d -o 10001 -g 10001 -m 0700 /data/profile /data/state
 

@@ -31,6 +31,9 @@ fn environment_overrides_rest_browser_and_human_settings() {
         "DOGHOT_CHROMIUM_ARGS" => Some("--lang=es-ES --mute-audio".into()),
         "DOGHOT_LOW_MEMORY" => Some("no".into()),
         "DOGHOT_DISABLE_GPU" => Some("yes".into()),
+        "DOGHOT_RENDERER_LIMIT" => Some("1".into()),
+        "DOGHOT_MAX_OLD_SPACE_MB" => Some("192".into()),
+        "DOGHOT_DISK_CACHE_MB" => Some("16".into()),
         "DOGHOT_HUMAN_PACE" => Some("human".into()),
         _ => None,
     })
@@ -46,6 +49,9 @@ fn environment_overrides_rest_browser_and_human_settings() {
     );
     assert!(!settings.browser.low_memory);
     assert!(settings.browser.disable_gpu);
+    assert_eq!(settings.browser.renderer_process_limit, 1);
+    assert_eq!(settings.browser.max_old_space_mb, 192);
+    assert_eq!(settings.browser.disk_cache_mb, 16);
     assert_eq!(settings.human.pace, "human");
 }
 

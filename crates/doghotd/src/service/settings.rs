@@ -99,6 +99,15 @@ fn apply_environment(
     if let Some(raw) = get("DOGHOT_DISABLE_GPU") {
         settings.browser.disable_gpu = parse_bool(&raw, "DOGHOT_DISABLE_GPU")?;
     }
+    if let Some(raw) = get("DOGHOT_RENDERER_LIMIT") {
+        settings.browser.renderer_process_limit = raw.trim().parse()?;
+    }
+    if let Some(raw) = get("DOGHOT_MAX_OLD_SPACE_MB") {
+        settings.browser.max_old_space_mb = raw.trim().parse()?;
+    }
+    if let Some(raw) = get("DOGHOT_DISK_CACHE_MB") {
+        settings.browser.disk_cache_mb = raw.trim().parse()?;
+    }
     set_string(&mut settings.human.pace, get("DOGHOT_HUMAN_PACE"));
     if let Some(size) = get("DOGHOT_WINDOW_SIZE") {
         set_window_size(settings, &size)?;
