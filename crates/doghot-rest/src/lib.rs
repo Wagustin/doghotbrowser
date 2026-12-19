@@ -39,6 +39,7 @@ impl Default for RestConfig {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TabInfo {
     pub id: u32,
+    pub target_id: String,
     pub active: bool,
     pub pinned: bool,
     pub has_session: bool,
@@ -52,6 +53,14 @@ pub struct TabInfo {
 }
 
 impl TabInfo {
+    fn key(&self) -> String {
+        if self.target_id.is_empty() {
+            self.id.to_string()
+        } else {
+            self.target_id.clone()
+        }
+    }
+
     fn protected(&self, now_ms: u64) -> bool {
         self.active
             || self.pinned
@@ -70,14 +79,15 @@ impl TabInfo {
 pub struct Proposal {
     pub id: String,
     pub tab: u32,
+    pub target_id: String,
     pub expires_at_ms: u64,
     pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RestEffect {
-    Freeze(u32),
-    Discard(u32),
+    Freeze(String),
+    Discard(String),
     Propose(Proposal),
     PauseBrowser,
     ResumeBrowser,
@@ -101,7 +111,7 @@ pub enum RestState {
 pub struct RestMachine {
     cfg: RestConfig,
     state: RestState,
-    proposals: BTreeMap<u32, Proposal>,
+    proposals: BTreeMap<String, Proposal>,
 }
 
 impl RestMachine {
@@ -118,8 +128,7 @@ impl RestMachine {
     }
 
     pub fn tick(&mut self, now_ms: u64, input: &RestInput) -> Vec<RestEffect> {
-        let idle_since = input.last_agent_ms.max(input.last_human_ms);
-        let idle = now_ms.saturating_sub(idle_since);
+        let idle = now_ms.saturating_sub(input.last_agent_ms.max(input.last_human_ms));
         let next = if idle >= self.cfg.deep_after_ms {
             RestState::Deep
         } else if idle >= self.cfg.light_after_ms {
@@ -128,58 +137,54 @@ impl RestMachine {
             RestState::Active
         };
         let mut effects = Vec::new();
-        let mut pause_after_tab_effects = false;
-        if next != self.state {
-            match (self.state, next) {
-                (RestState::Deep, _) => effects.push(RestEffect::ResumeBrowser),
-                (_, RestState::Deep) => pause_after_tab_effects = true,
-                (_, RestState::Light) => {}
-                _ => {}
-            }
-            self.state = next;
+        let pause_after_tab_effects = self.state != RestState::Deep && next == RestState::Deep;
+        if let (RestState::Deep, RestState::Active | RestState::Light) = (self.state, next) {
+            effects.push(RestEffect::ResumeBrowser);
         }
+        self.state = next;
         for tab in &input.tabs {
+            let key = tab.key();
             let heavy = tab.memory_mb > self.cfg.heavy_bg_mb
+                && !tab.protected(now_ms)
                 && tab
                     .background_since_ms
                     .is_some_and(|at| now_ms.saturating_sub(at) >= self.cfg.heavy_bg_for_ms);
             if heavy && !tab.human_control {
-                effects.push(RestEffect::Discard(tab.id));
-                self.proposals.remove(&tab.id);
+                effects.push(RestEffect::Discard(key.clone()));
+                self.proposals.remove(&key);
                 continue;
             }
             if tab.memory_mb > self.cfg.kill_tab_mb {
                 if !tab.human_control {
-                    effects.push(RestEffect::Discard(tab.id));
-                    self.proposals.remove(&tab.id);
+                    effects.push(RestEffect::Discard(key.clone()));
+                    self.proposals.remove(&key);
                 }
                 continue;
             }
             if self.state == RestState::Light && !tab.protected(now_ms) {
-                effects.push(RestEffect::Freeze(tab.id));
+                effects.push(RestEffect::Freeze(key.clone()));
             }
             if self.state == RestState::Deep && !tab.protected(now_ms) {
-                if heavy {
-                    effects.push(RestEffect::Discard(tab.id));
-                } else if !self.proposals.contains_key(&tab.id) {
+                if !self.proposals.contains_key(&key) {
                     let proposal = Proposal {
                         id: format!("p{}-{}", tab.id, now_ms),
                         tab: tab.id,
+                        target_id: key.clone(),
                         expires_at_ms: now_ms.saturating_add(self.cfg.proposal_ttl_ms),
                         reason: "deep_rest".into(),
                     };
-                    self.proposals.insert(tab.id, proposal.clone());
+                    self.proposals.insert(key.clone(), proposal.clone());
                     effects.push(RestEffect::Propose(proposal));
-                } else if let Some(proposal) = self.proposals.get(&tab.id) {
+                } else if let Some(proposal) = self.proposals.get(&key) {
                     if now_ms >= proposal.expires_at_ms {
-                        effects.push(RestEffect::Discard(tab.id));
-                        self.proposals.remove(&tab.id);
+                        effects.push(RestEffect::Discard(key.clone()));
+                        self.proposals.remove(&key);
                     }
                 }
             }
         }
         self.proposals
-            .retain(|tab, _| input.tabs.iter().any(|item| item.id == *tab));
+            .retain(|key, _| input.tabs.iter().any(|item| item.key() == *key));
         if pause_after_tab_effects {
             effects.push(RestEffect::PauseBrowser);
         }

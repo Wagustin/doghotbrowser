@@ -18,11 +18,11 @@ pub fn add(proposal: Proposal) {
     }
 }
 
-pub fn remove_tab(tab: u32) {
+pub fn remove_target(target_id: &str) {
     store()
         .lock()
         .expect("proposal lock poisoned")
-        .retain(|item| item.tab != tab);
+        .retain(|item| item.target_id != target_id);
 }
 
 pub fn remove_id(id: &str) {

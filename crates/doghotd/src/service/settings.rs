@@ -1,4 +1,4 @@
-use doghot_proto::Config;
+use doghot_proto::{ChromiumConfig, Config, HumanConfig};
 use serde::Deserialize;
 use std::{error::Error, path::PathBuf};
 
@@ -19,6 +19,8 @@ pub(super) struct Settings {
     pub agent_token: String,
     pub human_token: String,
     pub rest: Config,
+    pub browser: ChromiumConfig,
+    pub human: HumanConfig,
 }
 
 impl Default for Settings {
@@ -36,6 +38,8 @@ impl Default for Settings {
             agent_token: String::new(),
             human_token: String::new(),
             rest: Config::default(),
+            browser: ChromiumConfig::default(),
+            human: HumanConfig::default(),
         }
     }
 }
@@ -79,6 +83,21 @@ fn apply_environment(
         get("DOGHOT_REST_LIGHT_AFTER"),
     );
     set_string(&mut settings.rest.deep_after, get("DOGHOT_REST_DEEP_AFTER"));
+    set_string(
+        &mut settings.rest.proposal_ttl,
+        get("DOGHOT_REST_PROPOSAL_TTL"),
+    );
+    set_string(&mut settings.rest.deep_mode, get("DOGHOT_REST_DEEP_MODE"));
+    if let Some(raw) = get("DOGHOT_CHROMIUM_ARGS") {
+        settings.browser.extra_args = raw.split_whitespace().map(str::to_owned).collect();
+    }
+    if let Some(raw) = get("DOGHOT_LOW_MEMORY") {
+        settings.browser.low_memory = parse_bool(&raw, "DOGHOT_LOW_MEMORY")?;
+    }
+    if let Some(raw) = get("DOGHOT_DISABLE_GPU") {
+        settings.browser.disable_gpu = parse_bool(&raw, "DOGHOT_DISABLE_GPU")?;
+    }
+    set_string(&mut settings.human.pace, get("DOGHOT_HUMAN_PACE"));
     if let Some(size) = get("DOGHOT_WINDOW_SIZE") {
         set_window_size(settings, &size)?;
     }
@@ -86,6 +105,14 @@ fn apply_environment(
     set_string(&mut settings.display, get("DOGHOT_DISPLAY"));
     set_path(&mut settings.socket, get("DOGHOT_RFB_SOCKET"));
     Ok(())
+}
+
+fn parse_bool(raw: &str, name: &str) -> Result<bool, Box<dyn Error>> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(format!("{name} must be a boolean (true/false/1/0/yes/no/on/off)").into()),
+    }
 }
 
 fn set_window_size(settings: &mut Settings, size: &str) -> Result<(), Box<dyn Error>> {
@@ -110,63 +137,5 @@ fn set_string(target: &mut String, value: Option<String>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defaults_match_service_configuration() {
-        let settings = Settings::default();
-        assert_eq!(settings.profile_dir, PathBuf::from("/data/profile"));
-        assert_eq!(settings.state_dir, PathBuf::from("/data/state"));
-        assert_eq!(settings.http_addr, "0.0.0.0:7300");
-        assert_eq!((settings.width, settings.height), (1280, 800));
-        assert_eq!(settings.rest.light_after, "5m");
-        assert_eq!(settings.rest.deep_after, "45m");
-    }
-
-    #[test]
-    fn parses_toml_and_rest_config() {
-        let settings: Settings = toml::from_str(
-            r#"profile_dir = "/tmp/profile"
-state_dir = "/tmp/state"
-http_addr = "127.0.0.1:9000"
-agent_token = "agent"
-human_token = "human"
-width = 1024
-height = 768
-[rest]
-light_after = "2m"
-deep_after = "20m"
-"#,
-        )
-        .unwrap();
-        assert_eq!(settings.profile_dir, PathBuf::from("/tmp/profile"));
-        assert_eq!(settings.state_dir, PathBuf::from("/tmp/state"));
-        assert_eq!(settings.agent_token, "agent");
-        assert_eq!(settings.rest.light_after, "2m");
-        assert_eq!(settings.rest.deep_after, "20m");
-    }
-
-    #[test]
-    fn environment_overrides_toml_and_primary_names_win_aliases() {
-        let mut settings: Settings = toml::from_str(
-            r#"http_addr = "127.0.0.1:9000"
-agent_token = "toml-token"
-[rest]
-light_after = "2m"
-"#,
-        )
-        .unwrap();
-        apply_environment(&mut settings, |name| match name {
-            "DOGHOT_HTTP_ADDR" => Some("127.0.0.1:7000".into()),
-            "DOGHOT_LISTEN" => Some("127.0.0.1:8000".into()),
-            "DOGHOT_TOKEN_AGENT" => Some("env-token".into()),
-            "DOGHOT_REST_LIGHT_AFTER" => Some("1m".into()),
-            _ => None,
-        })
-        .unwrap();
-        assert_eq!(settings.http_addr, "127.0.0.1:7000");
-        assert_eq!(settings.agent_token, "env-token");
-        assert_eq!(settings.rest.light_after, "1m");
-    }
-}
+#[path = "settings_tests.rs"]
+mod tests;

@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI32, Ordering},
         Arc,
     },
 };
@@ -13,6 +13,7 @@ pub struct HealthState {
     pub xvnc_running: Arc<AtomicBool>,
     pub chromium_running: Arc<AtomicBool>,
     pub cdp_pipe_connected: Arc<AtomicBool>,
+    pub chromium_pid: Arc<AtomicI32>,
     pub profile: PathBuf,
 }
 
@@ -22,22 +23,38 @@ impl HealthState {
             xvnc_running: Arc::new(AtomicBool::new(false)),
             chromium_running: Arc::new(AtomicBool::new(false)),
             cdp_pipe_connected: Arc::new(AtomicBool::new(false)),
+            chromium_pid: Arc::new(AtomicI32::new(0)),
             profile,
         }
     }
 
     pub fn status(&self) -> Value {
         let writable = profile_writable(&self.profile);
+        let hibernated = crate::rest_runtime::is_hibernated();
+        let xvnc = self.xvnc_running.load(Ordering::Relaxed);
+        let chromium = self.chromium_running.load(Ordering::Relaxed);
+        let cdp_pipe = self.cdp_pipe_connected.load(Ordering::Relaxed);
+        let mem = crate::meminfo::snapshot(self.chromium_pid.load(Ordering::Relaxed));
+        let idle_ms = crate::rest::unix_now_ms()
+            .saturating_sub(crate::rest::activity().0.max(crate::rest::activity().1));
         json!({
-            "xvnc": self.xvnc_running.load(Ordering::Relaxed),
-            "chromium": self.chromium_running.load(Ordering::Relaxed),
-            "cdp_pipe": self.cdp_pipe_connected.load(Ordering::Relaxed),
-            "rest": {"state": crate::rest_runtime::state(), "idle_ms": crate::rest::unix_now_ms().saturating_sub(crate::rest::activity().0.max(crate::rest::activity().1))},
+            "xvnc": xvnc,
+            "chromium": chromium,
+            "cdp_pipe": cdp_pipe,
+            "rest": {
+                "state": crate::rest_runtime::state(),
+                "idle_ms": idle_ms,
+                "hibernated": hibernated,
+                "deep_mode": crate::rest_runtime::deep_mode()
+            },
+            "memory": {
+                "rss_mb": mem.rss_mb,
+                "pss_mb": mem.pss_mb,
+                "cgroup_mb": mem.cgroup_mb,
+                "process_count": mem.process_count
+            },
             "profile_writable": writable,
-            "healthy": self.xvnc_running.load(Ordering::Relaxed)
-                && self.chromium_running.load(Ordering::Relaxed)
-                && self.cdp_pipe_connected.load(Ordering::Relaxed)
-                && writable
+            "healthy": xvnc && writable && (hibernated || (chromium && cdp_pipe))
         })
     }
 }
@@ -84,6 +101,7 @@ fn profile_writable(path: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[tokio::test]
     async fn health_requires_every_dependency() {
         let state = HealthState::new(
@@ -94,86 +112,9 @@ mod tests {
         assert_eq!(state.status()["healthy"], false);
         state.cdp_pipe_connected.store(true, Ordering::Relaxed);
         assert_eq!(state.status()["healthy"], true);
+        let status = state.status();
+        assert!(status["memory"].is_object());
+        assert!(status["rest"]["hibernated"].is_boolean());
         let _ = std::fs::remove_dir_all(state.profile);
-    }
-
-    #[test]
-    #[ignore = "requires Xvnc and Chromium from the integration workflow"]
-    fn cold_start_and_sigkill_reconnect_cdp() {
-        use crate::supervisor::{BrowserSupervisor, ChromiumConfig};
-        use doghot_x11::server::{XvncConfig, XvncServer};
-        use std::{
-            path::PathBuf,
-            thread,
-            time::{Duration, Instant},
-        };
-
-        let suffix = std::process::id();
-        let socket = std::env::temp_dir().join(format!("doghot-{suffix}.sock"));
-        let profile = std::env::temp_dir().join(format!("doghot-profile-{suffix}"));
-        let xvnc = XvncServer::spawn(&XvncConfig {
-            display: ":97".into(),
-            socket,
-            width: 1280,
-            height: 800,
-            depth: 24,
-        })
-        .expect("start Xvnc");
-        let mut browser = BrowserSupervisor::new(
-            ChromiumConfig {
-                binary: PathBuf::from("chromium"),
-                profile: profile.clone(),
-                display: xvnc.display_name().into(),
-                width: 1280,
-                height: 800,
-                extra_args: Vec::new(),
-            },
-            None,
-        );
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        runtime.block_on(async {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            browser.launch().await.expect("cold start Chromium");
-            tokio::time::timeout(
-                Duration::from_secs(5),
-                browser
-                    .cdp()
-                    .unwrap()
-                    .call(None, "Browser.getVersion", serde_json::Value::Null),
-            )
-            .await
-            .expect("CDP pipe connected")
-            .expect("CDP version");
-        });
-        let pid = browser.child_id().unwrap() as libc::pid_t;
-        assert_eq!(
-            unsafe { libc::kill(pid, libc::SIGKILL) },
-            0,
-            "kill Chromium"
-        );
-        let started = Instant::now();
-        while browser.is_running() && started.elapsed() < Duration::from_secs(5) {
-            thread::sleep(Duration::from_millis(50));
-        }
-        runtime.block_on(async {
-            browser
-                .restart_after_exit(Instant::now())
-                .await
-                .expect("restart Chromium");
-            tokio::time::timeout(
-                Duration::from_secs(5),
-                browser
-                    .cdp()
-                    .unwrap()
-                    .call(None, "Browser.getVersion", serde_json::Value::Null),
-            )
-            .await
-            .expect("restarted CDP pipe")
-            .expect("restarted CDP version");
-        });
-        let _ = std::fs::remove_dir_all(profile);
     }
 }

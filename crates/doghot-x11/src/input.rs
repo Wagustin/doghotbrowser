@@ -21,7 +21,6 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Connection shared by the input and capture modules.
 pub struct Display {
     pub(crate) connection: Arc<RustConnection>,
-    pub(crate) screen_num: usize,
     pub(crate) root: Window,
     keyboard: Mutex<keyboard::KeyboardMap>,
 }
@@ -33,7 +32,6 @@ impl Display {
         let root = connection.setup().roots[screen_num].root;
         Ok(Self {
             connection: Arc::new(connection),
-            screen_num,
             root,
             keyboard: Mutex::new(keyboard::KeyboardMap::default()),
         })

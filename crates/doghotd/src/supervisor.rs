@@ -2,20 +2,24 @@ use doghot_cdp::{Allowlist, CdpClient};
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
-    os::fd::{FromRawFd, RawFd},
+    os::fd::FromRawFd,
     os::unix::process::CommandExt,
-    path::PathBuf,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 use thiserror::Error;
+
+mod args;
+mod util;
+pub use args::{chromium_args, ChromiumConfig};
+use util::{cdp_pipes, profile_writable};
 
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("failed to start Chromium: {0}")]
     Spawn(#[from] std::io::Error),
     #[error("profile directory is not writable: {0}")]
-    Profile(PathBuf),
+    Profile(std::path::PathBuf),
     #[error("failed to create CDP pipe: {0}")]
     Pipe(std::io::Error),
 }
@@ -23,16 +27,6 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 pub trait Notifier: Send + Sync {
     fn notify(&self, message: &str);
-}
-
-#[derive(Clone, Debug)]
-pub struct ChromiumConfig {
-    pub binary: PathBuf,
-    pub profile: PathBuf,
-    pub display: String,
-    pub width: u32,
-    pub height: u32,
-    pub extra_args: Vec<String>,
 }
 
 pub struct BrowserSupervisor {
@@ -69,10 +63,8 @@ impl BrowserSupervisor {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        // Chromium reads commands from fd 3 and writes responses to fd 4.
         let child_fds = [to_chrome.0, from_chrome.1];
         let all_fds = [to_chrome.0, to_chrome.1, from_chrome.0, from_chrome.1];
-        // Chromium requires its private debugging protocol on descriptors 3 and 4.
         // SAFETY: only async-signal-safe dup2/close calls run between fork and exec.
         unsafe {
             command.pre_exec(move || {
@@ -106,7 +98,7 @@ impl BrowserSupervisor {
                 }
             });
         }
-        // Parent owns only the command writer and response reader.
+        // SAFETY: parent closes child ends and takes exclusive ownership of remaining fds.
         unsafe {
             libc::close(to_chrome.0);
             libc::close(from_chrome.1);
@@ -130,8 +122,38 @@ impl BrowserSupervisor {
     pub fn child_id(&self) -> Option<u32> {
         self.child.as_ref().map(Child::id)
     }
+
     pub fn cdp(&self) -> Option<&CdpClient> {
         self.cdp.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn death_count(&self) -> usize {
+        self.deaths.len()
+    }
+
+    /// Stops Chromium cleanly for hibernation without recording a crash exit.
+    pub fn shutdown_graceful(&mut self, timeout: Duration) {
+        self.cdp.take();
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        if matches!(child.try_wait(), Ok(None)) {
+            let pid = child.id() as libc::pid_t;
+            // SAFETY: pid belongs to our direct child process and SIGTERM is graceful.
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 
     pub fn record_exit(&mut self, now: Instant) -> Duration {
@@ -161,51 +183,6 @@ impl BrowserSupervisor {
     }
 }
 
-fn cdp_pipes() -> std::io::Result<((RawFd, RawFd), (RawFd, RawFd))> {
-    let mut incoming = [-1; 2];
-    let mut outgoing = [-1; 2];
-    // SAFETY: both arrays have room for the two descriptors returned by pipe(2).
-    if unsafe { libc::pipe(incoming.as_mut_ptr()) } == -1 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: same as above; clean up the first pipe if creating the second fails.
-    if unsafe { libc::pipe(outgoing.as_mut_ptr()) } == -1 {
-        let error = std::io::Error::last_os_error();
-        unsafe {
-            libc::close(incoming[0]);
-            libc::close(incoming[1]);
-        }
-        return Err(error);
-    }
-    Ok(((incoming[0], incoming[1]), (outgoing[0], outgoing[1])))
-}
-
-fn profile_writable(path: &std::path::Path) -> bool {
-    let probe = path.join(".doghot-write-check");
-    if std::fs::write(&probe, []).is_err() {
-        return false;
-    }
-    std::fs::remove_file(probe).is_ok()
-}
-
-fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
-    let mut args = vec![
-        format!("--user-data-dir={}", cfg.profile.display()),
-        "--remote-debugging-pipe".into(),
-        "--no-first-run".into(),
-        "--no-default-browser-check".into(),
-        "--window-position=0,0".into(),
-        format!("--window-size={},{}", cfg.width, cfg.height),
-        "--restore-last-session".into(),
-        "--disable-background-timer-throttling".into(),
-        "--disable-backgrounding-occluded-windows".into(),
-        "--disable-renderer-backgrounding".into(),
-    ];
-    args.extend(
-        cfg.extra_args
-            .iter()
-            .filter(|arg| arg.as_str() != "--no-sandbox" && !arg.starts_with("--enable-automation"))
-            .cloned(),
-    );
-    args
-}
+#[cfg(test)]
+#[path = "supervisor/tests.rs"]
+mod tests;

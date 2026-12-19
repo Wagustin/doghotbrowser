@@ -29,39 +29,8 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Clone, Debug, Default)]
-pub struct Allowlist;
-
-impl Allowlist {
-    pub fn allows(&self, method: &str) -> bool {
-        const METHODS: &[&str] = &[
-            "Accessibility.getPartialAXTree",
-            "Accessibility.queryAXTree",
-            "Browser.getVersion",
-            "Browser.getWindowForTarget",
-            "Browser.setDownloadBehavior",
-            "DOM.describeNode",
-            "DOM.getDocument",
-            "DOM.getNodeForLocation",
-            "DOMSnapshot.captureSnapshot",
-            "Page.enable",
-            "Page.getLayoutMetrics",
-            "Page.navigate",
-            "Page.bringToFront",
-            "Page.createIsolatedWorld",
-            "Page.setWebLifecycleState",
-            "Target.setDiscoverTargets",
-            "Target.getTargets",
-            "Target.activateTarget",
-            "Target.closeTarget",
-            "Target.attachToTarget",
-            "Target.detachFromTarget",
-            "Target.setAutoAttach",
-            "Memory.simulatePressureNotification",
-        ];
-        METHODS.contains(&method)
-    }
-}
+mod allowlist;
+pub use allowlist::Allowlist;
 
 #[derive(Clone, Debug)]
 pub struct CdpEvent {
@@ -172,21 +141,6 @@ async fn read_loop(mut reader: BufReader<Pin<Box<dyn AsyncRead + Send>>>, inner:
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn forbidden_methods_never_pass_allowlist() {
-        let allow = Allowlist;
-        for method in [
-            "Runtime.enable",
-            "Console.enable",
-            "Page.addScriptToEvaluateOnNewDocument",
-            "Emulation.setDeviceMetricsOverride",
-            "MadeUp.enable",
-        ] {
-            assert!(!allow.allows(method), "{method} unexpectedly allowed");
-        }
-        assert!(allow.allows("Page.navigate"));
-    }
 
     #[tokio::test]
     async fn forbidden_call_is_rejected_before_writing_to_pipe() {

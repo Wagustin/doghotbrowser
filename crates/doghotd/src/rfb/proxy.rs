@@ -15,6 +15,8 @@ pub(super) async fn proxy<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
+    let _client_guard = hub.track_client();
+    crate::rest_runtime::wake();
     let (ws_sink, ws_stream) = websocket.split();
     let sink = Arc::new(AsyncMutex::new(ws_sink));
     let client_to_server = pump_client(ws_stream, unix_write, sink.clone(), hub, controller_id);

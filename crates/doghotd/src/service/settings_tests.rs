@@ -1,0 +1,60 @@
+use super::*;
+
+#[test]
+fn defaults_match_service_configuration() {
+    let settings = Settings::default();
+    assert_eq!(settings.profile_dir, PathBuf::from("/data/profile"));
+    assert_eq!(settings.state_dir, PathBuf::from("/data/state"));
+    assert_eq!(settings.http_addr, "0.0.0.0:7300");
+    assert_eq!((settings.width, settings.height), (1280, 800));
+    assert_eq!(settings.rest.light_after, "5m");
+    assert_eq!(settings.rest.deep_after, "45m");
+    assert_eq!(settings.rest.deep_mode, "hibernate");
+    assert!(settings.browser.low_memory);
+    assert!(!settings.browser.disable_gpu);
+    assert_eq!(settings.browser.max_old_space_mb, 256);
+    assert_eq!(settings.browser.disk_cache_mb, 32);
+    assert_eq!(settings.browser.renderer_process_limit, 2);
+    assert_eq!(settings.human.pace, "fast");
+}
+
+#[test]
+fn environment_overrides_rest_browser_and_human_settings() {
+    let mut settings = Settings::default();
+    apply_environment(&mut settings, |name| match name {
+        "DOGHOT_HTTP_ADDR" => Some("127.0.0.1:7000".into()),
+        "DOGHOT_LISTEN" => Some("127.0.0.1:8000".into()),
+        "DOGHOT_TOKEN_AGENT" => Some("env-token".into()),
+        "DOGHOT_REST_LIGHT_AFTER" => Some("1m".into()),
+        "DOGHOT_REST_PROPOSAL_TTL" => Some("15m".into()),
+        "DOGHOT_REST_DEEP_MODE" => Some("pause".into()),
+        "DOGHOT_CHROMIUM_ARGS" => Some("--lang=es-ES --mute-audio".into()),
+        "DOGHOT_LOW_MEMORY" => Some("no".into()),
+        "DOGHOT_DISABLE_GPU" => Some("yes".into()),
+        "DOGHOT_HUMAN_PACE" => Some("human".into()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(settings.http_addr, "127.0.0.1:7000");
+    assert_eq!(settings.agent_token, "env-token");
+    assert_eq!(settings.rest.light_after, "1m");
+    assert_eq!(settings.rest.proposal_ttl, "15m");
+    assert_eq!(settings.rest.deep_mode, "pause");
+    assert_eq!(
+        settings.browser.extra_args,
+        vec!["--lang=es-ES", "--mute-audio"]
+    );
+    assert!(!settings.browser.low_memory);
+    assert!(settings.browser.disable_gpu);
+    assert_eq!(settings.human.pace, "human");
+}
+
+#[test]
+fn rejects_invalid_boolean_env() {
+    let mut settings = Settings::default();
+    assert!(apply_environment(&mut settings, |name| match name {
+        "DOGHOT_LOW_MEMORY" => Some("maybe".into()),
+        _ => None,
+    })
+    .is_err());
+}

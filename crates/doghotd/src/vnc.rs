@@ -7,6 +7,8 @@ use tokio::{
 };
 
 pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Result<()> {
+    let _client_guard = hub.track_client();
+    crate::rest_runtime::wake();
     let socket = UnixStream::connect(path).await?;
     let (mut reader, mut writer) = socket.into_split();
     let (mut ws_sink, mut ws_stream) = websocket.split();
@@ -22,6 +24,8 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
                     }
                     if input {
                         hub.note_remote_input(controller.expect("controller checked"));
+                        crate::rest::record_human_activity();
+                        crate::rest_runtime::wake();
                     }
                     writer.write_all(&bytes).await?
                 }

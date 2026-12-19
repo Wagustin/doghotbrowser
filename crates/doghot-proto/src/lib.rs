@@ -158,33 +158,7 @@ pub struct ProposedTab {
     pub ram_mb: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct Config {
-    pub light_after: String,
-    pub deep_after: String,
-    pub propose_after_tab_idle: String,
-    pub proposal_ttl: String,
-    pub default_action: String,
-    pub heavy_bg_mb: u64,
-    pub heavy_bg_for: String,
-    pub kill_tab_mb: u64,
-    pub keep_origins: Vec<String>,
-}
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            light_after: "5m".into(),
-            deep_after: "45m".into(),
-            propose_after_tab_idle: "30m".into(),
-            proposal_ttl: "60m".into(),
-            default_action: "discard".into(),
-            heavy_bg_mb: 300,
-            heavy_bg_for: "10m".into(),
-            kill_tab_mb: 700,
-            keep_origins: Vec::new(),
-        }
-    }
-}
-
+mod config;
 mod render;
+
+pub use config::{ChromiumConfig, Config, HumanConfig};

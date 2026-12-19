@@ -1,7 +1,7 @@
 use std::{
     io,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -21,6 +21,7 @@ struct State {
     last_input: Mutex<Option<Instant>>,
     events: broadcast::Sender<HumanInput>,
     next_id: AtomicU64,
+    active_clients: AtomicUsize,
 }
 
 #[derive(Clone)]
@@ -34,11 +35,29 @@ impl Default for RfbHub {
             last_input: Mutex::new(None),
             events,
             next_id: AtomicU64::new(1),
+            active_clients: AtomicUsize::new(0),
         }))
     }
 }
 
+pub struct ClientGuard(Arc<State>);
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.active_clients.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl RfbHub {
+    pub fn track_client(&self) -> ClientGuard {
+        self.0.active_clients.fetch_add(1, Ordering::AcqRel);
+        ClientGuard(self.0.clone())
+    }
+
+    pub fn has_active_clients(&self) -> bool {
+        self.0.active_clients.load(Ordering::Acquire) > 0
+    }
+
     #[allow(dead_code)]
     pub fn events(&self) -> broadcast::Receiver<HumanInput> {
         self.0.events.subscribe()

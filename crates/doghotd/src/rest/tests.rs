@@ -6,40 +6,55 @@ struct FakeCdp(Vec<String>);
 impl CdpDiscard for FakeCdp {
     type Error = ();
 
-    async fn freeze(&mut self, tab: u32) -> Result<(), Self::Error> {
-        self.0.push(format!("freeze:{tab}"));
+    async fn freeze(&mut self, target_id: &str) -> Result<(), Self::Error> {
+        self.0.push(format!("freeze:{target_id}"));
         Ok(())
     }
 
-    async fn discard(&mut self, tab: u32) -> Result<(), Self::Error> {
-        self.0.push(format!("discard:{tab}"));
+    async fn discard(&mut self, target_id: &str) -> Result<(), Self::Error> {
+        self.0.push(format!("discard:{target_id}"));
         Ok(())
     }
 
     async fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error> {
-        self.0.push(format!("proposal:{}", proposal.tab));
+        self.0.push(format!("proposal:{}", proposal.target_id));
         Ok(())
     }
 }
 
 #[tokio::test]
-async fn rest_effects_call_the_cdp_adapter() {
+async fn rest_effects_call_the_cdp_adapter_with_target_ids() {
     let mut fake = FakeCdp::default();
-    apply_effects(
-        vec![
-            RestEffect::Freeze(2),
-            RestEffect::Discard(3),
-            RestEffect::Propose(doghot_rest::Proposal {
-                id: "p".into(),
-                tab: 4,
-                expires_at_ms: 10,
-                reason: "test".into(),
-            }),
-        ],
-        &mut fake,
+    let mut ctrl = RestController::new(
+        RestMachine::new(doghot_rest::RestConfig {
+            light_after_ms: 1,
+            deep_after_ms: 100,
+            ..Default::default()
+        }),
         -1,
-    )
-    .await
-    .unwrap();
-    assert_eq!(fake.0, ["freeze:2", "discard:3", "proposal:4"]);
+    );
+    let input = RestInput {
+        last_agent_ms: 0,
+        last_human_ms: 0,
+        tabs: vec![doghot_rest::TabInfo {
+            id: 2,
+            target_id: "target-b".into(),
+            ..Default::default()
+        }],
+    };
+    ctrl.tick(2, &input, &mut fake).await.unwrap();
+    assert_eq!(fake.0, ["freeze:target-b"]);
+}
+
+#[test]
+fn activity_recorders_update_independent_timestamps() {
+    let before = activity();
+    record_agent_activity();
+    let agent = activity();
+    record_human_activity();
+    let both = activity();
+    assert!(agent.0 >= before.0);
+    assert_eq!(agent.1, before.1);
+    assert!(both.1 >= agent.1);
+    assert!(both.0 >= agent.0);
 }

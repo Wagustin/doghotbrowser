@@ -1,13 +1,8 @@
 //! Applies rest-machine decisions to Chromium and its tabs.
-//!
-//! Integration points for MCP and the RFB proxy: call [`record_agent_activity`]
-//! after each accepted MCP action, and [`record_human_activity`] for each
-//! human RFB input event. Both timestamps use milliseconds since the Unix epoch.
-//! The rest runtime should sample [`activity`] when constructing `RestInput`.
 use doghot_rest::{RestEffect, RestInput, RestMachine};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod proposals;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 static LAST_AGENT_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_HUMAN_MS: AtomicU64 = AtomicU64::new(0);
@@ -31,24 +26,6 @@ pub fn activity() -> (u64, u64) {
     )
 }
 
-#[cfg(test)]
-mod activity_tests {
-    use super::*;
-
-    #[test]
-    fn activity_recorders_update_independent_timestamps() {
-        let before = activity();
-        record_agent_activity();
-        let agent = activity();
-        record_human_activity();
-        let both = activity();
-        assert!(agent.0 >= before.0);
-        assert_eq!(agent.1, before.1);
-        assert!(both.1 >= agent.1);
-        assert!(both.0 >= agent.0);
-    }
-}
-
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -59,8 +36,8 @@ fn unix_ms() -> u64 {
 
 pub trait CdpDiscard {
     type Error;
-    async fn freeze(&mut self, tab: u32) -> Result<(), Self::Error>;
-    async fn discard(&mut self, tab: u32) -> Result<(), Self::Error>;
+    async fn freeze(&mut self, target_id: &str) -> Result<(), Self::Error>;
+    async fn discard(&mut self, target_id: &str) -> Result<(), Self::Error>;
     async fn proposal(&mut self, proposal: doghot_rest::Proposal) -> Result<(), Self::Error>;
 }
 
@@ -82,9 +59,7 @@ impl<E: std::fmt::Debug> std::fmt::Display for ApplyError<E> {
                 pid,
                 signal,
                 source,
-            } => {
-                write!(f, "signal {signal} failed for process {pid}: {source}")
-            }
+            } => write!(f, "signal {signal} failed for process {pid}: {source}"),
         }
     }
 }
@@ -104,49 +79,70 @@ impl RestController {
         }
     }
 
+    pub fn set_pid(&mut self, pid: i32) {
+        self.chromium_pid = pid;
+    }
+
+    pub async fn tick_with_pause<C: CdpDiscard>(
+        &mut self,
+        now_ms: u64,
+        input: &RestInput,
+        cdp: &mut C,
+        allow_sigstop: bool,
+    ) -> Result<bool, ApplyError<C::Error>> {
+        let effects = self.machine.tick(now_ms, input);
+        let mut wants_pause = false;
+        for effect in effects {
+            match effect {
+                RestEffect::Freeze(target) => cdp.freeze(&target).await.map_err(ApplyError::Cdp)?,
+                RestEffect::Discard(target) => {
+                    cdp.discard(&target).await.map_err(ApplyError::Cdp)?
+                }
+                RestEffect::Propose(proposal) => {
+                    cdp.proposal(proposal).await.map_err(ApplyError::Cdp)?
+                }
+                RestEffect::PauseBrowser => {
+                    wants_pause = true;
+                    if allow_sigstop {
+                        signal_tree(self.chromium_pid, libc::SIGSTOP).map_err(|source| {
+                            ApplyError::Signal {
+                                pid: self.chromium_pid,
+                                signal: libc::SIGSTOP,
+                                source,
+                            }
+                        })?;
+                    }
+                }
+                RestEffect::ResumeBrowser => {
+                    if allow_sigstop {
+                        signal_tree(self.chromium_pid, libc::SIGCONT).map_err(|source| {
+                            ApplyError::Signal {
+                                pid: self.chromium_pid,
+                                signal: libc::SIGCONT,
+                                source,
+                            }
+                        })?;
+                    }
+                }
+            }
+        }
+        Ok(wants_pause)
+    }
+
+    #[cfg(test)]
     pub async fn tick<C: CdpDiscard>(
         &mut self,
         now_ms: u64,
         input: &RestInput,
         cdp: &mut C,
     ) -> Result<(), ApplyError<C::Error>> {
-        let effects = self.machine.tick(now_ms, input);
-        apply_effects(effects, cdp, self.chromium_pid).await
+        self.tick_with_pause(now_ms, input, cdp, true)
+            .await
+            .map(|_| ())
     }
 }
 
-async fn apply_effects<C: CdpDiscard>(
-    effects: Vec<RestEffect>,
-    cdp: &mut C,
-    pid: i32,
-) -> Result<(), ApplyError<C::Error>> {
-    for effect in effects {
-        match effect {
-            RestEffect::Freeze(tab) => cdp.freeze(tab).await.map_err(ApplyError::Cdp)?,
-            RestEffect::Discard(tab) => cdp.discard(tab).await.map_err(ApplyError::Cdp)?,
-            RestEffect::Propose(proposal) => {
-                cdp.proposal(proposal).await.map_err(ApplyError::Cdp)?
-            }
-            RestEffect::PauseBrowser => {
-                signal_tree(pid, "STOP", 19).map_err(|source| ApplyError::Signal {
-                    pid,
-                    signal: 19,
-                    source,
-                })?
-            }
-            RestEffect::ResumeBrowser => {
-                signal_tree(pid, "CONT", 18).map_err(|source| ApplyError::Signal {
-                    pid,
-                    signal: 18,
-                    source,
-                })?
-            }
-        }
-    }
-    Ok(())
-}
-
-fn signal_tree(root: i32, signal: &str, signal_number: i32) -> std::io::Result<()> {
+fn signal_tree(root: i32, signal_number: i32) -> std::io::Result<()> {
     let mut pids = vec![root];
     let mut index = 0;
     while index < pids.len() {
@@ -170,16 +166,11 @@ fn signal_tree(root: i32, signal: &str, signal_number: i32) -> std::io::Result<(
             return Err(std::io::Error::last_os_error());
         }
     }
-    let _ = signal;
     Ok(())
 }
 
 pub fn resume_tree(root: i32) -> std::io::Result<()> {
-    signal_tree(root, "CONT", libc::SIGCONT)
-}
-
-pub fn pause_tree(root: i32) -> std::io::Result<()> {
-    signal_tree(root, "STOP", libc::SIGSTOP)
+    signal_tree(root, libc::SIGCONT)
 }
 
 #[cfg(test)]
