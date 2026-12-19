@@ -8,8 +8,8 @@ pub fn tools() -> Vec<Value> {
     let definitions = [
         (
             "view",
-            json!({"mode":{"type":"string"},"budget":{"type":"integer"}}),
-            &["mode", "budget"][..],
+            json!({"mode":{"type":"string","enum":["full","delta","screenshot"]},"budget":{"type":"integer"}}),
+            &[][..],
         ),
         ("move", json!({"target":{"type":"string"}}), &["target"][..]),
         (
@@ -62,7 +62,7 @@ pub fn tools() -> Vec<Value> {
 
 fn description(name: &str) -> &'static str {
     match name {
-        "view" => "Text view of the visible page: one line per interactive element #id role \"name\" x,y,w,h, plus text blocks. Coordinates are screen pixels.",
+        "view" => "Page view. Optional mode: \"full\" (default text view), \"delta\" (diff since last view), or \"screenshot\" (JPEG image). Optional budget caps character count. Coordinates are screen pixels.",
         "move" => "Move the real mouse to #id from the last view or x,y screen pixels.",
         "click" => "Move the real mouse along a human path and click. target is #id from the last view or x,y screen pixels.",
         "drag" => "Drag the real mouse from one #id or x,y screen-pixel target to another.",
@@ -147,5 +147,11 @@ mod tests {
             response.pointer("/result/protocolVersion").unwrap(),
             "2025-11-25"
         );
+    }
+
+    #[test]
+    fn view_schema_has_no_required_fields() {
+        let view = tools().into_iter().find(|t| t["name"] == "view").unwrap();
+        assert_eq!(view["inputSchema"]["required"], json!([]));
     }
 }

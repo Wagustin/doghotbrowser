@@ -3,41 +3,85 @@ mod auth;
 mod ctl;
 mod http;
 mod mcp;
+mod meminfo;
 mod rest;
 mod rest_runtime;
 mod rfb;
+mod service;
 mod supervisor;
 mod vnc;
 mod web;
 
+use std::{
+    io::{Read, Write},
+    net::TcpStream,
+    time::Duration,
+};
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("ctl") {
-        if let Err(error) = ctl::run(&args[1..]) {
-            eprintln!("doghot ctl: {error}");
-            std::process::exit(1);
+    match args.first().map(String::as_str) {
+        Some("ctl") => {
+            if let Err(error) = ctl::run(&args[1..]) {
+                eprintln!("doghot ctl: {error}");
+                std::process::exit(1);
+            }
         }
-    } else if args.first().map(String::as_str) == Some("serve") {
-        let config = args
-            .windows(2)
-            .find(|pair| pair[0] == "--config")
-            .map(|pair| pair[1].as_str())
-            .unwrap_or("doghot.toml");
-        if let Err(error) = service::serve(config) {
-            eprintln!("doghot serve: {error}");
-            std::process::exit(1);
+        Some("serve") => {
+            let config = args
+                .windows(2)
+                .find(|pair| pair[0] == "--config")
+                .map(|pair| pair[1].as_str())
+                .unwrap_or("doghot.toml");
+            if let Err(error) = service::serve(config) {
+                eprintln!("doghot serve: {error}");
+                std::process::exit(1);
+            }
         }
-    } else if args.first().map(String::as_str) == Some("--version") {
-        println!("doghot {}", env!("CARGO_PKG_VERSION"));
-    } else {
-        eprintln!(
-            "usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot --version"
-        );
-        std::process::exit(2);
+        Some("healthz") => {
+            if let Err(error) = run_healthz() {
+                eprintln!("doghot healthz: {error}");
+                std::process::exit(1);
+            }
+        }
+        Some("--version") => println!("doghot {}", env!("CARGO_PKG_VERSION")),
+        _ => {
+            eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot healthz | doghot --version");
+            std::process::exit(2);
+        }
     }
 }
 
-mod service;
+fn run_healthz() -> Result<(), String> {
+    let addr = std::env::var("DOGHOT_HTTP_ADDR")
+        .or_else(|_| std::env::var("DOGHOT_LISTEN"))
+        .unwrap_or_else(|_| "127.0.0.1:7300".into());
+    let port = addr.rsplit(':').next().unwrap_or("7300");
+    let target = format!("127.0.0.1:{port}");
+    let mut stream = TcpStream::connect_timeout(
+        &target.parse().map_err(|e| format!("{e}"))?,
+        Duration::from_secs(2),
+    )
+    .map_err(|e| format!("connect {target}: {e}"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    stream
+        .write_all(
+            format!("GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .map_err(|e| format!("write: {e}"))?;
+    let mut buf = [0_u8; 64];
+    let n = stream.read(&mut buf).map_err(|e| format!("read: {e}"))?;
+    let head = String::from_utf8_lossy(&buf[..n]);
+    if head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200") {
+        Ok(())
+    } else {
+        Err(format!(
+            "unexpected response: {}",
+            head.lines().next().unwrap_or("")
+        ))
+    }
+}
 
 #[cfg(test)]
 mod tests {

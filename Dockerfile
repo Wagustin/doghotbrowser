@@ -1,14 +1,7 @@
 # Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
 #
-# CI currently confirms Docker's default AppArmor profile with unconfined
-# seccomp. Compose example (the host keeps its default AppArmor profile):
-# services:
-#   doghot:
-#     image: doghot:latest
-#     shm_size: 1g
-#     security_opt:
-#       - seccomp=unconfined
-# The custom profile remains under evaluation in the CI matrix.
+# Use docker/seccomp-doghot.json when validated by CI; otherwise seccomp=unconfined
+# with Docker's default confined AppArmor profile.
 FROM debian:trixie-slim
 
 ARG BIN=target/release/doghot
@@ -18,14 +11,13 @@ ENV DOGHOT_DISPLAY=:0 \
     DOGHOT_WINDOW_SIZE=1280x800 \
     DOGHOT_CHROMIUM=/usr/bin/chromium \
     DOGHOT_HTTP_ADDR=0.0.0.0:7300 \
-    DOGHOT_DATA_DIR=/data \
     DOGHOT_PROFILE_DIR=/data/profile \
     DOGHOT_STATE_DIR=/data/state \
     DOGHOT_RFB_SOCKET=/data/state/rfb.sock \
     HOME=/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates chromium curl fonts-liberation fonts-noto-core procps python3 \
+      ca-certificates chromium fonts-liberation fonts-noto-core \
       fonts-noto-color-emoji tigervnc-standalone-server xauth tini \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/doghot doghot \
@@ -43,6 +35,6 @@ VOLUME ["/data"]
 EXPOSE 7300
 USER 10001:10001
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/doghot-entrypoint"]
-CMD ["serve"]
+CMD ["--config", "/data/doghot.toml"]
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
-  CMD curl --fail --silent http://127.0.0.1:7300/healthz || exit 1
+  CMD ["/usr/local/bin/doghot", "healthz"]

@@ -3,7 +3,15 @@ set -eu
 
 mkdir -p "$DOGHOT_PROFILE_DIR" "$DOGHOT_STATE_DIR"
 chmod 0700 "$DOGHOT_PROFILE_DIR"
-if ! pgrep -x Xvnc >/dev/null 2>&1; then
+
+xvnc_running=0
+for comm in /proc/[0-9]*/comm; do
+  if [ -r "$comm" ] && [ "$(cat "$comm" 2>/dev/null || true)" = "Xvnc" ]; then
+    xvnc_running=1
+    break
+  fi
+done
+if [ "$xvnc_running" -eq 0 ]; then
   rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 fi
 rm -f "$DOGHOT_PROFILE_DIR/SingletonLock" \

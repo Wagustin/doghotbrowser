@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>doghot fingerprint probe</title>
+</head>
+<body>
+  <h1>Fingerprint Probe</h1>
+  <button id="probe-btn">Click me</button>
+  <input id="probe-input" type="text" placeholder="Type here">
+  <pre id="out">pending</pre>
+  <script>
+    const events = [];
+    for (const name of ["mousemove", "mousedown", "click", "keydown", "input"]) {
+      document.addEventListener(name, (e) => {
+        if (events.length < 30) events.push({ name, trusted: e.isTrusted });
+        render();
+      }, true);
+    }
+
+    let cdpRuntimeLeak = false;
+    const err = new Error("cdp-check");
+    Object.defineProperty(err, "stack", {
+      get() { cdpRuntimeLeak = true; return ""; }
+    });
+    console.debug(err);
+
+    function webglInfo() {
+      try {
+        const c = document.createElement("canvas");
+        const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+        if (!gl) return { ok: false, vendor: null, renderer: null };
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        return {
+          ok: true,
+          vendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+          renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+        };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    }
+
+    function render() {
+      const report = {
+        webdriver_false: navigator.webdriver === false,
+        has_window_chrome: Boolean(window.chrome),
+        ua_clean: !/HeadlessChrome/i.test(navigator.userAgent),
+        ua: navigator.userAgent,
+        plugins_count: navigator.plugins.length,
+        color_depth: screen.colorDepth,
+        outer_width: window.outerWidth,
+        inner_width: window.innerWidth,
+        width_coherent: window.outerWidth >= window.innerWidth && window.innerWidth > 0,
+        cdp_runtime_leak: cdpRuntimeLeak,
+        webgl: webglInfo(),
+        events,
+      };
+      document.getElementById("out").textContent = JSON.stringify(report);
+    }
+    render();
+  </script>
+</body>
+</html>

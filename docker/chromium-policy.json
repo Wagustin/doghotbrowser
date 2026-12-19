@@ -3,5 +3,9 @@
   "SyncDisabled": true,
   "BrowserSignin": 0,
   "FirstRunExperience": false,
-  "DefaultBrowserSettingEnabled": false
+  "DefaultBrowserSettingEnabled": false,
+  "RestoreOnStartup": 1,
+  "HighEfficiencyModeEnabled": true,
+  "MemorySaverModeSavings": 2,
+  "BackgroundModeEnabled": false
 }

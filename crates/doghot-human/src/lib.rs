@@ -5,10 +5,10 @@ mod scroll;
 mod types;
 mod typing;
 
-pub use mouse::mouse_path;
+pub use mouse::{mouse_path, mouse_path_with_pace};
 pub use scroll::scroll_plan;
-pub use types::{KeyEvent, Point, ScrollStep, TimedPoint};
-pub use typing::typing_plan;
+pub use types::{KeyEvent, Pace, Point, ScrollStep, TimedPoint};
+pub use typing::{typing_plan, typing_plan_with_pace};
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -20,21 +20,10 @@ mod tests {
 
     #[test]
     fn deterministic_curved_fitts_path_and_unimodal_speed() {
-        let path = mouse_path(
-            Point { x: 0.0, y: 0.0 },
-            Point { x: 300.0, y: 100.0 },
-            40.0,
-            8,
-        );
-        assert_eq!(
-            path,
-            mouse_path(
-                Point { x: 0.0, y: 0.0 },
-                Point { x: 300.0, y: 100.0 },
-                40.0,
-                8
-            )
-        );
+        let from = Point { x: 0.0, y: 0.0 };
+        let to = Point { x: 300.0, y: 100.0 };
+        let path = mouse_path(from, to, 40.0, 8);
+        assert_eq!(path, mouse_path(from, to, 40.0, 8));
         let chord = 316.23_f32;
         assert!(path.iter().any(|p| (p.y - p.x / 3.0).abs() > chord * 0.01));
         let expected = 80.0 + 120.0 * (chord / 40.0 + 1.0).log2();
@@ -48,7 +37,7 @@ mod tests {
             .collect();
         let smooth: Vec<f32> = speeds
             .windows(3)
-            .map(|window| window.iter().sum::<f32>() / 3.0)
+            .map(|w| w.iter().sum::<f32>() / 3.0)
             .collect();
         let peak = smooth
             .iter()
@@ -59,6 +48,21 @@ mod tests {
         let noise = smooth[peak] * 0.15;
         assert!(smooth[..peak].windows(2).all(|w| w[0] <= w[1] + noise));
         assert!(smooth[peak..].windows(2).all(|w| w[0] + noise >= w[1]));
+    }
+
+    #[test]
+    fn fast_pace_is_quicker_than_human_pace() {
+        let from = Point { x: 0.0, y: 0.0 };
+        let to = Point { x: 400.0, y: 200.0 };
+        let fast_m = mouse_path_with_pace(from, to, 32.0, 42, Pace::Fast);
+        let human_m = mouse_path_with_pace(from, to, 32.0, 42, Pace::Human);
+        assert!(fast_m.last().unwrap().t_ms < human_m.last().unwrap().t_ms);
+        let fast_t = typing_plan_with_pace("hola mundo", 42, Pace::Fast);
+        let human_t = typing_plan_with_pace("hola mundo", 42, Pace::Human);
+        assert!(fast_t.last().unwrap().down_ms < human_t.last().unwrap().down_ms);
+        assert_eq!(Pace::parse("human"), Pace::Human);
+        assert_eq!(Pace::parse("fast"), Pace::Fast);
+        assert_eq!(Pace::parse("unknown"), Pace::Fast);
     }
 
     #[test]

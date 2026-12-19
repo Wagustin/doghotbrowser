@@ -1,0 +1,15 @@
+# RAM budgets (MiB) for doghotbrowser CI measurements.
+[active]
+working_set_mb = 450
+pss_mb = 450
+
+[light]
+working_set_mb = 360
+pss_mb = 360
+
+[deep_hibernate]
+working_set_mb = 60
+pss_mb = 60
+
+[wake]
+p95_ms = 8000

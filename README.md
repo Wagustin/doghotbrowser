@@ -1,56 +1,53 @@
 # doghotbrowser
 
-doghotbrowser runs a persistent, visible Chromium desktop for an AI agent.
-The Rust daemon supervises Chromium and Xvnc, exposes MCP actions, and serves a
-browser-based VNC viewer. Browser profile data persists under `/data`.
+`doghotbrowser` is a lightweight persistent desktop for AI agents: a small Rust
+daemon (`doghotd`) supervises headful Chromium + Xvnc, exposes fast MCP "eyes
+and hands" tools, serves a human VNC viewer over WebSocket, and hibernates
+Chromium cleanly when idle. Browser profile data persists under `/data`.
 
-## Run
-
-Create agent and human bearer tokens, then start the published image:
+## Quick start
 
 ```sh
 docker run -d --name doghot \
-  -p 7300:7300 -v doghot-data:/data \
-  -e DOGHOT_AGENT_TOKEN='replace-with-agent-token' \
-  -e DOGHOT_HUMAN_TOKEN='replace-with-human-token' \
-  ghcr.io/wagustin/doghotbrowser:v0.0.1
+  -p 127.0.0.1:7300:7300 -v doghot-data:/data \
+  --shm-size=512m \
+  -e DOGHOT_TOKEN_AGENT='replace-with-agent-token' \
+  -e DOGHOT_TOKEN_HUMAN='replace-with-human-token' \
+  -e DOGHOT_LOW_MEMORY=1 \
+  -e DOGHOT_REST_DEEP_MODE=hibernate \
+  ghcr.io/wagustin/doghotbrowser:v0.1.0
 ```
 
-Open `http://localhost:7300/` for the viewer. Connect an MCP client to
-`http://localhost:7300/mcp` with `Authorization: Bearer <agent-token>`.
-Keep the human token private; the viewer uses it to take control.
+Open `http://127.0.0.1:7300/` for the human viewer. Connect an MCP client to
+`http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
 
-## MCP tools
+## MCP tools (11)
 
-The server lists 11 tools: `view`, `move`, `click`, `drag`, `scroll`, `type`,
-`key`, `wait`, `navigate`, `tabs`, and `rest`. Input and output behavior is
-still evolving; see [Architecture](docs/ARQUITECTURA.md) for implemented limits.
+- **Eyes:** `view` (`mode`: `"full"` default text view, `"delta"` diff since
+  last view, `"screenshot"` JPEG image; optional `budget`).
+- **Hands:** `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`,
+  `navigate`, `tabs`, `rest`.
+  Coordinate targets (`"x,y"`) skip extra snapshots; element IDs (`"#12"`) use
+  the cached view before falling back to capture. Every action returns compact
+  feedback with the pointer location.
 
-## Configuration and limits
+## Configuration
 
-`DOGHOT_AGENT_TOKEN` and `DOGHOT_HUMAN_TOKEN` authenticate agent and viewer.
-`DOGHOT_PROFILE`, `DOGHOT_CHROMIUM`, `DOGHOT_DISPLAY`, and `DOGHOT_LISTEN`
-override daemon settings. The image also defines `DOGHOT_SCREEN`,
-`DOGHOT_HTTP_ADDR`, `DOGHOT_DATA_DIR`, `DOGHOT_PROFILE_DIR`, and
-`DOGHOT_STATE_DIR`; these image variables do not all configure the daemon
-(`DOGHOT_LISTEN` controls its HTTP bind). `DOGHOT_RFB_SOCKET` selects the VNC
-socket; `DOGHOT_WEB_DIR` selects static viewer files.
+Core variables (also configurable via TOML):
 
-This is an early-stage service: tabs/rest expose only partial behavior, no
-`/cdp` endpoint or `/metrics` route is currently implemented, and WebGL,
-interactive anti-bot challenges, site policies, and server-side session
-timeouts remain outside its guarantees. Protect port 7300; use a trusted
-network or TLS-terminating proxy rather than exposing it directly.
+- `DOGHOT_TOKEN_AGENT` / `DOGHOT_TOKEN_HUMAN` (aliases: `DOGHOT_AGENT_TOKEN`, `DOGHOT_HUMAN_TOKEN`)
+- `DOGHOT_HTTP_ADDR` (alias: `DOGHOT_LISTEN`), `DOGHOT_WINDOW_SIZE` (default `1280x800`)
+- `DOGHOT_PROFILE_DIR` (alias: `DOGHOT_PROFILE`), `DOGHOT_STATE_DIR`, `DOGHOT_RFB_SOCKET`, `DOGHOT_DISPLAY`, `DOGHOT_CHROMIUM`, `DOGHOT_WEB_DIR`
+- `DOGHOT_LOW_MEMORY` (`true` default — trims background services, heap limit, cache, renderer limit)
+- `DOGHOT_DISABLE_GPU` (`false` default — set `true` where WebGL is not needed)
+- `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
+- `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
+- `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
 
-## v0.1.0
+`/status` exposes health, rest/hibernation state, and memory counters
+(`rss_mb`, `pss_mb`, `cgroup_mb`, `process_count`). `/healthz` returns `200`
+even during graceful hibernation so container healthchecks stay green.
 
-Included: a persistent headful Chromium with a fixed profile, driven over a CDP
-pipe; human-like mouse and keyboard through X11 (XTest) with a screen-space text
-view of the page; 11 MCP tools (view, move, click, drag, scroll, type, key,
-wait, navigate, tabs, rest); rest levels (active, light, deep); a VNC viewer
-over WebSocket with separate human and agent tokens; a hardened runtime image
-(see tests/image/SEGURIDAD.md) and a signed release workflow.
+## License
 
-Not included yet: cgroup freezing, memory reclaim, accessibility-tree view and
-audio. Known limit: with no window manager, click a field before typing so the
-page has keyboard focus.
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

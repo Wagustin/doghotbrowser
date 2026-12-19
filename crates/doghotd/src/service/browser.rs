@@ -14,7 +14,7 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
     // reading the pipe, so retry the handshake with short timeouts.
     let mut last = "Chromium CDP Browser.getVersion timed out".to_owned();
     let mut ready = false;
-    for _ in 0..8 {
+    for delay_ms in [100_u64, 150, 250, 400, 600, 1000, 1500, 2000] {
         match tokio::time::timeout(
             std::time::Duration::from_secs(3),
             cdp.call(None, "Browser.getVersion", json!({})),
@@ -27,9 +27,11 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
             }
             Ok(Err(error)) => {
                 last = format!("Chromium CDP startup handshake failed: {error}");
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
             }
-            Err(_) => {}
+            Err(_) => {
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            }
         }
     }
     if !ready {
