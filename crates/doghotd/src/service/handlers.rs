@@ -1,3 +1,4 @@
+pub(crate) use super::browser::CdpAdapter;
 use crate::{
     actions::{ActionOutput, ViewCache},
     auth::{TokenKind, Tokens},
@@ -11,39 +12,22 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use doghot_cdp::CdpClient;
 use doghot_human::Pace;
-use doghot_view::CdpCall;
 use serde_json::{json, Value};
 use std::sync::Arc;
+
+pub(crate) type DisplayHandle = Arc<std::sync::Mutex<Option<Arc<doghot_x11::input::Display>>>>;
 
 #[derive(Clone)]
 pub(super) struct AppState {
     pub browser: BrowserHandle,
-    pub display: Arc<doghot_x11::input::Display>,
+    pub display: DisplayHandle,
     pub view_cache: ViewCache,
     pub pace: Pace,
     pub vault: Arc<crate::vault::Vault>,
     pub tokens: Tokens,
     pub rfb: RfbHub,
     pub socket: std::path::PathBuf,
-}
-
-pub(crate) struct CdpAdapter(pub(crate) CdpClient, pub(crate) String);
-
-#[async_trait::async_trait]
-impl CdpCall for CdpAdapter {
-    async fn call(
-        &self,
-        session: Option<&str>,
-        method: &str,
-        params: Value,
-    ) -> doghot_view::Result<Value> {
-        self.0
-            .call(session.or(Some(&self.1)), method, params)
-            .await
-            .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
-    }
 }
 
 pub(super) async fn mcp_handler(
@@ -97,10 +81,23 @@ pub(super) async fn mcp_handler(
         crate::rest_runtime::set_chromium_pid(live.pid as i32);
         (live.cdp.clone(), live.session.clone())
     };
+    let disp = state
+        .display
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(disp) = disp else {
+        return Json(tool_error_result(
+            id,
+            "display unavailable after wake".into(),
+        ))
+        .into_response();
+    };
     let ctx = crate::actions::ActionCtx {
         cdp: &cdp,
         session: &session,
-        display: &state.display,
+        browser: &state.browser,
+        display: &disp,
         cache: &state.view_cache,
         pace: state.pace,
         vault: &state.vault,
@@ -120,7 +117,14 @@ pub(super) async fn mcp_handler(
         }}),
         Err(error) => tool_error_result(id, error),
     };
-    Json(result).into_response()
+    let resp = Json(result).into_response();
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    if name == "view" {
+        unsafe {
+            libc::malloc_trim(0);
+        }
+    }
+    resp
 }
 
 pub(super) async fn vnc_handler(
@@ -144,7 +148,11 @@ pub(super) async fn vnc_handler(
         });
     match state.tokens.authorize(auth.as_deref()) {
         Ok(TokenKind::Human) => {
-            crate::rest_runtime::wake();
+            if let Err(err) =
+                crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await
+            {
+                return (StatusCode::SERVICE_UNAVAILABLE, err).into_response();
+            }
             let (socket, hub) = (state.socket, state.rfb.clone());
             websocket
                 .on_upgrade(move |stream| async move {

@@ -62,6 +62,18 @@ impl XvncServer {
                 "MALLOC_ARENA_MAX",
                 std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into()),
             )
+            .env(
+                "MALLOC_TRIM_THRESHOLD_",
+                std::env::var("MALLOC_TRIM_THRESHOLD_").unwrap_or_else(|_| "65536".into()),
+            )
+            .env(
+                "MALLOC_MMAP_THRESHOLD_",
+                std::env::var("MALLOC_MMAP_THRESHOLD_").unwrap_or_else(|_| "65536".into()),
+            )
+            .env(
+                "MALLOC_TOP_PAD_",
+                std::env::var("MALLOC_TOP_PAD_").unwrap_or_else(|_| "65536".into()),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -95,12 +107,25 @@ impl XvncServer {
     pub fn socket_path(&self) -> &std::path::Path {
         &self.socket
     }
+
+    /// Stops Xvnc and cleans stale X11 lock files and the RFB Unix socket.
+    pub fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        clean_x11_locks(&self.display, &self.socket);
+    }
+}
+
+pub fn clean_x11_locks(display: &str, socket: &std::path::Path) {
+    if let Some(num) = display.strip_prefix(':').filter(|n| !n.is_empty()) {
+        let _ = std::fs::remove_file(format!("/tmp/.X{num}-lock"));
+        let _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{num}"));
+    }
+    let _ = std::fs::remove_file(socket);
 }
 
 impl Drop for XvncServer {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_file(&self.socket);
+        self.stop();
     }
 }

@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 pub(crate) struct Live {
     pub cdp: CdpClient,
     pub session: String,
+    pub target_id: String,
     pub pid: u32,
 }
 
@@ -65,5 +66,27 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
         .as_str()
         .ok_or_else(|| "target attach returned no session".to_owned())?
         .to_owned();
-    Ok(Live { cdp, session, pid })
+    Ok(Live {
+        cdp,
+        session,
+        target_id: target.to_owned(),
+        pid,
+    })
+}
+
+pub(crate) struct CdpAdapter(pub(crate) CdpClient, pub(crate) String);
+
+#[async_trait::async_trait]
+impl doghot_view::CdpCall for CdpAdapter {
+    async fn call(
+        &self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> doghot_view::Result<Value> {
+        self.0
+            .call(session.or(Some(&self.1)), method, params)
+            .await
+            .map_err(|e| doghot_view::Error::Cdp(e.to_string()))
+    }
 }

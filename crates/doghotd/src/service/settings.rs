@@ -29,7 +29,7 @@ impl Default for Settings {
         Self {
             profile_dir: "/data/profile".into(),
             state_dir: "/data/state".into(),
-            chromium: "chromium".into(),
+            chromium: default_chromium_bin(),
             display: ":0".into(),
             socket: "/run/doghot/rfb.sock".into(),
             width: 1280,
@@ -99,6 +99,12 @@ fn apply_environment(
     if let Some(raw) = get("DOGHOT_DISABLE_GPU") {
         settings.browser.disable_gpu = parse_bool(&raw, "DOGHOT_DISABLE_GPU")?;
     }
+    if let Some(raw) = get("DOGHOT_ULTRA_COMPACT") {
+        settings.browser.ultra_compact = parse_bool(&raw, "DOGHOT_ULTRA_COMPACT")?;
+    }
+    if let Some(raw) = get("DOGHOT_MEMORY_MERGE") {
+        settings.browser.memory_merge = parse_bool(&raw, "DOGHOT_MEMORY_MERGE")?;
+    }
     if let Some(raw) = get("DOGHOT_RENDERER_LIMIT") {
         settings.browser.renderer_process_limit = raw.trim().parse()?;
     }
@@ -125,6 +131,17 @@ fn apply_environment(
         settings.vault.command = Some(v);
     }
     Ok(())
+}
+
+fn default_chromium_bin() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    {
+        let direct = PathBuf::from("/usr/lib/chromium/chromium");
+        if direct.exists() {
+            return direct;
+        }
+    }
+    "chromium".into()
 }
 
 fn parse_bool(raw: &str, name: &str) -> Result<bool, Box<dyn Error>> {

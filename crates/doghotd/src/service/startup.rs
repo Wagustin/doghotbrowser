@@ -1,6 +1,6 @@
 use super::{
     browser::{self, BrowserHandle},
-    handlers::{self, AppState},
+    handlers::{self, AppState, DisplayHandle},
     monitor,
     settings::load,
 };
@@ -14,9 +14,10 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
 use std::{
     error::Error,
-    sync::{atomic::Ordering, Arc},
+    sync::{atomic::Ordering, Arc, Mutex},
 };
 
 pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
@@ -34,39 +35,20 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = settings.socket.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
+    let xvnc_cfg = XvncConfig {
         display: settings.display.clone(),
         socket: settings.socket.clone(),
         width: settings.width,
         height: settings.height,
         depth: 24,
-    })
-    .map_err(|error| format!("start Xvnc: {error:?}"))?;
-    let mut display_error = String::new();
-    let mut connected = None;
-    for _ in 0..50 {
-        match doghot_x11::input::Display::connect(xvnc.display_name()) {
-            Ok(d) => {
-                connected = Some(d);
-                break;
-            }
-            Err(error) => display_error = format!("{error:?}"),
-        }
-        if !xvnc.is_running() {
-            return Err(format!(
-                "Xvnc exited while initializing display {}: {display_error}",
-                xvnc.display_name()
-            )
-            .into());
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    let display = Arc::new(connected.ok_or_else(|| {
-        format!(
-            "cannot connect to Xvnc display {} after 5 seconds: {display_error}",
-            xvnc.display_name()
-        )
-    })?);
+    };
+    clean_x11_locks(&xvnc_cfg.display, &xvnc_cfg.socket);
+    let mut xvnc =
+        XvncServer::spawn(&xvnc_cfg).map_err(|error| format!("start Xvnc: {error:?}"))?;
+    let initial_display = monitor::connect_display(&mut xvnc, &xvnc_cfg.socket)
+        .await
+        .map_err(|e| format!("initial Xvnc connect: {e}"))?;
+    let display: DisplayHandle = Arc::new(Mutex::new(Some(initial_display)));
     let mut browser = BrowserSupervisor::new(
         ChromiumConfig {
             binary: settings.chromium,
@@ -101,7 +83,15 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     health.chromium_running.store(true, Ordering::Relaxed);
     health.cdp_pipe_connected.store(true, Ordering::Relaxed);
     health.chromium_pid.store(pid as i32, Ordering::Relaxed);
-    monitor::spawn(browser, handle.clone(), health.clone(), hibernate);
+    monitor::spawn(
+        Some(xvnc),
+        xvnc_cfg,
+        display.clone(),
+        browser,
+        handle.clone(),
+        health.clone(),
+        hibernate,
+    );
     let routes = Router::new()
         .route("/mcp", post(handlers::mcp_handler))
         .route("/vnc", get(handlers::vnc_handler))
@@ -122,6 +112,5 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
     eprintln!("doghot startup: HTTP listening on {}", settings.http_addr);
     axum::serve(listener, app).await?;
-    drop(xvnc);
     Ok(())
 }

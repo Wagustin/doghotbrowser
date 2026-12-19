@@ -40,13 +40,15 @@ Core variables (also configurable via TOML):
 - `DOGHOT_PROFILE_DIR` (alias: `DOGHOT_PROFILE`), `DOGHOT_STATE_DIR`, `DOGHOT_RFB_SOCKET`, `DOGHOT_DISPLAY`, `DOGHOT_CHROMIUM`, `DOGHOT_WEB_DIR`
 - `DOGHOT_LOW_MEMORY` (`true` default — trims background services, heap limit, cache, renderer limit)
 - `DOGHOT_DISABLE_GPU` (`false` default — set `true` where WebGL is not needed)
+- `DOGHOT_ULTRA_COMPACT` (`false` default — enables `NetworkServiceInProcess2` and `--in-process-gpu` for lowest active RAM)
+- `DOGHOT_MEMORY_MERGE` (`false` default — enables Linux `PR_SET_MEMORY_MERGE` KSM opt-in per Chromium process, best-effort)
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
 
 `/status` exposes health, rest/hibernation state, and memory counters
 (`rss_mb`, `pss_mb`, `cgroup_mb`, `process_count`). `/healthz` returns `200`
-even during graceful hibernation so container healthchecks stay green.
+even during total hibernation (both Chromium and Xvnc stopped, `~4 MiB` idle RAM; `/mcp` and `/vnc` wake transparently).
 
 
 ## Secrets (Blind Origin-Locked Fill)

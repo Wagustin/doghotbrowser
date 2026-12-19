@@ -12,6 +12,8 @@ fn defaults_match_service_configuration() {
     assert_eq!(settings.rest.deep_mode, "hibernate");
     assert!(settings.browser.low_memory);
     assert!(!settings.browser.disable_gpu);
+    assert!(!settings.browser.ultra_compact);
+    assert!(!settings.browser.memory_merge);
     assert_eq!(settings.browser.max_old_space_mb, 256);
     assert_eq!(settings.browser.disk_cache_mb, 32);
     assert_eq!(settings.browser.renderer_process_limit, 2);
@@ -31,6 +33,8 @@ fn environment_overrides_rest_browser_and_human_settings() {
         "DOGHOT_CHROMIUM_ARGS" => Some("--lang=es-ES --mute-audio".into()),
         "DOGHOT_LOW_MEMORY" => Some("no".into()),
         "DOGHOT_DISABLE_GPU" => Some("yes".into()),
+        "DOGHOT_ULTRA_COMPACT" => Some("1".into()),
+        "DOGHOT_MEMORY_MERGE" => Some("true".into()),
         "DOGHOT_RENDERER_LIMIT" => Some("1".into()),
         "DOGHOT_MAX_OLD_SPACE_MB" => Some("192".into()),
         "DOGHOT_DISK_CACHE_MB" => Some("16".into()),
@@ -49,6 +53,8 @@ fn environment_overrides_rest_browser_and_human_settings() {
     );
     assert!(!settings.browser.low_memory);
     assert!(settings.browser.disable_gpu);
+    assert!(settings.browser.ultra_compact);
+    assert!(settings.browser.memory_merge);
     assert_eq!(settings.browser.renderer_process_limit, 1);
     assert_eq!(settings.browser.max_old_space_mb, 192);
     assert_eq!(settings.browser.disk_cache_mb, 16);

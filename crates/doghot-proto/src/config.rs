@@ -37,6 +37,8 @@ impl Default for Config {
 pub struct ChromiumConfig {
     pub low_memory: bool,
     pub disable_gpu: bool,
+    pub ultra_compact: bool,
+    pub memory_merge: bool,
     pub max_old_space_mb: u32,
     pub disk_cache_mb: u32,
     pub renderer_process_limit: u32,
@@ -48,6 +50,8 @@ impl Default for ChromiumConfig {
         Self {
             low_memory: true,
             disable_gpu: false,
+            ultra_compact: false,
+            memory_merge: false,
             max_old_space_mb: 256,
             disk_cache_mb: 32,
             renderer_process_limit: 2,

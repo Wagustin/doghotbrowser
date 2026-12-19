@@ -54,7 +54,7 @@ impl HealthState {
                 "process_count": mem.process_count
             },
             "profile_writable": writable,
-            "healthy": xvnc && writable && (hibernated || (chromium && cdp_pipe))
+            "healthy": is_healthy(writable, hibernated, xvnc, chromium, cdp_pipe)
         })
     }
 }
@@ -77,6 +77,16 @@ async fn healthz(State(state): State<HealthState>) -> impl IntoResponse {
 
 async fn status(State(state): State<HealthState>) -> Json<Value> {
     Json(state.status())
+}
+
+fn is_healthy(
+    writable: bool,
+    hibernated: bool,
+    xvnc: bool,
+    chromium: bool,
+    cdp_pipe: bool,
+) -> bool {
+    writable && (hibernated || (xvnc && chromium && cdp_pipe))
 }
 
 fn profile_writable(path: &std::path::Path) -> bool {
@@ -115,6 +125,9 @@ mod tests {
         let status = state.status();
         assert!(status["memory"].is_object());
         assert!(status["rest"]["hibernated"].is_boolean());
+        assert!(is_healthy(true, true, false, false, false));
+        assert!(!is_healthy(false, true, false, false, false));
+        assert!(!is_healthy(true, false, false, true, true));
         let _ = std::fs::remove_dir_all(state.profile);
     }
 }

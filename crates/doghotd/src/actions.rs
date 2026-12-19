@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 mod input;
 mod secrets;
+mod tabs;
 mod target;
 pub mod view;
 
@@ -21,6 +22,7 @@ pub enum ActionOutput {
 pub struct ActionCtx<'a> {
     pub cdp: &'a doghot_cdp::CdpClient,
     pub session: &'a str,
+    pub browser: &'a crate::service::browser::BrowserHandle,
     pub display: &'a Arc<doghot_x11::input::Display>,
     pub cache: &'a ViewCache,
     pub pace: Pace,
@@ -48,7 +50,9 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
                 "navigated {url} | pointer=({px},{py})"
             )))
         }
-        "tabs" => handle_tabs(cdp, args).await.map(ActionOutput::Text),
+        "tabs" => tabs::handle_tabs(cdp, ctx.browser, args)
+            .await
+            .map(ActionOutput::Text),
         "wait" => {
             let ms = args["ms"].as_u64().unwrap_or(500).min(30_000);
             tokio::time::sleep(Duration::from_millis(ms)).await;
@@ -84,41 +88,6 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
             .await
             .map(ActionOutput::Text),
         _ => Err("unknown tool".into()),
-    }
-}
-
-async fn handle_tabs(cdp: &doghot_cdp::CdpClient, args: &Value) -> Result<String, String> {
-    let result = cdp
-        .call(None, "Target.getTargets", json!({}))
-        .await
-        .map_err(|e| e.to_string())?;
-    let targets = result["targetInfos"]
-        .as_array()
-        .ok_or("invalid target list")?;
-    match args["operation"].as_str().unwrap_or("list") {
-        "activate" | "close" => {
-            let index = args["id"].as_u64().ok_or("tab id is required")? as usize;
-            let target = targets
-                .iter()
-                .filter(|item| item["type"] == "page")
-                .nth(index)
-                .and_then(|item| item["targetId"].as_str())
-                .ok_or("tab not found")?;
-            let method = if args["operation"] == "activate" {
-                "Target.activateTarget"
-            } else {
-                "Target.closeTarget"
-            };
-            cdp.call(None, method, json!({"targetId": target}))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(format!(
-                "tabs {} #{index}",
-                args["operation"].as_str().unwrap_or("")
-            ))
-        }
-        "list" => Ok(result.to_string()),
-        _ => Err("tabs operation must be list, activate or close".into()),
     }
 }
 

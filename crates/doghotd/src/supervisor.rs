@@ -60,16 +60,14 @@ impl BrowserSupervisor {
         command
             .args(chromium_args(&self.cfg))
             .env("DISPLAY", &self.cfg.display)
-            .env(
-                "MALLOC_ARENA_MAX",
-                std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into()),
-            )
+            .envs(args::malloc_env())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         let child_fds = [to_chrome.0, from_chrome.1];
         let all_fds = [to_chrome.0, to_chrome.1, from_chrome.0, from_chrome.1];
-        // SAFETY: only async-signal-safe dup2/close calls run between fork and exec.
+        let memory_merge = self.cfg.opts.memory_merge;
+        // SAFETY: only async-signal-safe dup2/close/prctl calls run between fork and exec.
         unsafe {
             command.pre_exec(move || {
                 if libc::dup2(child_fds[0], 3) == -1 || libc::dup2(child_fds[1], 4) == -1 {
@@ -79,6 +77,10 @@ impl BrowserSupervisor {
                     if fd != 3 && fd != 4 {
                         libc::close(fd);
                     }
+                }
+                #[cfg(target_os = "linux")]
+                if memory_merge {
+                    let _ = libc::prctl(67, 1, 0, 0, 0);
                 }
                 Ok(())
             });

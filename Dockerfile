@@ -9,16 +9,19 @@ ARG CHROMIUM_VERSION=informational
 
 ENV DOGHOT_DISPLAY=:0 \
     DOGHOT_WINDOW_SIZE=1280x800 \
-    DOGHOT_CHROMIUM=/usr/bin/chromium \
+    DOGHOT_CHROMIUM=/usr/lib/chromium/chromium \
     DOGHOT_HTTP_ADDR=0.0.0.0:7300 \
     DOGHOT_PROFILE_DIR=/data/profile \
     DOGHOT_STATE_DIR=/data/state \
     DOGHOT_RFB_SOCKET=/data/state/rfb.sock \
     MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=65536 \
+    MALLOC_MMAP_THRESHOLD_=65536 \
+    MALLOC_TOP_PAD_=65536 \
     HOME=/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates chromium fonts-liberation fonts-noto-core \
+      ca-certificates chromium fonts-liberation \
       fonts-noto-color-emoji tigervnc-standalone-server xauth tini \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/doghot doghot \

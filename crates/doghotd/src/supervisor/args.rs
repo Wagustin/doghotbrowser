@@ -1,12 +1,29 @@
 use std::path::PathBuf;
 
-const LOW_MEM_FEATURES: &str = concat!(
-    "Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,",
-    "SpareRendererForSitePerProcess,BackForwardCache,AudioServiceOutOfProcess,",
-    "Prerender2,SpeculationRulesPrefetchProxy,HeavyAdIntervention,",
-    "AutofillServerCommunication,InterestFeedV2,CertificateTransparencyComponentUpdater,",
-    "PaintHolding"
-);
+const LOW_MEM_FEATURES: &[&str] = &[
+    "Translate",
+    "OptimizationHints",
+    "MediaRouter",
+    "DialMediaRouteProvider",
+    "SpareRendererForSitePerProcess",
+    "BackForwardCache",
+    "AudioServiceOutOfProcess",
+    "Prerender2",
+    "SpeculationRulesPrefetchProxy",
+    "HeavyAdIntervention",
+    "AutofillServerCommunication",
+    "InterestFeedV2",
+    "CertificateTransparencyComponentUpdater",
+    "PaintHolding",
+    "PreloadTopChromeWebUI",
+    "WebUIOmniboxPopup",
+    "GlobalMediaControls",
+    "LiveCaption",
+    "InterestFeedContentSuggestions",
+    "LensOverlay",
+    "SidePanelPinning",
+    "TabSearchFuzzySearch",
+];
 
 #[derive(Clone, Debug)]
 pub struct ChromiumConfig {
@@ -42,6 +59,8 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         format!("--window-size={},{}", cfg.width, cfg.height),
         "--restore-last-session".into(),
     ];
+    let mut disable_features: Vec<String> = Vec::new();
+    let mut enable_features: Vec<String> = Vec::new();
     if cfg.opts.low_memory {
         args.extend([
             "--disable-component-update".into(),
@@ -49,6 +68,7 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--disable-default-apps".into(),
             "--disable-domain-reliability".into(),
             "--disable-breakpad".into(),
+            "--disable-crash-reporter".into(),
             "--disable-background-networking".into(),
             "--metrics-recording-only".into(),
             "--media-cache-size=1048576".into(),
@@ -56,14 +76,24 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--disable-client-side-phishing-detection".into(),
             "--disable-speech-api".into(),
             "--disable-gpu-shader-disk-cache".into(),
-            format!("--disable-features={LOW_MEM_FEATURES}"),
+            "--enable-low-end-device-mode".into(),
         ]);
+        for feat in LOW_MEM_FEATURES {
+            push_unique(&mut disable_features, feat);
+        }
+        let mut js_flags = Vec::new();
         if cfg.opts.max_old_space_mb > 0 {
-            args.push(format!(
-                "--js-flags=--max-old-space-size={}",
+            js_flags.push(format!(
+                "--max-old-space-size={}",
                 cfg.opts.max_old_space_mb
             ));
         }
+        js_flags.extend([
+            "--max-semi-space-size=2".into(),
+            "--optimize-for-size".into(),
+            "--flush-baseline-code".into(),
+        ]);
+        args.push(format!("--js-flags={}", js_flags.join(" ")));
         if cfg.opts.disk_cache_mb > 0 {
             args.push(format!(
                 "--disk-cache-size={}",
@@ -81,14 +111,49 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         args.push("--disable-gpu".into());
         args.push("--disable-software-rasterizer".into());
     }
-    args.extend(
-        cfg.opts
-            .extra_args
-            .iter()
-            .filter(|arg| is_allowed_extra_arg(arg))
-            .cloned(),
-    );
+    if cfg.opts.ultra_compact {
+        push_unique(&mut enable_features, "NetworkServiceInProcess2");
+        args.push("--in-process-gpu".into());
+    }
+    let mut passthrough = Vec::new();
+    for arg in cfg
+        .opts
+        .extra_args
+        .iter()
+        .filter(|a| is_allowed_extra_arg(a))
+    {
+        if let Some(list) = arg.strip_prefix("--disable-features=") {
+            extend_features(&mut disable_features, list);
+        } else if let Some(list) = arg.strip_prefix("--enable-features=") {
+            extend_features(&mut enable_features, list);
+        } else {
+            passthrough.push(arg.clone());
+        }
+    }
+    if !disable_features.is_empty() {
+        args.push(format!("--disable-features={}", disable_features.join(",")));
+    }
+    if !enable_features.is_empty() {
+        args.push(format!("--enable-features={}", enable_features.join(",")));
+    }
+    args.extend(passthrough);
+    if !cfg.profile.join("Default").join("Sessions").exists() {
+        args.push("about:blank".into());
+    }
     args
+}
+
+fn push_unique(target: &mut Vec<String>, feature: &str) {
+    let trimmed = feature.trim();
+    if !trimmed.is_empty() && !target.iter().any(|existing| existing == trimmed) {
+        target.push(trimmed.to_owned());
+    }
+}
+
+fn extend_features(target: &mut Vec<String>, csv: &str) {
+    for item in csv.split(',') {
+        push_unique(target, item);
+    }
 }
 
 fn is_allowed_extra_arg(arg: &str) -> bool {
@@ -100,65 +165,17 @@ fn is_allowed_extra_arg(arg: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+#[path = "args_tests.rs"]
+mod tests;
 
-    #[test]
-    fn builds_low_memory_args_and_drops_anti_throttling() {
-        let cfg = ChromiumConfig::with_defaults(
-            PathBuf::from("chromium"),
-            PathBuf::from("/tmp/p"),
-            ":0".into(),
-        );
-        let args = chromium_args(&cfg);
-        assert!(!args
-            .iter()
-            .any(|a| a == "--disable-background-timer-throttling"));
-        assert!(!args
-            .iter()
-            .any(|a| a == "--disable-backgrounding-occluded-windows"));
-        assert!(!args.iter().any(|a| a == "--disable-renderer-backgrounding"));
-        assert!(args.iter().any(|a| a == "--media-cache-size=1048576"));
-        assert!(args.iter().any(|a| a == "--no-pings"));
-        assert!(args
-            .iter()
-            .any(|a| a.contains("SpareRendererForSitePerProcess")));
-        assert!(args
-            .iter()
-            .any(|a| a == "--js-flags=--max-old-space-size=256"));
-        assert!(args.iter().any(|a| a == "--disk-cache-size=33554432"));
-        assert!(args.iter().any(|a| a == "--renderer-process-limit=2"));
-        assert!(!args.iter().any(|a| a == "--disable-gpu"));
-    }
-
-    #[test]
-    fn filters_forbidden_extra_args_and_supports_disable_gpu() {
-        let mut cfg = ChromiumConfig::with_defaults(
-            PathBuf::from("chromium"),
-            PathBuf::from("/tmp/p"),
-            ":0".into(),
-        );
-        cfg.opts.disable_gpu = true;
-        cfg.opts.extra_args = vec![
-            "--no-sandbox".into(),
-            "--enable-automation".into(),
-            "--remote-debugging-port=9222".into(),
-            "--headless=new".into(),
-            "--disable-blink-features=AutomationControlled".into(),
-            "--lang=es-ES".into(),
-        ];
-        let args = chromium_args(&cfg);
-        assert!(args.iter().any(|a| a == "--disable-gpu"));
-        assert!(args.iter().any(|a| a == "--disable-software-rasterizer"));
-        assert!(args.iter().any(|a| a == "--lang=es-ES"));
-        for banned in [
-            "--no-sandbox",
-            "--enable-automation",
-            "--remote-debugging-port=9222",
-            "--headless=new",
-            "--disable-blink-features=AutomationControlled",
-        ] {
-            assert!(!args.iter().any(|a| a == banned), "leaked {banned}");
-        }
-    }
+pub(super) fn malloc_env() -> Vec<(&'static str, String)> {
+    [
+        ("MALLOC_ARENA_MAX", "2"),
+        ("MALLOC_TRIM_THRESHOLD_", "65536"),
+        ("MALLOC_MMAP_THRESHOLD_", "65536"),
+        ("MALLOC_TOP_PAD_", "65536"),
+    ]
+    .into_iter()
+    .map(|(k, d)| (k, std::env::var(k).unwrap_or_else(|_| d.into())))
+    .collect()
 }
