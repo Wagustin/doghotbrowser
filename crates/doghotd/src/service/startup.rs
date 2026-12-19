@@ -34,7 +34,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     if let Some(parent) = settings.socket.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
+    let mut xvnc = doghot_x11::server::XvncServer::spawn(&doghot_x11::server::XvncConfig {
         display: settings.display.clone(),
         socket: settings.socket.clone(),
         width: settings.width,
@@ -42,10 +42,31 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         depth: 24,
     })
     .map_err(|error| format!("start Xvnc: {error:?}"))?;
-    let display = Arc::new(
-        doghot_x11::input::Display::connect(xvnc.display_name())
-            .map_err(|e| format!("connect Xvnc display {}: {e:?}", xvnc.display_name()))?,
-    );
+    let mut display_error = String::new();
+    let mut connected = None;
+    for _ in 0..50 {
+        match doghot_x11::input::Display::connect(xvnc.display_name()) {
+            Ok(d) => {
+                connected = Some(d);
+                break;
+            }
+            Err(error) => display_error = format!("{error:?}"),
+        }
+        if !xvnc.is_running() {
+            return Err(format!(
+                "Xvnc exited while initializing display {}: {display_error}",
+                xvnc.display_name()
+            )
+            .into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let display = Arc::new(connected.ok_or_else(|| {
+        format!(
+            "cannot connect to Xvnc display {} after 5 seconds: {display_error}",
+            xvnc.display_name()
+        )
+    })?);
     let mut browser = BrowserSupervisor::new(
         ChromiumConfig {
             binary: settings.chromium,
