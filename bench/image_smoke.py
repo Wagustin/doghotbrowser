@@ -67,6 +67,6 @@ else:
     result["restart_ok"] = False
 print(json.dumps(result, indent=2), flush=True)
 assert result["healthz"] == 200 and result["healthz_s"] < 60
-assert result["tools"] == 11 and result["view_ok"]
+assert result["tools"] == 12 and result["view_ok"]
 assert result["root_processes"] == 0 and not result["no_sandbox_flag"]
 assert result["restart_ok"]

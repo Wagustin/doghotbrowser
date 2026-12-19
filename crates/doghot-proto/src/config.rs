@@ -69,3 +69,11 @@ impl Default for HumanConfig {
         }
     }
 }
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VaultConfig {
+    pub file: Option<String>,
+    pub age_key: Option<String>,
+    pub command: Option<String>,
+}

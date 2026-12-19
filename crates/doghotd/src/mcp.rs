@@ -1,7 +1,8 @@
 use serde_json::{json, Value};
 
-pub const TOOL_NAMES: [&str; 11] = [
+pub const TOOL_NAMES: [&str; 12] = [
     "view", "move", "click", "drag", "scroll", "type", "key", "wait", "navigate", "tabs", "rest",
+    "secrets",
 ];
 
 pub fn tools() -> Vec<Value> {
@@ -53,6 +54,11 @@ pub fn tools() -> Vec<Value> {
             json!({"operation":{"type":"string"},"id":{"type":"string"},"answer":{"type":"string"}}),
             &["operation"][..],
         ),
+        (
+            "secrets",
+            json!({"operation":{"type":"string","enum":["list","fill"]},"id":{"type":"string"},"field":{"type":"string","enum":["username","password","totp"]}}),
+            &["operation"][..],
+        ),
     ];
     definitions.into_iter().map(|(name, properties, required)| json!({
         "name":name, "description":description(name),
@@ -73,6 +79,7 @@ fn description(name: &str) -> &'static str {
         "navigate" => "Navigate the current tab to a URL.",
         "tabs" => "List tabs, activate a tab, or close a tab by index.",
         "rest" => "Check rest status or answer a pending proposal with keep or close.",
+        "secrets" => "List safe credential metadata or blind-fill username/password/totp into the focused field when the active tab origin matches. Secrets are never returned.",
         _ => "",
     }
 }
@@ -120,7 +127,7 @@ mod tests {
     #[test]
     fn exact_tool_contract_and_schema_shape() {
         let listed = tools();
-        assert_eq!(listed.len(), 11);
+        assert_eq!(listed.len(), 12);
         assert_eq!(
             listed
                 .iter()

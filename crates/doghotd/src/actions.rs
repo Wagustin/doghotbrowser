@@ -3,6 +3,8 @@ use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 
 mod input;
+mod secrets;
+mod target;
 pub mod view;
 
 pub use view::ViewCache;
@@ -16,17 +18,19 @@ pub enum ActionOutput {
     },
 }
 
-pub async fn run(
-    cdp: &doghot_cdp::CdpClient,
-    session: &str,
-    display: &Arc<doghot_x11::input::Display>,
-    cache: &ViewCache,
-    pace: Pace,
-    name: &str,
-    args: &Value,
-) -> Result<ActionOutput, String> {
+pub struct ActionCtx<'a> {
+    pub cdp: &'a doghot_cdp::CdpClient,
+    pub session: &'a str,
+    pub display: &'a Arc<doghot_x11::input::Display>,
+    pub cache: &'a ViewCache,
+    pub pace: Pace,
+    pub vault: &'a Arc<crate::vault::Vault>,
+}
+
+pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<ActionOutput, String> {
+    let (cdp, session, display, pace) = (ctx.cdp, ctx.session, ctx.display, ctx.pace);
     match name {
-        "view" => view::handle_view(cdp, session, display, cache, args).await,
+        "view" => view::handle_view(cdp, session, display, ctx.cache, args).await,
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
             cdp.call(Some(session), "Page.navigate", json!({"url": url}))
@@ -51,7 +55,7 @@ pub async fn run(
             Ok(ActionOutput::Text(format!("waited {ms}ms")))
         }
         "move" | "click" | "drag" => {
-            input::click_or_drag(cdp, session, display, cache, pace, name, args)
+            input::click_or_drag(cdp, session, display, ctx.cache, pace, name, args)
                 .await
                 .map(ActionOutput::Text)
         }
@@ -76,6 +80,9 @@ pub async fn run(
             )))
         }
         "rest" => handle_rest(cdp, args).await.map(ActionOutput::Text),
+        "secrets" => secrets::handle_secrets(cdp, display, ctx.vault, args)
+            .await
+            .map(ActionOutput::Text),
         _ => Err("unknown tool".into()),
     }
 }
@@ -133,7 +140,7 @@ async fn handle_rest(cdp: &doghot_cdp::CdpClient, args: &Value) -> Result<String
 
 #[cfg(test)]
 mod tests {
-    use super::input::{parse_id, parse_xy};
+    use super::target::{parse_id, parse_xy};
 
     #[test]
     fn parses_xy_and_element_id_targets() {

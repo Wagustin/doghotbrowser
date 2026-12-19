@@ -7,7 +7,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 AGENT_TOKEN = "wave8-agent"
-EXPECTED_TOOLS = 11
+EXPECTED_TOOLS = 12
 
 
 def describe(error):

@@ -23,6 +23,7 @@ pub(super) struct AppState {
     pub display: Arc<doghot_x11::input::Display>,
     pub view_cache: ViewCache,
     pub pace: Pace,
+    pub vault: Arc<crate::vault::Vault>,
     pub tokens: Tokens,
     pub rfb: RfbHub,
     pub socket: std::path::PathBuf,
@@ -96,17 +97,15 @@ pub(super) async fn mcp_handler(
         crate::rest_runtime::set_chromium_pid(live.pid as i32);
         (live.cdp.clone(), live.session.clone())
     };
-    let result = match crate::actions::run(
-        &cdp,
-        &session,
-        &state.display,
-        &state.view_cache,
-        state.pace,
-        name,
-        &args,
-    )
-    .await
-    {
+    let ctx = crate::actions::ActionCtx {
+        cdp: &cdp,
+        session: &session,
+        display: &state.display,
+        cache: &state.view_cache,
+        pace: state.pace,
+        vault: &state.vault,
+    };
+    let result = match crate::actions::run(&ctx, name, &args).await {
         Ok(ActionOutput::Text(text)) => tool_text_result(id, text),
         Ok(ActionOutput::Image {
             data_b64,

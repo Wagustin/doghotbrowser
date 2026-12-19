@@ -21,12 +21,12 @@ docker run -d --name doghot \
 Open `http://127.0.0.1:7300/` for the human viewer. Connect an MCP client to
 `http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
 
-## MCP tools (11)
+## MCP tools (12)
 
 - **Eyes:** `view` (`mode`: `"full"` default text view, `"delta"` diff since
   last view, `"screenshot"` JPEG image; optional `budget`).
 - **Hands:** `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`,
-  `navigate`, `tabs`, `rest`.
+  `navigate`, `tabs`, `rest`, `secrets`.
   Coordinate targets (`"x,y"`) skip extra snapshots; element IDs (`"#12"`) use
   the cached view before falling back to capture. Every action returns compact
   feedback with the pointer location.
@@ -47,6 +47,23 @@ Core variables (also configurable via TOML):
 `/status` exposes health, rest/hibernation state, and memory counters
 (`rss_mb`, `pss_mb`, `cgroup_mb`, `process_count`). `/healthz` returns `200`
 even during graceful hibernation so container healthchecks stay green.
+
+
+## Secrets (Blind Origin-Locked Fill)
+
+The `secrets` tool (`operation: "list" | "fill"`) lets agents authenticate
+without ever reading secret values. Credentials are locked to exact canonical
+origins (`https://host[:port]`); `about:`, `data:`, `file:`, `javascript:`, and
+look-alike domains (e.g. `github.com.evil.com`) are rejected before touching X11.
+`<input type="password">` values are masked as `••••••` in `view`.
+
+Configure one or both providers:
+
+- `DOGHOT_VAULT_FILE` (+ optional `DOGHOT_VAULT_AGE_KEY` for `.age` files
+  decrypted in memory via `age -d`)
+- `DOGHOT_VAULT_CMD` — external CLI adapter (1Password `op`, Bitwarden `bw`,
+  `pass`, or an external vault) receiving `DOGHOT_VAULT_OP=list|get`,
+  `DOGHOT_CREDENTIAL_ID`, and `DOGHOT_CREDENTIAL_FIELD`.
 
 ## License
 

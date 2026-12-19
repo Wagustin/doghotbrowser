@@ -161,4 +161,4 @@ pub struct ProposedTab {
 mod config;
 mod render;
 
-pub use config::{ChromiumConfig, Config, HumanConfig};
+pub use config::{ChromiumConfig, Config, HumanConfig, VaultConfig};

@@ -1,4 +1,4 @@
-use doghot_proto::{ChromiumConfig, Config, HumanConfig};
+use doghot_proto::{ChromiumConfig, Config, HumanConfig, VaultConfig};
 use serde::Deserialize;
 use std::{error::Error, path::PathBuf};
 
@@ -21,6 +21,7 @@ pub(super) struct Settings {
     pub rest: Config,
     pub browser: ChromiumConfig,
     pub human: HumanConfig,
+    pub vault: VaultConfig,
 }
 
 impl Default for Settings {
@@ -40,6 +41,7 @@ impl Default for Settings {
             rest: Config::default(),
             browser: ChromiumConfig::default(),
             human: HumanConfig::default(),
+            vault: VaultConfig::default(),
         }
     }
 }
@@ -104,6 +106,15 @@ fn apply_environment(
     set_path(&mut settings.chromium, get("DOGHOT_CHROMIUM"));
     set_string(&mut settings.display, get("DOGHOT_DISPLAY"));
     set_path(&mut settings.socket, get("DOGHOT_RFB_SOCKET"));
+    if let Some(v) = get("DOGHOT_VAULT_FILE") {
+        settings.vault.file = Some(v);
+    }
+    if let Some(v) = get("DOGHOT_VAULT_AGE_KEY") {
+        settings.vault.age_key = Some(v);
+    }
+    if let Some(v) = get("DOGHOT_VAULT_CMD") {
+        settings.vault.command = Some(v);
+    }
     Ok(())
 }
 

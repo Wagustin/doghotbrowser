@@ -132,7 +132,13 @@ pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<Te
                         height: (h * geometry.zoom).round() as u32,
                     },
                     states: Vec::new(),
-                    value: (!value_text.is_empty()).then_some(value_text),
+                    value: if tag.eq_ignore_ascii_case("input")
+                        && attr(attrs, strings, "type").eq_ignore_ascii_case("password")
+                    {
+                        (!value_text.is_empty()).then(|| "••••••".to_owned())
+                    } else {
+                        (!value_text.is_empty()).then_some(value_text)
+                    },
                 },
             ));
         }
@@ -149,3 +155,7 @@ pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<Te
         .collect();
     (elements, text)
 }
+
+#[cfg(test)]
+#[path = "snapshot_tests.rs"]
+mod tests;

@@ -9,6 +9,7 @@ mod rest_runtime;
 mod rfb;
 mod service;
 mod supervisor;
+mod vault;
 mod vnc;
 mod web;
 

@@ -111,6 +111,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             display,
             view_cache: crate::actions::ViewCache::default(),
             pace: doghot_human::Pace::parse(&settings.human.pace),
+            vault: Arc::new(crate::vault::Vault::from_config(&settings.vault)),
             tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
             rfb,
             socket: settings.socket,

@@ -1,46 +1,13 @@
-use super::view::ViewCache;
+use super::{
+    target::{lookup_element, next_seed, parse_id, parse_xy},
+    view::ViewCache,
+};
 use crate::service::CdpAdapter;
 use doghot_human::{
     mouse_path_with_pace, scroll_plan, typing_plan, typing_plan_with_pace, Pace, Point,
 };
-use doghot_proto::View;
 use serde_json::Value;
-use std::{
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc,
-    },
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
-
-static SEED_COUNTER: AtomicU64 = AtomicU64::new(1);
-
-pub(super) fn next_seed() -> u64 {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .subsec_nanos() as u64;
-    let seq = SEED_COUNTER.fetch_add(1, Ordering::Relaxed);
-    nanos ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1
-}
-
-pub(super) fn parse_xy(target: &str) -> Result<Option<(i32, i32)>, String> {
-    let Some((x, y)) = target.split_once(',') else {
-        return Ok(None);
-    };
-    Ok(Some((
-        x.trim().parse().map_err(|_| "invalid x coordinate")?,
-        y.trim().parse().map_err(|_| "invalid y coordinate")?,
-    )))
-}
-
-pub(super) fn parse_id(target: &str) -> Result<u32, String> {
-    target
-        .trim()
-        .trim_start_matches('#')
-        .parse::<u32>()
-        .map_err(|_| "target must be #id or x,y".into())
-}
+use std::{sync::Arc, time::Duration};
 
 pub(super) async fn resolve_target(
     target: &str,
@@ -63,14 +30,6 @@ pub(super) async fn resolve_target(
         .map_err(|e| e.to_string())?;
     cache.store(view.clone()).await;
     lookup_element(&view, id).ok_or_else(|| "element not found in current view".into())
-}
-
-fn lookup_element(view: &View, id: u32) -> Option<(i32, i32, String)> {
-    let el = view.elements.iter().find(|e| e.id == id)?;
-    let x = el.rect.x + el.rect.width as i32 / 2;
-    let y = el.rect.y + el.rect.height as i32 / 2;
-    let label = format!("#{} {} {:?}", el.id, el.role, el.name);
-    Some((x, y, label))
 }
 
 pub(super) async fn move_pointer(
@@ -163,12 +122,23 @@ pub(super) async fn scroll_and_type(
         return Ok(format!("scrolled {dx},{dy} at ({px},{py})"));
     }
     let text = args["text"].as_str().ok_or("text is required")?;
+    let count = type_text(display, text, pace, args["wpm"].as_u64().map(|w| w as u32)).await?;
+    let (px, py) = display.pointer();
+    Ok(format!("typed {count} chars | pointer=({px},{py})"))
+}
+
+pub(super) async fn type_text(
+    display: &Arc<doghot_x11::input::Display>,
+    text: &str,
+    pace: Pace,
+    wpm: Option<u32>,
+) -> Result<usize, String> {
     if display.pointer().1 < 100 {
         display.move_to(640, 450);
     }
     display.focus_under_pointer();
-    let plan = match args["wpm"].as_u64() {
-        Some(wpm) => typing_plan(text, wpm as u32, next_seed()),
+    let plan = match wpm {
+        Some(w) => typing_plan(text, w, next_seed()),
         None => typing_plan_with_pace(text, next_seed(), pace),
     };
     let mut prev_up = 0_u32;
@@ -187,6 +157,5 @@ pub(super) async fn scroll_and_type(
             .map_err(|e| format!("cannot type U+{:04X}: {e:?}", ev.ch as u32))?;
         prev_up = ev.down_ms.saturating_add(ev.hold_ms);
     }
-    let (px, py) = display.pointer();
-    Ok(format!("typed {} chars | pointer=({px},{py})", plan.len()))
+    Ok(plan.len())
 }
