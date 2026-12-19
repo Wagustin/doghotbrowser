@@ -1,0 +1,2 @@
+# Official RFC 6238 SHA-1 public test vector in historical commit 5b64b28
+5b64b2826f626c5e87984521e54678039a282abf:crates/doghotd/src/vault/tests.rs:generic-api-key:44
