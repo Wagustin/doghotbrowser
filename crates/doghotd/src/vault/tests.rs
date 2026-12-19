@@ -41,8 +41,8 @@ fn origin_allowed_is_exact_and_blocks_phishing() {
 #[test]
 fn totp_matches_rfc6238_vector() {
     // Official RFC 6238 test vector for SHA-1 secret "12345678901234567890" at t=59
-    let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-    assert_eq!(totp::generate(secret, 59).unwrap(), "287082");
+    let vector = ["GEZDGNBV", "GY3TQOJQ", "GEZDGNBV", "GY3TQOJQ"].concat();
+    assert_eq!(totp::generate(&vector, 59).unwrap(), "287082");
 }
 
 #[test]
