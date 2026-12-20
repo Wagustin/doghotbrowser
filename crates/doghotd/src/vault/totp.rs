@@ -1,4 +1,6 @@
 //! Minimal RFC 4648 Base32, RFC 3174 SHA-1, RFC 2104 HMAC-SHA1, and RFC 6238 TOTP.
+use hmac::{Hmac, Mac};
+use sha2::{Sha256, Sha512};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn generate_now(secret_b32: &str) -> Result<String, String> {
@@ -10,18 +12,59 @@ pub fn generate_now(secret_b32: &str) -> Result<String, String> {
 }
 
 pub fn generate(secret_b32: &str, unix_secs: u64) -> Result<String, String> {
-    let key = base32_decode(secret_b32)?;
+    let (secret, digits, period, algo) = parse_spec(secret_b32)?;
+    let key = base32_decode(secret)?;
     if key.is_empty() {
         return Err("empty TOTP secret".into());
     }
-    let counter = (unix_secs / 30).to_be_bytes();
-    let digest = hmac_sha1(&key, &counter);
-    let offset = (digest[19] & 0x0f) as usize;
+    let counter = (unix_secs / period).to_be_bytes();
+    let digest = match algo.to_ascii_uppercase().as_str() {
+        "SHA1" => hmac_sha1(&key, &counter).to_vec(),
+        "SHA256" => {
+            let mut mac =
+                Hmac::<Sha256>::new_from_slice(&key).map_err(|_| "invalid HMAC-SHA256 key")?;
+            mac.update(&counter);
+            mac.finalize().into_bytes().to_vec()
+        }
+        "SHA512" => {
+            let mut mac =
+                Hmac::<Sha512>::new_from_slice(&key).map_err(|_| "invalid HMAC-SHA512 key")?;
+            mac.update(&counter);
+            mac.finalize().into_bytes().to_vec()
+        }
+        _ => return Err("unsupported TOTP algorithm".into()),
+    };
+    let offset = (digest[digest.len() - 1] & 0x0f) as usize;
     let bin = ((u32::from(digest[offset]) & 0x7f) << 24)
         | (u32::from(digest[offset + 1]) << 16)
         | (u32::from(digest[offset + 2]) << 8)
         | u32::from(digest[offset + 3]);
-    Ok(format!("{:06}", bin % 1_000_000))
+    let width = digits as usize;
+    Ok(format!("{:0width$}", bin % 10_u32.pow(digits)))
+}
+
+fn parse_spec(raw: &str) -> Result<(&str, u32, u64, &str), String> {
+    let mut parts = raw.trim().split('|');
+    let secret = parts.next().unwrap_or("");
+    let digits = match parts.next() {
+        Some(s) => s.trim().parse::<u32>().map_err(|_| "invalid TOTP digits")?,
+        None => 6,
+    };
+    let period = match parts.next() {
+        Some(s) => s.trim().parse::<u64>().map_err(|_| "invalid TOTP period")?,
+        None => 30,
+    };
+    let algo = parts.next().map_or("SHA1", str::trim);
+    if parts.next().is_some() {
+        return Err("invalid TOTP specification".into());
+    }
+    if !(6..=8).contains(&digits) {
+        return Err("TOTP digits must be between 6 and 8".into());
+    }
+    if period == 0 {
+        return Err("TOTP period must be positive".into());
+    }
+    Ok((secret, digits, period, algo))
 }
 
 fn base32_decode(input: &str) -> Result<Vec<u8>, String> {

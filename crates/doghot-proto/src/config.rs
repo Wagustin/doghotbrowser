@@ -80,4 +80,5 @@ pub struct VaultConfig {
     pub file: Option<String>,
     pub age_key: Option<String>,
     pub command: Option<String>,
+    pub hermes_dir: Option<String>,
 }

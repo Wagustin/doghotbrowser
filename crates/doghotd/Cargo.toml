@@ -28,6 +28,11 @@ async-trait.workspace = true
 futures-util = "0.3"
 tokio-tungstenite = "0.28"
 boa_engine = { version = "0.20", optional = true }
+aes = "0.8"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["alloc"] }
+hmac = "0.12"
+sha2 = "0.10"
 
 [[bin]]
 name = "doghot"

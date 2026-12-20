@@ -130,6 +130,9 @@ fn apply_environment(
     if let Some(v) = get("DOGHOT_VAULT_CMD") {
         settings.vault.command = Some(v);
     }
+    if let Some(v) = get("DOGHOT_VAULT_HERMES_DIR") {
+        settings.vault.hermes_dir = Some(v);
+    }
     Ok(())
 }
 
