@@ -48,9 +48,11 @@ pub(super) fn arg_obj(val: Option<&JsValue>, ctx: &mut Context) -> JsResult<Valu
     match val {
         None => Ok(json!({})),
         Some(v) if v.is_undefined() || v.is_null() => Ok(json!({})),
-        Some(v) => v
-            .to_json(ctx)
-            .map_err(|e| JsNativeError::typ().with_message(format!("bad args: {e}")).into()),
+        Some(v) => v.to_json(ctx).map_err(|e| {
+            JsNativeError::typ()
+                .with_message(format!("bad args: {e}"))
+                .into()
+        }),
     }
 }
 
@@ -61,8 +63,11 @@ pub(super) fn arg_locator(val: &JsValue, ctx: &mut Context) -> JsResult<Value> {
     if val.is_undefined() || val.is_null() {
         return Ok(json!({}));
     }
-    val.to_json(ctx)
-        .map_err(|e| JsNativeError::typ().with_message(format!("bad locator: {e}")).into())
+    val.to_json(ctx).map_err(|e| {
+        JsNativeError::typ()
+            .with_message(format!("bad locator: {e}"))
+            .into()
+    })
 }
 
 pub(super) fn arg_target(val: &JsValue) -> String {
@@ -105,7 +110,10 @@ pub(super) fn build_recipes(ctx: &mut Context) -> JsObject {
         )
         .function(
             NativeFunction::from_fn_ptr(|_, a, _| {
-                let raw = call_raw("recipes_get", json!({"name": arg_str(a.get_or_undefined(0))}))?;
+                let raw = call_raw(
+                    "recipes_get",
+                    json!({"name": arg_str(a.get_or_undefined(0))}),
+                )?;
                 Ok(js_string!(raw).into())
             }),
             js_string!("get"),

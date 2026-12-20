@@ -106,7 +106,10 @@ mod tests {
 
         let locked = Tokens::new("agent-secret", "human-secret");
         assert_eq!(locked.authorize_human(None), Err(401));
-        assert_eq!(locked.authorize_human(Some("Bearer agent-secret")), Err(403));
+        assert_eq!(
+            locked.authorize_human(Some("Bearer agent-secret")),
+            Err(403)
+        );
         assert_eq!(locked.authorize_human(Some("Bearer human-secret")), Ok(()));
     }
 }

@@ -81,18 +81,36 @@ pub async fn wait_settle(
 }
 
 pub async fn wait_actionable(
-    cache: &ViewCache, cdp: &CdpClient, session: &str, loc: &Locator, timeout_ms: u64,
+    cache: &ViewCache,
+    cdp: &CdpClient,
+    session: &str,
+    loc: &Locator,
+    timeout_ms: u64,
+    strict: bool,
 ) -> Result<(View, Element), String> {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(200, 30_000));
     let mut prev: Option<(u32, i32, i32, Instant)> = None;
     loop {
         let view = cache.capture(cdp, session).await?;
         let now = Instant::now();
-        prev = match select::resolve_one(&view, loc).ok().filter(|e| e.rect.width > 0 && e.rect.height > 0) {
+        let resolved = if strict {
+            match select::resolve_strict(&view, loc) {
+                Err(e) if e.contains("ambiguous locator") => return Err(e),
+                other => other,
+            }
+        } else {
+            select::resolve_one(&view, loc)
+        };
+        prev = match resolved
+            .ok()
+            .filter(|e| e.rect.width > 0 && e.rect.height > 0)
+        {
             Some(el) => {
                 let pos = (el.id, el.rect.x, el.rect.y);
                 if let Some((pid, px, py, pt)) = prev {
-                    if (pid, px, py) == pos && now.saturating_duration_since(pt) >= Duration::from_millis(80) {
+                    if (pid, px, py) == pos
+                        && now.saturating_duration_since(pt) >= Duration::from_millis(80)
+                    {
                         let found = el.clone();
                         cache.store(view.clone()).await;
                         return Ok((view, found));
@@ -114,7 +132,11 @@ pub async fn wait_actionable(
 }
 
 pub async fn wait_for_cond(
-    cache: &ViewCache, cdp: &CdpClient, session: &str, cond: &Value, timeout_ms: u64,
+    cache: &ViewCache,
+    cdp: &CdpClient,
+    session: &str,
+    cond: &Value,
+    timeout_ms: u64,
 ) -> Result<Value, String> {
     let url_inc = cond["urlIncludes"].as_str().filter(|s| !s.is_empty());
     let gone_loc = cond.get("gone").and_then(Locator::from_value);
@@ -134,7 +156,10 @@ pub async fn wait_for_cond(
             cache.store(view).await;
             return Ok(json!({"matched": "url", "url": url}));
         }
-        if gone_loc.as_ref().is_some_and(|loc| select::match_all(&view, loc).is_empty()) {
+        if gone_loc
+            .as_ref()
+            .is_some_and(|loc| select::match_all(&view, loc).is_empty())
+        {
             let url = view.url.clone();
             cache.store(view).await;
             return Ok(json!({"matched": "gone", "url": url}));
@@ -148,7 +173,10 @@ pub async fn wait_for_cond(
                 cache.store(view).await;
                 return Ok(out);
             }
-            if let Some(tb) = text_needle.as_deref().and_then(|q| view.text.iter().find(|t| t.text.to_lowercase().contains(q))) {
+            if let Some(tb) = text_needle
+                .as_deref()
+                .and_then(|q| view.text.iter().find(|t| t.text.to_lowercase().contains(q)))
+            {
                 let out = json!({"matched": "text", "text": tb.text, "role": tb.role});
                 cache.store(view).await;
                 return Ok(out);

@@ -10,37 +10,27 @@ use crate::{
 };
 use doghot_human::Pace;
 use serde_json::{json, Value};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Instant};
 use tokio::sync::{mpsc, oneshot};
 
 pub const READ_ONLY_TOOLS: &[&str] = &[
-    "view", "view_json", "url", "title", "read", "find", "find_all", "wait_for",
-    "tabs_list", "secrets_list", "rest_status", "audit_list",
-    "recipes_list", "recipes_get",
+    "view",
+    "view_json",
+    "url",
+    "title",
+    "read",
+    "find",
+    "find_all",
+    "wait_for",
+    "tabs_list",
+    "secrets_list",
+    "rest_status",
+    "audit_list",
+    "recipes_list",
+    "recipes_get",
 ];
 
-#[derive(Clone, Copy)]
-pub struct ScriptLimits {
-    pub max_calls: usize,
-    pub timeout: Duration,
-    pub max_output_bytes: usize,
-}
-
-impl ScriptLimits {
-    pub fn from_env() -> Self {
-        let max_calls = env_usize("DOGHOT_MAX_SCRIPT_CALLS", 32, 1, 100);
-        let secs = env_usize("DOGHOT_SCRIPT_TIMEOUT_SECS", 60, 1, 300) as u64;
-        let max_output_bytes = env_usize("DOGHOT_MAX_OUTPUT_BYTES", 262_144, 4096, 1_048_576);
-        Self {
-            max_calls,
-            timeout: Duration::from_secs(secs),
-            max_output_bytes,
-        }
-    }
-}
+pub use super::mode::ScriptLimits;
 
 pub struct BridgeEnv {
     pub browser: BrowserHandle,
@@ -183,12 +173,4 @@ pub(super) async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Resul
         ActionOutput::Text(t) => Ok(t),
         ActionOutput::Image { summary, .. } => Ok(summary),
     }
-}
-
-fn env_usize(name: &str, default: usize, min: usize, max: usize) -> usize {
-    std::env::var(name)
-        .ok()
-        .and_then(|v| v.trim().parse::<usize>().ok())
-        .filter(|v| (min..=max).contains(v))
-        .unwrap_or(default)
 }

@@ -141,14 +141,16 @@ mod tests {
         assert!(!gate.needs_click_approval("https://example.com", "Buscar"));
 
         let g1 = gate.clone();
-        let h1 = tokio::spawn(async move { g1.request("click", "https://x.test", "Eliminar").await });
+        let h1 =
+            tokio::spawn(async move { g1.request("click", "https://x.test", "Eliminar").await });
         tokio::time::sleep(Duration::from_millis(15)).await;
         let id1 = gate.pending()[0].id.clone();
         assert!(gate.resolve(&id1, true));
         assert!(h1.await.unwrap().is_ok());
 
         let g2 = gate.clone();
-        let h2 = tokio::spawn(async move { g2.request("click", "https://x.test", "Eliminar").await });
+        let h2 =
+            tokio::spawn(async move { g2.request("click", "https://x.test", "Eliminar").await });
         tokio::time::sleep(Duration::from_millis(15)).await;
         let id2 = gate.pending()[0].id.clone();
         assert!(gate.resolve(&id2, false));

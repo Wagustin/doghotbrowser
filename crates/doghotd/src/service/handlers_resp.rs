@@ -1,5 +1,7 @@
+use super::AppState;
 use crate::auth::Tokens;
 use axum::{
+    extract::{ws::WebSocketUpgrade, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -45,6 +47,70 @@ pub(super) fn human_cookie_response(headers: &HeaderMap, tokens: &Tokens, body: 
         }
     }
     response
+}
+
+pub(in crate::service) async fn vnc_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    websocket: WebSocketUpgrade,
+) -> impl IntoResponse {
+    let auth = human_auth_header(&headers);
+    match state.tokens.authorize_human(auth.as_deref()) {
+        Ok(()) => {
+            if let Err(err) =
+                crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await
+            {
+                return (StatusCode::SERVICE_UNAVAILABLE, err).into_response();
+            }
+            let (socket, hub) = (state.socket, state.rfb.clone());
+            websocket
+                .on_upgrade(move |stream| async move {
+                    let _ = crate::vnc::proxy(stream, socket.to_str().unwrap_or(""), hub).await;
+                })
+                .into_response()
+        }
+        Err(403) => StatusCode::FORBIDDEN.into_response(),
+        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
+pub(in crate::service) async fn watch_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    human_cookie_response(&headers, &state.tokens, json!({"watching": true}))
+}
+
+pub(in crate::service) async fn control_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let auth = human_auth_header(&headers);
+    match state.tokens.authorize_human(auth.as_deref()) {
+        Ok(()) => {}
+        Err(403) => return StatusCode::FORBIDDEN.into_response(),
+        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
+    }
+    let id = state.rfb.take_or_refresh_control();
+    human_cookie_response(
+        &headers,
+        &state.tokens,
+        json!({"controller_id": id, "human_in_control": true}),
+    )
+}
+
+pub(in crate::service) async fn release_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let auth = human_auth_header(&headers);
+    match state.tokens.authorize_human(auth.as_deref()) {
+        Ok(()) => {}
+        Err(403) => return StatusCode::FORBIDDEN.into_response(),
+        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
+    }
+    let released = state.rfb.release_any();
+    Json(json!({"released": released, "human_in_control": false})).into_response()
 }
 
 pub(super) fn tool_text_result(id: Value, text: String) -> Value {

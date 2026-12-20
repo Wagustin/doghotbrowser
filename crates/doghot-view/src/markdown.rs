@@ -100,7 +100,12 @@ mod tests {
     }
 
     fn blk(role: &str, text: &str) -> TextBlock {
-        TextBlock { x: 0, y: 0, role: role.into(), text: text.into() }
+        TextBlock {
+            x: 0,
+            y: 0,
+            role: role.into(),
+            text: text.into(),
+        }
     }
 
     #[test]

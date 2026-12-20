@@ -24,12 +24,18 @@ fn store_path() -> PathBuf {
 
 fn validate_name(name: &str) -> Result<(), String> {
     let ok = (1..=64).contains(&name.len())
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-    ok.then_some(()).ok_or_else(|| "invalid recipe name: use 1..=64 ASCII [a-zA-Z0-9_-]".into())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    ok.then_some(())
+        .ok_or_else(|| "invalid recipe name: use 1..=64 ASCII [a-zA-Z0-9_-]".into())
 }
 
 fn now_ts() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn load_at(path: &Path) -> Result<BTreeMap<String, Entry>, String> {
@@ -45,7 +51,10 @@ fn write_at(path: &Path, map: &BTreeMap<String, Entry>) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("recipes mkdir error: {e}"))?;
     }
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let tmp = path.with_extension(format!("json.tmp.{nanos}"));
     let body = serde_json::to_vec_pretty(map).map_err(|e| e.to_string())?;
     let res = fs::File::create(&tmp).and_then(|mut f| {
@@ -68,14 +77,24 @@ fn list_at(path: &Path) -> Result<Vec<Value>, String> {
 
 fn get_at(path: &Path, name: &str) -> Result<String, String> {
     validate_name(name)?;
-    load_at(path)?.get(name).map(|e| e.code.clone()).ok_or_else(|| format!("recipe not found: {name}"))
+    load_at(path)?
+        .get(name)
+        .map(|e| e.code.clone())
+        .ok_or_else(|| format!("recipe not found: {name}"))
 }
 
 fn save_at(path: &Path, name: &str, code: &str, desc: &str) -> Result<Value, String> {
     validate_name(name)?;
     let mut map = load_at(path)?;
     let updated_ts = now_ts();
-    map.insert(name.to_owned(), Entry { code: code.to_owned(), desc: desc.to_owned(), updated_ts });
+    map.insert(
+        name.to_owned(),
+        Entry {
+            code: code.to_owned(),
+            desc: desc.to_owned(),
+            updated_ts,
+        },
+    );
     write_at(path, &map)?;
     Ok(json!({"saved": name, "desc": desc, "updated_ts": updated_ts}))
 }
@@ -84,14 +103,24 @@ fn delete_at(path: &Path, name: &str) -> Result<Value, String> {
     validate_name(name)?;
     let mut map = load_at(path)?;
     let deleted = map.remove(name).is_some();
-    if deleted { write_at(path, &map)?; }
+    if deleted {
+        write_at(path, &map)?;
+    }
     Ok(json!({"deleted": deleted, "name": name}))
 }
 
-pub fn list() -> Result<Vec<Value>, String> { list_at(&store_path()) }
-pub fn get(name: &str) -> Result<String, String> { get_at(&store_path(), name) }
-pub fn save(name: &str, code: &str, desc: &str) -> Result<Value, String> { save_at(&store_path(), name, code, desc) }
-pub fn delete(name: &str) -> Result<Value, String> { delete_at(&store_path(), name) }
+pub fn list() -> Result<Vec<Value>, String> {
+    list_at(&store_path())
+}
+pub fn get(name: &str) -> Result<String, String> {
+    get_at(&store_path(), name)
+}
+pub fn save(name: &str, code: &str, desc: &str) -> Result<Value, String> {
+    save_at(&store_path(), name, code, desc)
+}
+pub fn delete(name: &str) -> Result<Value, String> {
+    delete_at(&store_path(), name)
+}
 
 #[cfg(test)]
 mod tests {
@@ -99,7 +128,8 @@ mod tests {
 
     #[test]
     fn crud_and_name_validation() {
-        let p = std::env::temp_dir().join(format!("doghot_recipes_test_{}.json", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("doghot_recipes_test_{}.json", std::process::id()));
         let _ = fs::remove_file(&p);
         assert!(save_at(&p, "", "1", "").is_err());
         assert!(save_at(&p, "../evil", "1", "").is_err());

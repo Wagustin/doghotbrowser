@@ -99,7 +99,10 @@ pub fn redact_target(tool: &str, args: &Value) -> String {
             args["id"].as_str().unwrap_or(""),
             args["field"].as_str().unwrap_or("")
         ),
-        "type" => format!("{} chars", args["text"].as_str().unwrap_or("").chars().count()),
+        "type" => format!(
+            "{} chars",
+            args["text"].as_str().unwrap_or("").chars().count()
+        ),
         "query" | "execute" => format!("js ({}B)", args["code"].as_str().unwrap_or("").len()),
         "navigate" | "tabs" | "tabs_new" => args["url"]
             .as_str()
