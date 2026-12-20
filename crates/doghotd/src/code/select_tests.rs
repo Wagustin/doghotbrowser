@@ -14,6 +14,7 @@ fn el(id: u32, role: &str, name: &str) -> Element {
         },
         states: vec![],
         value: None,
+        href: None,
     }
 }
 
@@ -101,4 +102,25 @@ fn resolve_strict_disambiguates_multiple_matches() {
     assert_eq!(resolve_strict(&v, &by_nth).unwrap().id, 1);
     let by_name = Locator::from_value(&json!({"role": "textbox", "name": "City"})).unwrap();
     assert_eq!(resolve_strict(&v, &by_name).unwrap().id, 2);
+}
+
+#[test]
+fn popup_dismiss_without_cookie_ctx_skips_long_links() {
+    let v_no = view(
+        vec![
+            el(1, "link", "No gracias, lee la noticia completa..."),
+            el(2, "region", "NO GRACIAS"),
+        ],
+        None,
+    );
+    assert!(find_cookie_accept(&v_no).is_none());
+    let v_yes = view(
+        vec![
+            el(1, "link", "No gracias, lee la noticia completa..."),
+            el(2, "region", "NO GRACIAS"),
+            el(3, "button", "NO GRACIAS"),
+        ],
+        None,
+    );
+    assert_eq!(find_cookie_accept(&v_yes).map(|e| e.id), Some(3));
 }

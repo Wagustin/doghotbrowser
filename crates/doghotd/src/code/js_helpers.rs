@@ -172,6 +172,7 @@ doghot.waitForElement = function(sel, opts) {
 doghot.waitForNavigation = function(urlIncludes, opts) {
   return doghot.waitFor({ urlIncludes: urlIncludes || "" }, opts);
 };
+doghot.dismissPopups = function() { return doghot.dismissCookies(); };
 "#;
 
 pub(super) fn install_prelude(ctx: &mut Context) -> JsResult<()> {

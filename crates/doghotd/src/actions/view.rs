@@ -41,16 +41,28 @@ impl ViewCache {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
 
+    async fn capture_inner(
+        &self,
+        cdp: &doghot_cdp::CdpClient,
+        session: &str,
+        full_page: bool,
+    ) -> Result<View, String> {
+        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
+        let mut ids = self.ids.lock().await;
+        let fut =
+            doghot_view::capture_with_options(&adapter, None, self.next_id(), &mut ids, full_page);
+        tokio::time::timeout(std::time::Duration::from_secs(10), fut)
+            .await
+            .map_err(|_| "view capture timed out after 10s (page renderer busy)".to_owned())?
+            .map_err(|e| e.to_string())
+    }
+
     pub async fn capture(
         &self,
         cdp: &doghot_cdp::CdpClient,
         session: &str,
     ) -> Result<View, String> {
-        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
-        let mut ids = self.ids.lock().await;
-        doghot_view::capture_with_ids(&adapter, None, self.next_id(), &mut ids)
-            .await
-            .map_err(|e| e.to_string())
+        self.capture_inner(cdp, session, false).await
     }
 
     pub async fn capture_full_page(
@@ -58,12 +70,21 @@ impl ViewCache {
         cdp: &doghot_cdp::CdpClient,
         session: &str,
     ) -> Result<View, String> {
-        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
-        let mut ids = self.ids.lock().await;
-        doghot_view::capture_with_options(&adapter, None, self.next_id(), &mut ids, true)
-            .await
-            .map_err(|e| e.to_string())
+        self.capture_inner(cdp, session, true).await
     }
+}
+
+pub(super) fn detect_blocked(view: &View) -> Option<&'static str> {
+    let hit = |s: &str| {
+        let l = s.to_ascii_lowercase();
+        l.contains("just a moment")
+            || l.contains("attention required")
+            || l.contains("verify you are human")
+            || l.contains("checking your browser")
+    };
+    let in_dialog = view.dialog.as_deref().is_some_and(hit);
+    let in_text = view.text.iter().any(|b| hit(&b.text));
+    (hit(&view.title) || in_dialog || in_text).then_some("cloudflare")
 }
 
 pub(super) async fn handle_view(

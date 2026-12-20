@@ -54,6 +54,8 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--disable-gpu-shader-disk-cache".into(),
             "--enable-low-end-device-mode".into(),
             "--num-raster-threads=1".into(),
+            "--autoplay-policy=document-user-activation-required".into(),
+            "--mute-audio".into(),
         ]);
         for feat in LOW_MEM_FEATURES {
             push_unique(&mut disable_features, feat);

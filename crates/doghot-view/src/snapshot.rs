@@ -1,5 +1,5 @@
 use super::dom::{slice, DomIndex};
-use super::element::{dedupe_clickables, element_name, element_value, Candidate};
+use super::element::{dedupe_clickables, element_href, element_name, element_value, Candidate};
 use super::occlude::{
     is_dialog_node, is_giant_wrapper, is_occluded, maybe_occluder, style_info, BoxRect,
 };
@@ -19,6 +19,7 @@ pub(super) struct Geometry {
     pub full_page: bool,
 }
 
+#[derive(Default)]
 pub(super) struct ParsedSnapshot {
     pub elements: Vec<(Option<i64>, Element)>,
     pub text: Vec<TextBlock>,
@@ -29,14 +30,7 @@ pub(super) struct ParsedSnapshot {
 }
 
 pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapshot {
-    let mut out = ParsedSnapshot {
-        elements: Vec::new(),
-        text: Vec::new(),
-        dialog: None,
-        doc_url: String::new(),
-        doc_title: String::new(),
-        content_height: 0,
-    };
+    let mut out = ParsedSnapshot::default();
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
         return out;
     };
@@ -67,14 +61,13 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
         if b.len() < 4 || dom.node_type(i) != Some(1) {
             continue;
         }
-        let (x, y, w, h) = (
-            b[0].as_f64().unwrap_or(0.0),
-            b[1].as_f64().unwrap_or(0.0),
-            b[2].as_f64().unwrap_or(0.0),
-            b[3].as_f64().unwrap_or(0.0),
-        );
+        let f = |k: usize| b[k].as_f64().unwrap_or(0.0);
+        let (x, y, w, h) = (f(0), f(1), f(2), f(3));
         let (vx, vy) = (x - geometry.scroll_x, y - geometry.scroll_y);
         if w <= 0.0 || h <= 0.0 || (w <= 2.0 && h <= 2.0) {
+            continue;
+        }
+        if vx + w <= -50.0 || vx >= geometry.width + 50.0 {
             continue;
         }
         if !geometry.full_page
@@ -94,15 +87,8 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
             .unwrap_or(layout_i as i64);
         let is_dlg = is_dialog_node(tag, attrs, strings);
         let rect = BoxRect { x: vx, y: vy, w, h };
-        if let Some(occ) = maybe_occluder(
-            i,
-            tag,
-            style,
-            is_dlg,
-            rect,
-            geometry.width * geometry.height,
-            paint,
-        ) {
+        let area = geometry.width * geometry.height;
+        if let Some(occ) = maybe_occluder(i, tag, style, is_dlg, rect, area, paint) {
             occluders.push(occ);
         }
         let Some(r) = role(tag, attrs, strings, dom.clickable.contains(&i)) else {
@@ -134,6 +120,7 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
             },
             states: Vec::new(),
             value: element_value(&dom, strings, i, tag, attrs),
+            href: element_href(&out.doc_url, tag, attrs, strings),
         };
         candidates.push(Candidate {
             node: i,

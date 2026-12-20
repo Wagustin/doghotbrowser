@@ -1,34 +1,13 @@
 //! Smart Code Mode actions returning structured Effects with automatic wait/settle.
+#[path = "effect_tabs.rs"]
+mod tabs;
+
 use super::bridge::{run_prim, BridgeEnv};
 use super::{select, wait};
 use doghot_proto::{Element, View};
 use serde_json::{json, Value};
 
-pub(super) fn build_effect(action: &str, prev: Option<&View>, next: &View) -> Value {
-    let (added, removed) = match prev {
-        Some(p) => {
-            let diff = doghot_view::delta(p, next);
-            let added: Vec<Value> = diff
-                .added
-                .iter()
-                .take(8)
-                .map(|e| json!({"id": e.id, "role": e.role, "name": e.name}))
-                .collect();
-            (added, diff.removed.len())
-        }
-        None => (Vec::new(), 0),
-    };
-    json!({
-        "ok": true,
-        "action": action,
-        "url": next.url,
-        "urlChanged": prev.is_some_and(|p| p.url != next.url),
-        "title": next.title,
-        "dialog": next.dialog,
-        "added": added,
-        "removed": removed,
-    })
-}
+pub(super) use tabs::build_effect;
 
 fn extract_locator(args: &Value) -> Option<select::Locator> {
     args.get("locator")
@@ -43,6 +22,9 @@ fn el_json(el: &Element) -> Value {
     });
     if let Some(v) = &el.value {
         o["value"] = json!(v);
+    }
+    if let Some(h) = el.href.as_deref() {
+        o["href"] = json!(h);
     }
     o
 }
@@ -65,6 +47,7 @@ pub(super) async fn smart_click(env: &BridgeEnv, args: &Value) -> Result<String,
     let (cdp, session) = browser_pair(env).await;
     let prev = capture_prev(env).await;
     let prev_url = prev.as_ref().map(|v| v.url.clone()).unwrap_or_default();
+    let before_ids = tabs::target_id_set(&cdp).await;
     if let Some(loc) = extract_locator(args) {
         let timeout_ms = args["timeout"].as_u64().unwrap_or(5_000);
         let (_view, el) =
@@ -77,8 +60,13 @@ pub(super) async fn smart_click(env: &BridgeEnv, args: &Value) -> Result<String,
     } else if let Err(err) = run_prim(env, "click", args).await {
         return Err(enrich_err(prev.as_ref(), err));
     }
-    let next = wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await?;
-    serde_json::to_string(&build_effect("click", prev.as_ref(), &next)).map_err(|e| e.to_string())
+    let mut next = wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await?;
+    let follow = args["followTab"].as_bool().unwrap_or(false);
+    let new_tabs =
+        tabs::finish_click_tabs(env, &cdp, &before_ids, follow, &prev_url, &mut next).await?;
+    let mut effect = build_effect("click", prev.as_ref(), &next);
+    effect["newTabs"] = Value::Array(new_tabs);
+    serde_json::to_string(&effect).map_err(|e| e.to_string())
 }
 
 pub(super) async fn smart_fill(env: &BridgeEnv, args: &Value) -> Result<String, String> {
@@ -163,10 +151,7 @@ pub(super) async fn run_wait_for(env: &BridgeEnv, args: &Value) -> Result<String
 }
 
 pub(super) async fn run_url_title(env: &BridgeEnv, title_only: bool) -> Result<String, String> {
-    let (cdp, session) = browser_pair(env).await;
-    let view = env.cache.capture(&cdp, &session).await?;
-    env.cache.store(view.clone()).await;
-    Ok(if title_only { view.title } else { view.url })
+    tabs::fast_url_title(env, title_only).await
 }
 
 pub(super) fn run_recipe(tool: &str, args: &Value) -> Result<String, String> {

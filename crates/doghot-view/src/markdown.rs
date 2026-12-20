@@ -1,46 +1,92 @@
 use doghot_proto::View;
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 const MAX_BYTES: usize = 16_384;
 const TRUNCATED: &str = "\n\n...[truncated]";
 
+type Entry = (i32, i32, u8, &'static str, String, Option<String>);
+
+fn merge(map: &mut HashMap<String, Entry>, mut item: Entry) {
+    item.4 = item.4.trim().to_owned();
+    let key = item.4.to_lowercase();
+    if key.is_empty() || is_boilerplate_line(&key) {
+        return;
+    }
+    map.entry(key)
+        .and_modify(|e| {
+            if (item.0, item.1) < (e.0, e.1) {
+                (e.0, e.1) = (item.0, item.1);
+            }
+            if e.5.is_none() && item.5.is_some() {
+                e.5 = item.5.take();
+            }
+            if item.2 > e.2 {
+                (e.2, e.3) = (item.2, item.3);
+            }
+        })
+        .or_insert(item);
+}
+
 pub fn to_markdown(view: &View) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut header = Vec::new();
-    let title = view.title.trim();
-    if !title.is_empty() {
-        header.push(format!("# {title}"));
+    if !view.title.trim().is_empty() {
+        header.push(format!("# {}", view.title.trim()));
     }
-    let url = view.url.trim();
-    if !url.is_empty() {
-        header.push(format!("URL: {url}"));
+    if !view.url.trim().is_empty() {
+        header.push(format!("URL: {}", view.url.trim()));
     }
     if !header.is_empty() {
         parts.push(header.join("\n"));
     }
 
-    let mut seen = HashSet::new();
-    for block in &view.text {
-        let role = block.role.to_ascii_lowercase();
+    let mut map: HashMap<String, Entry> = HashMap::new();
+    for b in &view.text {
+        let role = b.role.to_ascii_lowercase();
         if is_boilerplate_role(&role) {
             continue;
         }
-        let text = block.text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let key = text.to_lowercase();
-        if is_boilerplate_line(&key) || !seen.insert(key) {
-            continue;
-        }
-        let line = match role.as_str() {
-            "h1" => format!("# {text}"),
-            "h2" => format!("## {text}"),
-            "h3" => format!("### {text}"),
-            "h4" | "h5" | "h6" => format!("#### {text}"),
-            _ => text.to_owned(),
+        let (rank, prefix) = match role.as_str() {
+            "h1" => (2, "# "),
+            "h2" => (2, "## "),
+            "h3" => (2, "### "),
+            "h4" | "h5" | "h6" => (2, "#### "),
+            _ => (0, ""),
         };
-        parts.push(line);
+        merge(&mut map, (b.y, b.x, rank, prefix, b.text.clone(), None));
+    }
+    for el in &view.elements {
+        let href = el
+            .href
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let (rank, prefix) = if el.role == "heading" {
+            (2, "## ")
+        } else if el.role == "link" && el.name.trim().chars().count() >= 18 {
+            (1, "- ")
+        } else if el.role == "link" && href.is_some() {
+            let key = el.name.trim().to_lowercase();
+            if let Some(e) = map.get_mut(&key) {
+                if e.5.is_none() {
+                    e.5 = href;
+                }
+            }
+            continue;
+        } else {
+            continue;
+        };
+        merge(
+            &mut map,
+            (el.rect.y, el.rect.x, rank, prefix, el.name.clone(), href),
+        );
+    }
+    let mut entries: Vec<Entry> = map.into_values().collect();
+    entries.sort_by_key(|e| (e.0, e.1));
+    for (_, _, _, prefix, text, href) in entries {
+        let body = href.map_or(text.clone(), |h| format!("[{text}]({h})"));
+        parts.push(format!("{prefix}{body}"));
     }
 
     let mut out = parts.join("\n\n");
@@ -76,67 +122,48 @@ fn is_boilerplate_line(lower: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use doghot_proto::{RestState, TextBlock};
+    use serde_json::json;
 
-    fn empty_view(title: &str, url: &str, text: Vec<TextBlock>) -> View {
-        View {
-            id: 1,
-            timestamp: String::new(),
-            screen_width: 1280,
-            screen_height: 800,
-            state: RestState::Active,
-            focus: None,
-            scroll_x: 0,
-            scroll_y: 0,
-            scroll_height: 800,
-            url: url.into(),
-            title: title.into(),
-            tabs: Vec::new(),
-            elements: Vec::new(),
-            text,
-            dialog: None,
-            pending: None,
-        }
-    }
-
-    fn blk(role: &str, text: &str) -> TextBlock {
-        TextBlock {
-            x: 0,
-            y: 0,
-            role: role.into(),
-            text: text.into(),
-        }
+    fn mk_view(title: &str, url: &str, text: serde_json::Value, els: serde_json::Value) -> View {
+        serde_json::from_value(json!({
+            "id": 1, "timestamp": "", "screen_width": 1280, "screen_height": 800,
+            "state": "active", "focus": null, "scroll_x": 0, "scroll_y": 0, "scroll_height": 800,
+            "url": url, "title": title, "elements": els, "text": text,
+            "dialog": null, "pending": null
+        }))
+        .unwrap()
     }
 
     #[test]
-    fn formats_headings_and_skips_boilerplate_and_duplicates() {
-        let view = empty_view(
-            "Example",
-            "https://example.com",
-            vec![
-                blk("nav", "Home About"),
-                blk("h1", "Main Heading"),
-                blk("h2", "Sub Heading"),
-                blk("h5", "Deep Heading"),
-                blk("p", "Body copy."),
-                blk("p", "Body copy."),
-                blk("p", "Cookie Policy"),
-                blk("footer", "Copyright 2026"),
-            ],
-        );
-        let md = to_markdown(&view);
+    fn formats_headings_links_and_dedupes() {
+        let text = json!([
+            {"x": 0, "y": 0, "role": "nav", "text": "Home About"},
+            {"x": 0, "y": 10, "role": "h1", "text": "Main Heading"},
+            {"x": 0, "y": 20, "role": "h2", "text": "Sub Heading"},
+            {"x": 0, "y": 30, "role": "h5", "text": "Deep Heading"},
+            {"x": 0, "y": 50, "role": "p", "text": "Body copy."},
+            {"x": 0, "y": 60, "role": "p", "text": "Body copy."},
+            {"x": 0, "y": 70, "role": "p", "text": "Cookie Policy"},
+            {"x": 0, "y": 80, "role": "footer", "text": "Copyright 2026"}
+        ]);
+        let els = json!([
+            {"id": 1, "role": "link", "name": "Sub Heading", "rect": {"x": 0, "y": 20, "width": 100, "height": 20}, "value": null, "href": "https://example.com/sub"},
+            {"id": 2, "role": "link", "name": "Breaking portal headline story", "rect": {"x": 0, "y": 40, "width": 100, "height": 20}, "value": null, "href": "https://example.com/news/1"},
+            {"id": 3, "role": "heading", "name": "Section Lead", "rect": {"x": 0, "y": 45, "width": 100, "height": 20}, "value": null},
+            {"id": 4, "role": "link", "name": "Short", "rect": {"x": 0, "y": 46, "width": 100, "height": 20}, "value": null, "href": "https://example.com/s"}
+        ]);
+        let md = to_markdown(&mk_view("Example", "https://example.com", text, els));
         assert_eq!(
             md,
-            "# Example\nURL: https://example.com\n\n# Main Heading\n\n## Sub Heading\n\n#### Deep Heading\n\nBody copy."
+            "# Example\nURL: https://example.com\n\n# Main Heading\n\n## [Sub Heading](https://example.com/sub)\n\n#### Deep Heading\n\n- [Breaking portal headline story](https://example.com/news/1)\n\n## Section Lead\n\nBody copy."
         );
     }
 
     #[test]
     fn truncates_on_utf8_boundary_within_limit() {
         let long = "é".repeat(12_000);
-        let view = empty_view("Long", "", vec![blk("p", &long)]);
-        let md = to_markdown(&view);
-        assert!(md.len() <= MAX_BYTES);
-        assert!(md.ends_with("...[truncated]"));
+        let text = json!([{"x": 0, "y": 0, "role": "p", "text": long}]);
+        let md = to_markdown(&mk_view("Long", "", text, json!([])));
+        assert!(md.len() <= MAX_BYTES && md.ends_with("...[truncated]"));
     }
 }

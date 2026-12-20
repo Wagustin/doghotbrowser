@@ -30,6 +30,9 @@ pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, S
             if let Some(v) = &e.value {
                 o["value"] = json!(v);
             }
+            if let Some(h) = e.href.as_deref() {
+                o["href"] = json!(h);
+            }
             if full_page
                 && (e.rect.y + e.rect.height as i32 <= 0 || e.rect.y >= view.screen_height as i32)
             {

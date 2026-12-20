@@ -92,27 +92,27 @@ fn skips_presentation_role_and_joins_sibling_spans_with_spaces() {
 
 #[test]
 fn detects_dialog_and_filters_occluded_background_and_sticky_header() {
-    let strings = vec![
-        json!(""),
-        json!("DIV"),
-        json!("BUTTON"),
-        json!("role"),
-        json!("dialog"),
-        json!("aria-label"),
-        json!("Aviso"),
-        json!("Entendido"),
-        json!("Atras"),
-        json!("HEADER"),
-        json!("A"),
-        json!("href"),
-        json!("/"),
-        json!("sticky"),
-        json!("visible"),
-        json!("1"),
-        json!("auto"),
-        json!("static"),
-        json!("Mercado"),
-    ];
+    let strings = json!([
+        "",
+        "DIV",
+        "BUTTON",
+        "role",
+        "dialog",
+        "aria-label",
+        "Aviso",
+        "Entendido",
+        "Atras",
+        "HEADER",
+        "A",
+        "href",
+        "/",
+        "sticky",
+        "visible",
+        "1",
+        "auto",
+        "static",
+        "Mercado"
+    ]);
     let doc = json!({
         "nodes": {
             "nodeType": [1, 1, 1, 3, 1, 3, 1, 1, 3],
@@ -125,15 +125,9 @@ fn detects_dialog_and_filters_occluded_background_and_sticky_header() {
         },
         "layout": {
             "nodeIndex": [0, 1, 2, 4, 6],
-            "bounds": [
-                [200, 100, 120, 40], [0, 80, 1280, 600], [400, 400, 120, 40],
-                [0, 0, 1280, 60], [20, 10, 80, 30]
-            ],
+            "bounds": [[200, 100, 120, 40], [0, 80, 1280, 600], [400, 400, 120, 40], [0, 0, 1280, 60], [20, 10, 80, 30]],
             "paintOrders": [1, 10, 11, 20, 21],
-            "styles": [
-                [17, 14, 15, 16], [17, 14, 15, 16], [17, 14, 15, 16],
-                [13, 14, 15, 16], [17, 14, 15, 16]
-            ]
+            "styles": [[17, 14, 15, 16], [17, 14, 15, 16], [17, 14, 15, 16], [13, 14, 15, 16], [17, 14, 15, 16]]
         }
     });
     let parsed = parse_snapshot(&json!({"documents": [doc], "strings": strings}), &geom(0.0));
@@ -158,6 +152,7 @@ fn idmap_preserves_ids_across_scroll_and_resets_on_new_url() {
         rect: Rect::default(),
         states: Vec::new(),
         value: None,
+        href: None,
     };
     let mut first = vec![(Some(101), el("Header")), (Some(202), el("Item"))];
     ids.assign("https://quotes.example/mercado", &mut first);

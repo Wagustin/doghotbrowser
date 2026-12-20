@@ -7,18 +7,18 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "viewJson",
-        "// [read] Structured view (scope=\"page\" includes offscreen elements)\ndoghot.viewJson(opts?: { scope?: \"viewport\" | \"page\"; includeText?: boolean; budget?: number }): { url: string; title: string; scrollY: number; scrollHeight: number; dialog: string | null; pointer: [number, number]; elements: Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; offscreen?: boolean }>; text?: Array<{ role: string; text: string; x: number; y: number }> };",
+        "// [read] Structured view (scope=\"page\" includes offscreen elements)\ndoghot.viewJson(opts?: { scope?: \"viewport\" | \"page\"; includeText?: boolean; budget?: number }): { url: string; title: string; scrollY: number; scrollHeight: number; dialog: string | null; pointer: [number, number]; elements: Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string; offscreen?: boolean }>; text?: Array<{ role: string; text: string; x: number; y: number }> };",
     ),
     ("url", "// [read] Current page URL\ndoghot.url(): string;"),
     ("title", "// [read] Current page title\ndoghot.title(): string;"),
     ("read", "// [read] Full-page Markdown summary\ndoghot.read(opts?: object): string;"),
     (
         "find",
-        "// [read] Resolve one element by locator or text\ndoghot.find(sel: string | { role?: string; name?: string; text?: string; nth?: number }): { id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string };",
+        "// [read] Resolve one element by locator or text\ndoghot.find(sel: string | { role?: string; name?: string; text?: string; nth?: number }): { id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string };",
     ),
     (
         "findAll",
-        "// [read] Resolve all matching elements\ndoghot.findAll(sel: string | { role?: string; name?: string; text?: string }): Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string }>;",
+        "// [read] Resolve all matching elements\ndoghot.findAll(sel: string | { role?: string; name?: string; text?: string }): Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string }>;",
     ),
     (
         "waitFor",
@@ -43,19 +43,19 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "navigate",
-        "// [write] Navigate active tab (anti-SSRF guarded) and wait for load\ndoghot.navigate(url: string, opts?: { wait?: \"load\" | \"none\"; timeout?: number }): { ok: boolean; url: string; title: string; ms: number; dialog: string | null };",
+        "// [write] Navigate active tab (anti-SSRF guarded) and wait for load\ndoghot.navigate(url: string, opts?: { wait?: \"load\" | \"none\"; timeout?: number }): { ok: boolean; url: string; title: string; ms: number; dialog: string | null; blocked?: string | null };",
     ),
     (
         "click",
-        "// [write] Smart X11 click on #id, id, \"x,y\", or locator; auto-waits & settles\ndoghot.click(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, opts?: { button?: string; count?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
+        "// [write] Smart X11 click on #id, id, \"x,y\", or locator; auto-waits & settles\ndoghot.click(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, opts?: { button?: string; count?: number; timeout?: number; followTab?: boolean }): Effect;",
     ),
     (
         "fill",
-        "// [write] Smart X11 click + clear + type into target or locator; auto-waits & settles; ambiguous role-only locators fail fast with matching candidates (pass name/text or nth when multiple inputs exist)\ndoghot.fill(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, text: string, opts?: { clear?: boolean; wpm?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
+        "// [write] Smart X11 click + clear + type into target or locator; auto-waits & settles; ambiguous role-only locators fail fast with matching candidates (pass name/text or nth when multiple inputs exist)\ndoghot.fill(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, text: string, opts?: { clear?: boolean; wpm?: number; timeout?: number }): Effect;",
     ),
     (
         "dismissCookies",
-        "// [write] Heuristic cookie banner accept button click\ndoghot.dismissCookies(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
+        "// [write] Heuristic cookie/popup banner accept button click (alias: doghot.dismissPopups())\ndoghot.dismissCookies(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
     ),
     ("move", "// [write] Real X11 pointer move\ndoghot.move(target: number | string): string;"),
     (
@@ -98,7 +98,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "helpers",
-        "// [prelude] Error wrapper and ergonomic aliases\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
+        "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: string | null; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
     ),
 ];
 
