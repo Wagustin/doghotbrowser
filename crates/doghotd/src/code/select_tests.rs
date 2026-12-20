@@ -124,3 +124,27 @@ fn popup_dismiss_without_cookie_ctx_skips_long_links() {
     );
     assert_eq!(find_cookie_accept(&v_yes).map(|e| e.id), Some(3));
 }
+
+#[test]
+fn dismiss_labels_and_modal_close_guard() {
+    for lbl in [
+        "Quizás luego",
+        "Omitir",
+        "Maybe later",
+        "Rechazar todo",
+        "Seguir leyendo",
+    ] {
+        let v = view(vec![el(1, "button", lbl)], None);
+        assert_eq!(find_cookie_accept(&v).map(|e| e.id), Some(1), "label={lbl}");
+    }
+    let normal = view(vec![el(1, "button", "×"), el(2, "button", "x")], None);
+    assert!(find_cookie_accept(&normal).is_none());
+    let modal = view(
+        vec![el(1, "link", "×"), el(2, "button", "×")],
+        Some("Newsletter"),
+    );
+    assert_eq!(find_cookie_accept(&modal).map(|e| e.id), Some(2));
+    let mut vig = view(vec![el(3, "clickable", "x")], None);
+    vig.url = "https://rpp.pe/#google_vignette".into();
+    assert_eq!(find_cookie_accept(&vig).map(|e| e.id), Some(3));
+}

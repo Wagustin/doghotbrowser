@@ -75,16 +75,7 @@ impl ViewCache {
 }
 
 pub(super) fn detect_blocked(view: &View) -> Option<&'static str> {
-    let hit = |s: &str| {
-        let l = s.to_ascii_lowercase();
-        l.contains("just a moment")
-            || l.contains("attention required")
-            || l.contains("verify you are human")
-            || l.contains("checking your browser")
-    };
-    let in_dialog = view.dialog.as_deref().is_some_and(hit);
-    let in_text = view.text.iter().any(|b| hit(&b.text));
-    (hit(&view.title) || in_dialog || in_text).then_some("cloudflare")
+    crate::code::effect::detect_block(view)
 }
 
 pub(super) async fn handle_view(

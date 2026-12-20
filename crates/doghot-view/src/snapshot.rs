@@ -1,12 +1,14 @@
 use super::dom::{slice, DomIndex};
 use super::element::{dedupe_clickables, element_href, element_name, element_value, Candidate};
 use super::occlude::{
-    is_dialog_node, is_giant_wrapper, is_occluded, maybe_occluder, style_info, BoxRect,
+    is_dialog_node, is_giant_wrapper, is_hidden_or_clipped, is_occluded, maybe_occluder,
+    style_info, BoxRect, Clipper,
 };
-use super::roles::{role, string};
+use super::roles::{attr, role, string};
 use super::text::blocks;
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
+use std::collections::HashSet;
 
 pub(super) struct Geometry {
     pub width: f64,
@@ -49,8 +51,11 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
     let backend_ids = slice(&doc["nodes"]["backendNodeId"]);
     let dom = DomIndex::build(&doc["nodes"], strings);
     let mut occluders = Vec::new();
+    let mut clippers = Vec::new();
+    let mut hidden_ancestors = HashSet::new();
     let mut candidates = Vec::new();
     let mut dialog: Option<(i64, String)> = None;
+    let area = geometry.width * geometry.height;
     for (layout_i, (idx, bounds_v)) in indices.iter().zip(bounds).enumerate() {
         let Some(i) = idx.as_u64().map(|n| n as usize) else {
             continue;
@@ -61,10 +66,29 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
         if b.len() < 4 || dom.node_type(i) != Some(1) {
             continue;
         }
-        let f = |k: usize| b[k].as_f64().unwrap_or(0.0);
-        let (x, y, w, h) = (f(0), f(1), f(2), f(3));
+        let (x, y, w, h) = (
+            b[0].as_f64().unwrap_or(0.0),
+            b[1].as_f64().unwrap_or(0.0),
+            b[2].as_f64().unwrap_or(0.0),
+            b[3].as_f64().unwrap_or(0.0),
+        );
         let (vx, vy) = (x - geometry.scroll_x, y - geometry.scroll_y);
-        if w <= 0.0 || h <= 0.0 || (w <= 2.0 && h <= 2.0) {
+        let style = style_info(styles, strings, layout_i);
+        let tag = dom.node_name(i, strings);
+        let attrs = dom.node_attrs(i);
+        let is_dlg = is_dialog_node(tag, attrs, strings);
+        let is_root_bg = tag.eq_ignore_ascii_case("html") || tag.eq_ignore_ascii_case("body");
+        let aria_hidden = attr(attrs, strings, "aria-hidden").eq_ignore_ascii_case("true");
+        let collapsed_clip = style.overflow_clip && !is_root_bg && (w <= 2.0 || h <= 2.0);
+        if style.hidden || (aria_hidden && !is_dlg) || collapsed_clip {
+            hidden_ancestors.insert(i);
+            continue;
+        }
+        let rect = BoxRect { x: vx, y: vy, w, h };
+        if style.overflow_clip && !is_root_bg && w > 2.0 && h > 2.0 {
+            clippers.push(Clipper { node: i, rect });
+        }
+        if w <= 0.0 || h <= 0.0 || (w <= 2.0 && h <= 2.0) || y + h <= -10.0 {
             continue;
         }
         if vx + w <= -50.0 || vx >= geometry.width + 50.0 {
@@ -75,19 +99,10 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
         {
             continue;
         }
-        let style = style_info(styles, strings, layout_i);
-        if style.hidden {
-            continue;
-        }
-        let tag = dom.node_name(i, strings);
-        let attrs = dom.node_attrs(i);
         let paint = paint_orders
             .get(layout_i)
             .and_then(Value::as_i64)
             .unwrap_or(layout_i as i64);
-        let is_dlg = is_dialog_node(tag, attrs, strings);
-        let rect = BoxRect { x: vx, y: vy, w, h };
-        let area = geometry.width * geometry.height;
         if let Some(occ) = maybe_occluder(i, tag, style, is_dlg, rect, area, paint) {
             occluders.push(occ);
         }
@@ -129,6 +144,7 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
             w,
             h,
             paint,
+            fixed_or_sticky: style.fixed_or_sticky,
             key: backend_ids.get(i).and_then(Value::as_i64),
             el,
         });
@@ -142,13 +158,20 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
                 w: c.w,
                 h: c.h,
             };
-            !is_occluded(&dom, c.node, rect, c.paint, &occluders)
+            !is_hidden_or_clipped(
+                &dom,
+                c.node,
+                rect,
+                c.fixed_or_sticky,
+                &hidden_ancestors,
+                &clippers,
+            ) && !is_occluded(&dom, c.node, rect, c.paint, &occluders)
         })
         .collect();
     dedupe_clickables(&mut visible);
     visible.sort_by(|a, b| a.vy.total_cmp(&b.vy).then(a.vx.total_cmp(&b.vx)));
     out.elements = visible.into_iter().map(|c| (c.key, c.el)).collect();
-    out.text = blocks(doc, strings, indices, bounds, geometry);
+    out.text = blocks(doc, strings, indices, bounds, geometry, &hidden_ancestors);
     out.dialog = dialog.map(|(_, title)| title);
     out
 }

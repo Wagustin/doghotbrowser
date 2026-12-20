@@ -10,6 +10,7 @@ pub(super) struct Candidate {
     pub w: f64,
     pub h: f64,
     pub paint: i64,
+    pub fixed_or_sticky: bool,
     pub key: Option<i64>,
     pub el: Element,
 }

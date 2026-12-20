@@ -14,11 +14,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ("read", "// [read] Full-page Markdown summary\ndoghot.read(opts?: object): string;"),
     (
         "find",
-        "// [read] Resolve one element by locator or text\ndoghot.find(sel: string | { role?: string; name?: string; text?: string; nth?: number }): { id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string };",
+        "// [read] Resolve one element (viewport first, falls back to full page)\ndoghot.find(sel: string | { role?: string; name?: string; text?: string; nth?: number; scope?: \"viewport\" | \"page\" }, opts?: { scope?: \"viewport\" | \"page\" }): { id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string; offscreen?: boolean };",
     ),
     (
         "findAll",
-        "// [read] Resolve all matching elements\ndoghot.findAll(sel: string | { role?: string; name?: string; text?: string }): Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string }>;",
+        "// [read] Resolve all matching elements (defaults to full page)\ndoghot.findAll(sel: string | { role?: string; name?: string; text?: string; scope?: \"viewport\" | \"page\" }, opts?: { scope?: \"viewport\" | \"page\" }): Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; href?: string; offscreen?: boolean }>;",
     ),
     (
         "waitFor",
@@ -43,11 +43,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "navigate",
-        "// [write] Navigate active tab (anti-SSRF guarded) and wait for load\ndoghot.navigate(url: string, opts?: { wait?: \"load\" | \"none\"; timeout?: number }): { ok: boolean; url: string; title: string; ms: number; dialog: string | null; blocked?: string | null };",
+        "// [write] Navigate active tab (anti-SSRF guarded), auto-waits for load and JS hydration\ndoghot.navigate(url: string, opts?: { wait?: \"load\" | \"none\"; timeout?: number }): { ok: boolean; url: string; title: string; ms: number; dialog: string | null; blocked?: \"cloudflare\" | \"vignette\" | null };",
     ),
     (
         "click",
-        "// [write] Smart X11 click on #id, id, \"x,y\", or locator; auto-waits & settles\ndoghot.click(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, opts?: { button?: string; count?: number; timeout?: number; followTab?: boolean }): Effect;",
+        "// [write] Smart X11 click on #id, id, \"x,y\", or locator; auto-scrolls, auto-waits, settles & recovers #google_vignette\ndoghot.click(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, opts?: { button?: string; count?: number; timeout?: number; followTab?: boolean }): Effect;",
     ),
     (
         "fill",
@@ -55,7 +55,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "dismissCookies",
-        "// [write] Heuristic cookie/popup banner accept button click (alias: doghot.dismissPopups())\ndoghot.dismissCookies(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
+        "// [write] Multi-pass cookie/popup/modal dismissal with Escape fallback (alias: doghot.dismissPopups())\ndoghot.dismissCookies(): { dismissed: boolean; count: number; method?: string; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
     ),
     ("move", "// [write] Real X11 pointer move\ndoghot.move(target: number | string): string;"),
     (
@@ -98,7 +98,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "helpers",
-        "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: string | null; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
+        "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: \"cloudflare\" | \"vignette\" | null; interstitialDismissed?: boolean; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; count: number; method?: string; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
     ),
 ];
 

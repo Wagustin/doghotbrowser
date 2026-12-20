@@ -1,7 +1,7 @@
 //! Embedded pure-Rust Boa JavaScript runtime for Code Mode (`query` / `execute`).
 use super::bridge::{run_with_bridge, BridgeEnv, ScriptBridge, ScriptLimits};
 use super::js_helpers::{
-    arg_locator, arg_obj, arg_str, arg_target, build_recipes, call_json_val, call_raw,
+    arg_locator_opts, arg_obj, arg_str, arg_target, build_recipes, call_json_val, call_raw,
     install_prelude, target_into_args, BridgeGuard,
 };
 use boa_engine::{
@@ -78,8 +78,8 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
         .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("url", json!({}))?).into())), js_string!("url"), 0)
         .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("title", json!({}))?).into())), js_string!("title"), 0)
         .function(NativeFunction::from_fn_ptr(|_, a, c| Ok(js_string!(call_raw("read", arg_obj(a.first(), c)?)?).into())), js_string!("read"), 1)
-        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find", arg_locator(a.get_or_undefined(0), c)?, c)), js_string!("find"), 1)
-        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find_all", arg_locator(a.get_or_undefined(0), c)?, c)), js_string!("findAll"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find", arg_locator_opts(a.get_or_undefined(0), a.get(1), c)?, c)), js_string!("find"), 2)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find_all", arg_locator_opts(a.get_or_undefined(0), a.get(1), c)?, c)), js_string!("findAll"), 2)
         .function(NativeFunction::from_fn_ptr(|_, a, c| {
             let cond = arg_obj(a.first(), c)?;
             let opts = arg_obj(a.get(1), c)?;

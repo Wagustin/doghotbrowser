@@ -52,7 +52,7 @@ pub async fn capture_with_options<C: CdpCall>(
             session,
             "DOMSnapshot.captureSnapshot",
             serde_json::json!({
-                "computedStyles": ["position", "visibility", "opacity", "pointer-events"],
+                "computedStyles": ["position", "visibility", "opacity", "pointer-events", "overflow"],
                 "includePaintOrder": true
             }),
         ),

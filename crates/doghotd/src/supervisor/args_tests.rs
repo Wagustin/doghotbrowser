@@ -19,6 +19,7 @@ fn builds_low_memory_args_and_drops_anti_throttling() {
     assert!(args.iter().any(|a| a == "--enable-low-end-device-mode"));
     assert!(args.iter().any(|a| a == "--media-cache-size=1048576"));
     assert!(args.iter().any(|a| a == "--no-pings"));
+    assert!(args.iter().any(|a| a == "--disable-notifications"));
     assert!(args
         .iter()
         .any(|a| a.starts_with("--disable-features=") && a.contains("WebUIOmniboxPopup")));

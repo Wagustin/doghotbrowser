@@ -93,21 +93,21 @@ pub(crate) async fn run_single(
             }
             display.focus_under_pointer();
             let (view_url, view_title, view_dialog, blocked) =
-                match ctx.cache.capture(cdp, session).await {
-                    Ok(view) => {
-                        let out = (
-                            if view.url.is_empty() {
-                                url.to_owned()
-                            } else {
-                                view.url.clone()
-                            },
-                            view.title.clone(),
-                            view.dialog.clone(),
-                            view::detect_blocked(&view),
-                        );
-                        ctx.cache.store(view).await;
-                        out
-                    }
+                match crate::code::wait_hydrate::capture_hydrated(
+                    ctx.cache, cdp, session, wait_mode, timeout_ms,
+                )
+                .await
+                {
+                    Ok(view) => (
+                        if view.url.is_empty() {
+                            url.to_owned()
+                        } else {
+                            view.url.clone()
+                        },
+                        view.title.clone(),
+                        view.dialog.clone(),
+                        view::detect_blocked(&view),
+                    ),
                     Err(_) => (url.to_owned(), String::new(), None, None),
                 };
             Ok(ActionOutput::Text(

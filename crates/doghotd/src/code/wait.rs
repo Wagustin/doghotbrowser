@@ -91,16 +91,16 @@ pub async fn wait_actionable(
     let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(200, 30_000));
     let mut prev: Option<(u32, i32, i32, Instant)> = None;
     loop {
-        let view = cache.capture(cdp, session).await?;
+        let (view, resolved) =
+            super::wait_hydrate::capture_and_resolve(cache, cdp, session, loc, strict).await?;
         let now = Instant::now();
-        let resolved = if strict {
-            match select::resolve_strict(&view, loc) {
-                Err(e) if e.contains("ambiguous locator") => return Err(e),
-                other => other,
-            }
-        } else {
-            select::resolve_one(&view, loc)
-        };
+        if strict
+            && resolved
+                .as_ref()
+                .is_err_and(|e| e.contains("ambiguous locator"))
+        {
+            return Err(resolved.unwrap_err());
+        }
         prev = match resolved
             .ok()
             .filter(|e| e.rect.width > 0 && e.rect.height > 0)
@@ -111,9 +111,8 @@ pub async fn wait_actionable(
                     if (pid, px, py) == pos
                         && now.saturating_duration_since(pt) >= Duration::from_millis(80)
                     {
-                        let found = el.clone();
                         cache.store(view.clone()).await;
-                        return Ok((view, found));
+                        return Ok((view, el));
                     }
                 }
                 Some((pos.0, pos.1, pos.2, now))
