@@ -7,7 +7,22 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "viewJson",
-        "// [read] Structured page view; stores snapshot so doghot.click(el.id) works\ndoghot.viewJson(opts?: { includeText?: boolean; budget?: number }): { scrollY: number; scrollHeight: number; dialog: string | null; pointer: [number, number]; elements: Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string }>; text?: Array<{ role: string; text: string; x: number; y: number }> };",
+        "// [read] Structured view (scope=\"page\" includes offscreen elements)\ndoghot.viewJson(opts?: { scope?: \"viewport\" | \"page\"; includeText?: boolean; budget?: number }): { url: string; title: string; scrollY: number; scrollHeight: number; dialog: string | null; pointer: [number, number]; elements: Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string; offscreen?: boolean }>; text?: Array<{ role: string; text: string; x: number; y: number }> };",
+    ),
+    ("url", "// [read] Current page URL\ndoghot.url(): string;"),
+    ("title", "// [read] Current page title\ndoghot.title(): string;"),
+    ("read", "// [read] Full-page Markdown summary\ndoghot.read(opts?: object): string;"),
+    (
+        "find",
+        "// [read] Resolve one element by locator or text\ndoghot.find(sel: string | { role?: string; name?: string; text?: string; nth?: number }): { id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string };",
+    ),
+    (
+        "findAll",
+        "// [read] Resolve all matching elements\ndoghot.findAll(sel: string | { role?: string; name?: string; text?: string }): Array<{ id: number; role: string; name: string; x: number; y: number; w: number; h: number; value?: string }>;",
+    ),
+    (
+        "waitFor",
+        "// [read] Wait for urlIncludes, gone, role, name, or text\ndoghot.waitFor(cond: string | { urlIncludes?: string; gone?: object; role?: string; name?: string; text?: string; nth?: number }, opts?: { timeout?: number }): { matched: string; url?: string; element?: object; text?: string };",
     ),
     (
         "tabs.list",
@@ -17,26 +32,32 @@ const ENTRIES: &[(&str, &str)] = &[
         "secrets.list",
         "// [read] Safe credential metadata only (never values)\ndoghot.secrets.list(): Array<{ id: string; origins: string[]; fields: string[]; require_approval: boolean }>;",
     ),
-    (
-        "rest.status",
-        "// [read] Pending rest proposals\ndoghot.rest.status(): any[];",
-    ),
+    ("rest.status", "// [read] Pending rest proposals\ndoghot.rest.status(): any[];"),
     (
         "audit",
         "// [read] Recent secret-safe audit entries\ndoghot.audit(): Array<{ ts: number; source: string; tool: string; target: string; ok: boolean; ms: number; note: string }>;",
     ),
     (
+        "recipes",
+        "// [read/write] Saved JS recipes (list/get read-only; save/delete write)\ndoghot.recipes.list(): Array<{ name: string; desc: string; updated_ts: number }>;\ndoghot.recipes.get(name: string): string;\ndoghot.recipes.save(name: string, code: string, desc?: string): { saved: string; desc: string; updated_ts: number };\ndoghot.recipes.delete(name: string): { deleted: boolean; name: string };\ndoghot.recipes.run(name: string, params?: object): any;",
+    ),
+    (
         "navigate",
-        "// [write] Navigate active tab (anti-SSRF guarded)\ndoghot.navigate(url: string): string;",
+        "// [write] Navigate active tab (anti-SSRF guarded) and wait for load\ndoghot.navigate(url: string, opts?: { wait?: \"load\" | \"none\"; timeout?: number }): { ok: boolean; url: string; title: string; ms: number; dialog: string | null };",
     ),
     (
         "click",
-        "// [write] Real X11 human-path click on #id, numeric id, or \"x,y\"\ndoghot.click(target: number | string, opts?: { button?: string; count?: number }): string;",
+        "// [write] Smart X11 click on #id, id, \"x,y\", or locator; auto-waits & settles\ndoghot.click(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, opts?: { button?: string; count?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
     ),
     (
-        "move",
-        "// [write] Real X11 pointer move\ndoghot.move(target: number | string): string;",
+        "fill",
+        "// [write] Smart X11 click + clear + type into target or locator; auto-waits & settles\ndoghot.fill(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, text: string, opts?: { clear?: boolean; wpm?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
     ),
+    (
+        "dismissCookies",
+        "// [write] Heuristic cookie banner accept button click\ndoghot.dismissCookies(): { dismissed: boolean; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
+    ),
+    ("move", "// [write] Real X11 pointer move\ndoghot.move(target: number | string): string;"),
     (
         "drag",
         "// [write] Real X11 drag\ndoghot.drag(from: number | string, to: number | string, holdMs?: number): string;",
@@ -53,10 +74,7 @@ const ENTRIES: &[(&str, &str)] = &[
         "key",
         "// [write] Key combo like Enter, ctrl+l, alt+Left, shift+Tab\ndoghot.key(combo: string): string;",
     ),
-    (
-        "wait",
-        "// [write] Sleep in ms (max 30000)\ndoghot.wait(ms: number): string;",
-    ),
+    ("wait", "// [write] Sleep in ms (max 30000)\ndoghot.wait(ms: number): string;"),
     (
         "tabs.new",
         "// [write] Open new tab (parks background tabs)\ndoghot.tabs.new(url?: string): string;",
@@ -77,18 +95,26 @@ const ENTRIES: &[(&str, &str)] = &[
         "rest.answer",
         "// [write] Answer rest proposal with keep or close\ndoghot.rest.answer(id: string, answer: \"keep\" | \"close\"): string;",
     ),
+    ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
-        "reset",
-        "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;",
+        "helpers",
+        "// [prelude] Error wrapper and ergonomic aliases\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
     ),
 ];
 
 const HINTS: &str = "\
 JS Code Mode hints:
 - Code runs inside `(function() { ... })()` — use `return` to emit your compact summary.
-- `query` is strictly read-only (`view`, `viewJson`, `tabs.list`, `secrets.list`, `rest.status`, `audit`).
-- `execute` unlocks navigation, X11 input, tabs, blind `secrets.fill`, and `reset`.
-- Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.";
+- `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `recipes.list`, `recipes.get`).
+- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
+- Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.
+
+// Canonical 1-turn example (zero manual wait()):
+doghot.navigate(\"https://quotes.example\");
+doghot.dismissCookies();
+doghot.fill({ role: \"textbox\" }, \"Acme Industries\");
+doghot.click({ text: \"ACME.LM\" });
+return { url: doghot.url(), title: doghot.title(), md: doghot.read().slice(0, 3000) };";
 
 pub fn search_tools(query: Option<&str>) -> String {
     let q = query.unwrap_or("").trim().to_ascii_lowercase();

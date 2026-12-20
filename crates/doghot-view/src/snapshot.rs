@@ -16,6 +16,7 @@ pub(super) struct Geometry {
     pub zoom: f64,
     pub off_x: i32,
     pub off_y: i32,
+    pub full_page: bool,
 }
 
 pub(super) struct ParsedSnapshot {
@@ -23,6 +24,7 @@ pub(super) struct ParsedSnapshot {
     pub text: Vec<TextBlock>,
     pub dialog: Option<String>,
     pub doc_url: String,
+    pub doc_title: String,
     pub content_height: u32,
 }
 
@@ -32,6 +34,7 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
         text: Vec::new(),
         dialog: None,
         doc_url: String::new(),
+        doc_title: String::new(),
         content_height: 0,
     };
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
@@ -39,6 +42,7 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
     };
     let strings = slice(&value["strings"]);
     out.doc_url = string(strings, &doc["documentURL"]).to_owned();
+    out.doc_title = string(strings, &doc["title"]).to_owned();
     out.content_height = doc["contentHeight"].as_f64().unwrap_or(0.0).max(0.0) as u32;
     let layout = &doc["layout"];
     let (Some(indices), Some(bounds)) =
@@ -70,13 +74,11 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
             b[3].as_f64().unwrap_or(0.0),
         );
         let (vx, vy) = (x - geometry.scroll_x, y - geometry.scroll_y);
-        if w <= 0.0
-            || h <= 0.0
-            || (w <= 2.0 && h <= 2.0)
-            || vx + w <= 0.0
-            || vy + h <= 0.0
-            || vx >= geometry.width
-            || vy >= geometry.height
+        if w <= 0.0 || h <= 0.0 || (w <= 2.0 && h <= 2.0) {
+            continue;
+        }
+        if !geometry.full_page
+            && (vx + w <= 0.0 || vy + h <= 0.0 || vx >= geometry.width || vy >= geometry.height)
         {
             continue;
         }

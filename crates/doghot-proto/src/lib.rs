@@ -59,6 +59,10 @@ pub struct View {
     pub scroll_x: i32,
     pub scroll_y: i32,
     pub scroll_height: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
     #[serde(default)]
     pub tabs: Vec<Tab>,
     #[serde(default)]

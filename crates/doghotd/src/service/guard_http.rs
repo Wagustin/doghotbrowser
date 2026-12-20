@@ -59,9 +59,30 @@ async fn direct_code(
         libc::malloc_trim(0);
     }
     match res {
-        Ok(output) => Json(json!({"ok": true, "result": output, "ms": ms})).into_response(),
+        Ok(output) => {
+            let parsed = parse_json_result(&output);
+            Json(json!({"ok": true, "result": parsed, "ms": ms})).into_response()
+        }
         Err(err) => (StatusCode::BAD_REQUEST, Json(json!({"ok": false, "error": err, "ms": ms}))).into_response(),
     }
+}
+
+fn parse_json_result(s: &str) -> Value {
+    let t = s.trim();
+    let looks_json = t.starts_with('{')
+        || t.starts_with('[')
+        || matches!(t, "true" | "false" | "null")
+        || t.as_bytes()
+            .first()
+            .is_some_and(|b| b.is_ascii_digit() || *b == b'-');
+    if looks_json {
+        if let Ok(v) = serde_json::from_str::<Value>(t) {
+            if !matches!(v, Value::String(_)) {
+                return v;
+            }
+        }
+    }
+    Value::String(s.to_owned())
 }
 
 pub(super) async fn run_code_tool(state: &AppState, read_only: bool, code: &str) -> Result<String, String> {
@@ -130,10 +151,16 @@ pub(super) async fn audit_handler(
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let auth = resp::human_auth_header(&headers);
-    match state.tokens.authorize_human(auth.as_deref()) {
-        Ok(()) => Json(state.guard.audit.recent()).into_response(),
+    let human = state.tokens.authorize_human(auth.as_deref());
+    let agent = state
+        .tokens
+        .authorize(headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()));
+    if human.is_ok() || agent == Ok(TokenKind::Agent) {
+        return Json(state.guard.audit.recent()).into_response();
+    }
+    match human {
         Err(403) => StatusCode::FORBIDDEN.into_response(),
-        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
+        _ => StatusCode::UNAUTHORIZED.into_response(),
     }
 }
 

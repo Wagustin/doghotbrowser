@@ -5,12 +5,14 @@ mod delta;
 mod dom;
 mod element;
 mod idmap;
+mod markdown;
 mod occlude;
 mod roles;
 mod snapshot;
 mod text;
 pub use delta::{apply_budget, delta, marks_svg};
 pub use idmap::IdMap;
+pub use markdown::to_markdown;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -34,6 +36,16 @@ pub async fn capture_with_ids<C: CdpCall>(
     session: Option<&str>,
     id: u64,
     ids: &mut IdMap,
+) -> Result<View> {
+    capture_with_options(cdp, session, id, ids, false).await
+}
+
+pub async fn capture_with_options<C: CdpCall>(
+    cdp: &C,
+    session: Option<&str>,
+    id: u64,
+    ids: &mut IdMap,
+    full_page: bool,
 ) -> Result<View> {
     let (snapshot_res, window_res, metrics_res) = tokio::join!(
         cdp.call(
@@ -89,6 +101,7 @@ pub async fn capture_with_ids<C: CdpCall>(
         zoom,
         off_x,
         off_y,
+        full_page,
     };
     let mut parsed = snapshot::parse_snapshot(&snapshot, &geometry);
     ids.assign(&parsed.doc_url, &mut parsed.elements);
@@ -109,6 +122,8 @@ pub async fn capture_with_ids<C: CdpCall>(
         scroll_x: snapshot_x as i32,
         scroll_y: snapshot_y as i32,
         scroll_height,
+        url: parsed.doc_url,
+        title: parsed.doc_title,
         tabs: Vec::new(),
         elements: parsed.elements.into_iter().map(|(_, el)| el).collect(),
         text: parsed.text,
