@@ -7,9 +7,11 @@ pub mod js;
 #[cfg(feature = "code-js")]
 mod js_helpers;
 pub mod mode;
+pub(crate) mod popup;
 pub(crate) mod recipes;
 pub(crate) mod select;
 mod view_json;
 pub(crate) mod wait;
+pub(crate) mod wait_hydrate;
 
 pub use mode::ServerMode;

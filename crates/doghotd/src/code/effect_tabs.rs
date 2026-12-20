@@ -86,7 +86,16 @@ pub(super) async fn fast_url_title(env: &BridgeEnv, title_only: bool) -> Result<
     Ok(target[field].as_str().unwrap_or("").to_owned())
 }
 
-pub(super) fn detect_block(view: &View) -> Option<&'static str> {
+pub(crate) fn is_vignette_url(url: &str) -> bool {
+    url.split_once('#')
+        .is_some_and(|(_, frag)| frag.to_ascii_lowercase().contains("google_vignette"))
+}
+
+pub(in crate::code) fn is_vignette_redirect(prev: &str, next: &str) -> bool {
+    is_vignette_url(next) && prev.split('#').next() == next.split('#').next()
+}
+
+pub(crate) fn detect_block(view: &View) -> Option<&'static str> {
     const MARKERS: &[&str] = &[
         "just a moment",
         "attention required",
@@ -100,7 +109,13 @@ pub(super) fn detect_block(view: &View) -> Option<&'static str> {
     let hit = has_marker(&view.title)
         || view.dialog.as_deref().is_some_and(has_marker)
         || view.text.iter().any(|t| has_marker(&t.text));
-    hit.then_some("cloudflare")
+    if hit {
+        Some("cloudflare")
+    } else if is_vignette_url(&view.url) {
+        Some("vignette")
+    } else {
+        None
+    }
 }
 
 pub(in crate::code) fn build_effect(action: &str, prev: Option<&View>, next: &View) -> Value {
@@ -117,15 +132,59 @@ pub(in crate::code) fn build_effect(action: &str, prev: Option<&View>, next: &Vi
         }
         None => (Vec::new(), 0),
     };
+    let url_changed =
+        prev.is_some_and(|p| p.url != next.url && !is_vignette_redirect(&p.url, &next.url));
     json!({
         "ok": true,
         "action": action,
         "url": next.url,
-        "urlChanged": prev.is_some_and(|p| p.url != next.url),
+        "urlChanged": url_changed,
         "title": next.title,
         "dialog": next.dialog,
         "blocked": detect_block(next),
         "added": added,
         "removed": removed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use doghot_proto::RestState;
+
+    fn mk_view(url: &str, title: &str) -> View {
+        View {
+            id: 1,
+            timestamp: "".into(),
+            url: url.into(),
+            title: title.into(),
+            screen_width: 1280,
+            screen_height: 800,
+            state: RestState::Active,
+            focus: None,
+            scroll_x: 0,
+            scroll_y: 0,
+            scroll_height: 800,
+            tabs: vec![],
+            elements: vec![],
+            text: vec![],
+            dialog: None,
+            pending: None,
+        }
+    }
+
+    #[test]
+    fn detects_vignette_and_keeps_url_changed_false() {
+        let prev = mk_view("https://news.example/", "RPP");
+        let vig = mk_view("https://news.example/#google_vignette", "RPP");
+        let cf = mk_view("https://law.example/", "Just a moment...");
+        assert!(is_vignette_url(&vig.url));
+        assert!(is_vignette_redirect(&prev.url, &vig.url));
+        assert!(!is_vignette_redirect("https://a.pe/", &vig.url));
+        assert_eq!(detect_block(&vig), Some("vignette"));
+        assert_eq!(detect_block(&cf), Some("cloudflare"));
+        let eff = build_effect("click", Some(&prev), &vig);
+        assert_eq!(eff["urlChanged"], false);
+        assert_eq!(eff["blocked"], "vignette");
+    }
 }

@@ -38,6 +38,9 @@ pub(super) fn role(tag: &str, attrs: &Value, strings: &[Value], clickable: bool)
         }
         return Some(explicit.into());
     }
+    if attr(attrs, strings, "aria-modal").eq_ignore_ascii_case("true") {
+        return Some("dialog".into());
+    }
     let value = match tag.to_ascii_lowercase().as_str() {
         "a" if !attr(attrs, strings, "href").is_empty() => "link",
         "button" => "button",

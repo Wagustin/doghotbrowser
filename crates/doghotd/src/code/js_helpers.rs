@@ -70,6 +70,20 @@ pub(super) fn arg_locator(val: &JsValue, ctx: &mut Context) -> JsResult<Value> {
     })
 }
 
+pub(super) fn arg_locator_opts(
+    val: &JsValue,
+    opts: Option<&JsValue>,
+    ctx: &mut Context,
+) -> JsResult<Value> {
+    let mut loc = arg_locator(val, ctx)?;
+    if let Some(scope) = arg_obj(opts, ctx)?.get("scope").cloned() {
+        if let Some(o) = loc.as_object_mut() {
+            o.insert("scope".into(), scope);
+        }
+    }
+    Ok(loc)
+}
+
 pub(super) fn arg_target(val: &JsValue) -> String {
     if let Some(n) = val.as_number() {
         format!("#{}", n as u64)

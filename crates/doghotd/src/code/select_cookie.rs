@@ -44,7 +44,10 @@ pub fn find_cookie_accept(view: &View) -> Option<&Element> {
             return Some(el);
         }
     }
-    find_popup_dismiss(view)
+    if let Some(el) = find_popup_dismiss(view) {
+        return Some(el);
+    }
+    find_modal_close(view)
 }
 
 fn find_popup_dismiss(view: &View) -> Option<&Element> {
@@ -53,12 +56,25 @@ fn find_popup_dismiss(view: &View) -> Option<&Element> {
         "no, gracias",
         "ahora no",
         "más tarde",
+        "mas tarde",
+        "quizás luego",
+        "quizas luego",
+        "omitir",
+        "saltar",
         "no thanks",
         "no, thanks",
         "not now",
+        "maybe later",
         "later",
+        "skip",
+        "dismiss",
+        "rechazar todo",
+        "reject all",
         "rechazar",
         "solo necesarias",
+        "continuar sin",
+        "continue without",
+        "seguir leyendo",
         "cerrar",
         "close",
     ];
@@ -87,6 +103,44 @@ fn find_popup_dismiss(view: &View) -> Option<&Element> {
         });
         if let Some(lscore) = label_score {
             let key = (role_priority(&el.role), lscore, idx);
+            if best.is_none_or(|(bk, _)| key < bk) {
+                best = Some((key, el));
+            }
+        }
+    }
+    best.map(|(_, el)| el)
+}
+
+fn find_modal_close(view: &View) -> Option<&Element> {
+    let in_modal = view.dialog.is_some() || crate::code::effect::is_vignette_url(&view.url);
+    if !in_modal {
+        return None;
+    }
+    const CLOSE_LABELS: &[&str] = &[
+        "×",
+        "✕",
+        "✖",
+        "x",
+        "close modal",
+        "cerrar modal",
+        "cerrar ventana",
+        "close dialog",
+        "cerrar anuncio",
+        "close ad",
+        "dismiss",
+    ];
+    let mut best: Option<((u8, usize), &Element)> = None;
+    for (idx, el) in view.elements.iter().enumerate() {
+        let is_btn = matches!(
+            el.role.to_ascii_lowercase().as_str(),
+            "button" | "clickable" | "link"
+        );
+        if !is_btn {
+            continue;
+        }
+        let n = el.name.trim().to_lowercase();
+        if CLOSE_LABELS.contains(&n.as_str()) {
+            let key = (role_priority(&el.role), idx);
             if best.is_none_or(|(bk, _)| key < bk) {
                 best = Some((key, el));
             }

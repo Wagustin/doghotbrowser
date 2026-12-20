@@ -56,6 +56,7 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--num-raster-threads=1".into(),
             "--autoplay-policy=document-user-activation-required".into(),
             "--mute-audio".into(),
+            "--disable-notifications".into(),
         ]);
         for feat in LOW_MEM_FEATURES {
             push_unique(&mut disable_features, feat);
