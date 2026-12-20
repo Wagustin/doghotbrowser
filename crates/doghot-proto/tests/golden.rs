@@ -11,6 +11,8 @@ fn example() -> View {
         scroll_x: 0,
         scroll_y: 1240,
         scroll_height: 9800,
+        url: String::new(),
+        title: String::new(),
         tabs: vec![],
         elements: vec![
             Element {

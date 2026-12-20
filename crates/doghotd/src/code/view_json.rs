@@ -6,7 +6,12 @@ pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, S
         let live = env.browser.read().await;
         (live.cdp.clone(), live.session.clone())
     };
-    let mut view = env.cache.capture(&cdp, &session).await?;
+    let full_page = args["scope"].as_str() == Some("page");
+    let mut view = if full_page {
+        env.cache.capture_full_page(&cdp, &session).await?
+    } else {
+        env.cache.capture(&cdp, &session).await?
+    };
     let budget = args["budget"].as_u64().map(|b| b as usize).unwrap_or(0);
     if budget > 0 {
         doghot_view::apply_budget(&mut view, budget);
@@ -25,10 +30,17 @@ pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, S
             if let Some(v) = &e.value {
                 o["value"] = json!(v);
             }
+            if full_page
+                && (e.rect.y + e.rect.height as i32 <= 0 || e.rect.y >= view.screen_height as i32)
+            {
+                o["offscreen"] = json!(true);
+            }
             o
         })
         .collect();
     let mut out = json!({
+        "url": view.url,
+        "title": view.title,
         "scrollY": view.scroll_y,
         "scrollHeight": view.scroll_height,
         "dialog": view.dialog,
@@ -44,6 +56,16 @@ pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, S
         out["text"] = Value::Array(txt);
     }
     serde_json::to_string(&out).map_err(|e| e.to_string())
+}
+
+pub(super) async fn read_markdown(env: &BridgeEnv, _args: &Value) -> Result<String, String> {
+    let (cdp, session) = {
+        let live = env.browser.read().await;
+        (live.cdp.clone(), live.session.clone())
+    };
+    let view = env.cache.capture_full_page(&cdp, &session).await?;
+    env.cache.store(view.clone()).await;
+    Ok(doghot_view::to_markdown(&view))
 }
 
 pub fn cap_bytes(mut s: String, max: usize) -> String {

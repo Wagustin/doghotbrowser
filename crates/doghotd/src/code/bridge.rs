@@ -1,5 +1,6 @@
 //! Async bridge between blocking Boa JS thread and doghotd actions.
-use super::view_json::{cap_bytes, view_json};
+use super::effect;
+use super::view_json::{cap_bytes, read_markdown, view_json};
 use crate::{
     actions::{ActionCtx, ActionOutput, ViewCache},
     guard::Guard,
@@ -16,12 +17,9 @@ use std::{
 use tokio::sync::{mpsc, oneshot};
 
 pub const READ_ONLY_TOOLS: &[&str] = &[
-    "view",
-    "view_json",
-    "tabs_list",
-    "secrets_list",
-    "rest_status",
-    "audit_list",
+    "view", "view_json", "url", "title", "read", "find", "find_all", "wait_for",
+    "tabs_list", "secrets_list", "rest_status", "audit_list",
+    "recipes_list", "recipes_get",
 ];
 
 #[derive(Clone, Copy)]
@@ -139,6 +137,18 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
     let t0 = Instant::now();
     let res = match tool {
         "view_json" => view_json(env, args).await,
+        "read" => read_markdown(env, args).await,
+        "url" => effect::run_url_title(env, false).await,
+        "title" => effect::run_url_title(env, true).await,
+        "find" => effect::run_find(env, args, false).await,
+        "find_all" => effect::run_find(env, args, true).await,
+        "wait_for" => effect::run_wait_for(env, args).await,
+        "click" => effect::smart_click(env, args).await,
+        "fill" => effect::smart_fill(env, args).await,
+        "dismiss_cookies" => effect::smart_dismiss_cookies(env).await,
+        "recipes_list" | "recipes_get" | "recipes_save" | "recipes_delete" => {
+            effect::run_recipe(tool, args)
+        }
         "tabs_list" => run_prim(env, "tabs", &json!({"operation": "list"})).await,
         "secrets_list" => run_prim(env, "secrets", &json!({"operation": "list"})).await,
         "rest_status" => run_prim(env, "rest", &json!({"operation": "status"})).await,
@@ -154,7 +164,7 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
     res
 }
 
-async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
+pub(super) async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
     let (cdp, session) = {
         let live = env.browser.read().await;
         (live.cdp.clone(), live.session.clone())

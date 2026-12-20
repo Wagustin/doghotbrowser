@@ -1,28 +1,14 @@
 //! Embedded pure-Rust Boa JavaScript runtime for Code Mode (`query` / `execute`).
 use super::bridge::{run_with_bridge, BridgeEnv, ScriptBridge, ScriptLimits};
-use boa_engine::{
-    object::ObjectInitializer, property::Attribute, js_string, Context, JsArgs, JsNativeError,
-    JsResult, JsValue, NativeFunction, Source,
+use super::js_helpers::{
+    arg_locator, arg_obj, arg_str, arg_target, build_recipes, call_json_val, call_raw,
+    install_prelude, target_into_args, BridgeGuard,
 };
-use serde_json::{json, Value};
-use std::cell::RefCell;
-
-thread_local! {
-    static ACTIVE_BRIDGE: RefCell<Option<ScriptBridge>> = const { RefCell::new(None) };
-}
-
-struct BridgeGuard;
-impl BridgeGuard {
-    fn install(bridge: ScriptBridge) -> Self {
-        ACTIVE_BRIDGE.with(|s| *s.borrow_mut() = Some(bridge));
-        Self
-    }
-}
-impl Drop for BridgeGuard {
-    fn drop(&mut self) {
-        ACTIVE_BRIDGE.with(|s| *s.borrow_mut() = None);
-    }
-}
+use boa_engine::{
+    js_string, object::ObjectInitializer, property::Attribute, Context, JsArgs, JsResult, JsValue,
+    NativeFunction, Source,
+};
+use serde_json::json;
 
 pub async fn run_script(env: BridgeEnv, read_only: bool, code: &str) -> Result<String, String> {
     let source = code.to_owned();
@@ -55,52 +41,6 @@ fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, String> {
     serde_json::to_string(&json_val).map_err(|e| e.to_string())
 }
 
-fn call_raw(tool: &str, args: Value) -> JsResult<String> {
-    let bridge = ACTIVE_BRIDGE
-        .with(|s| s.borrow().clone())
-        .ok_or_else(|| JsNativeError::error().with_message("doghot bridge inactive"))?;
-    bridge
-        .call(tool, args)
-        .map_err(|e| JsNativeError::error().with_message(e).into())
-}
-
-fn call_json_val(tool: &str, args: Value, ctx: &mut Context) -> JsResult<JsValue> {
-    let raw = call_raw(tool, args)?;
-    let trimmed = raw.trim();
-    if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-            return JsValue::from_json(&parsed, ctx);
-        }
-    }
-    Ok(JsValue::from(js_string!(raw)))
-}
-
-fn arg_obj(val: Option<&JsValue>, ctx: &mut Context) -> JsResult<Value> {
-    match val {
-        None => Ok(json!({})),
-        Some(v) if v.is_undefined() || v.is_null() => Ok(json!({})),
-        Some(v) => v
-            .to_json(ctx)
-            .map_err(|e| JsNativeError::typ().with_message(format!("bad args: {e}")).into()),
-    }
-}
-
-fn arg_target(val: &JsValue) -> String {
-    if let Some(n) = val.as_number() {
-        format!("#{}", n as u64)
-    } else if let Some(s) = val.as_string() {
-        s.to_std_string_escaped()
-    } else {
-        String::new()
-    }
-}
-
-fn arg_str(val: &JsValue) -> String {
-    val.as_string()
-        .map(|s| s.to_std_string_escaped())
-        .unwrap_or_default()
-}
-
 fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
     let tabs = ObjectInitializer::new(ctx)
         .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("tabs_list", json!({}), c)), js_string!("list"), 0)
@@ -119,18 +59,45 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
         .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("rest_status", json!({}), c)), js_string!("status"), 0)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("rest", json!({"operation":"answer","id":arg_str(a.get_or_undefined(0)),"answer":arg_str(a.get_or_undefined(1))}))?).into())), js_string!("answer"), 2)
         .build();
+    let recipes = build_recipes(ctx);
     let doghot = ObjectInitializer::new(ctx)
         .function(NativeFunction::from_fn_ptr(|_, a, c| Ok(js_string!(call_raw("view", arg_obj(a.first(), c)?)?).into())), js_string!("view"), 1)
         .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("view_json", arg_obj(a.first(), c)?, c)), js_string!("viewJson"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("url", json!({}))?).into())), js_string!("url"), 0)
+        .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("title", json!({}))?).into())), js_string!("title"), 0)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| Ok(js_string!(call_raw("read", arg_obj(a.first(), c)?)?).into())), js_string!("read"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find", arg_locator(a.get_or_undefined(0), c)?, c)), js_string!("find"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("find_all", arg_locator(a.get_or_undefined(0), c)?, c)), js_string!("findAll"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| {
+            let cond = arg_obj(a.first(), c)?;
+            let opts = arg_obj(a.get(1), c)?;
+            let mut m = json!({"cond": cond});
+            if let Some(t) = opts.get("timeout") { m["timeout"] = t.clone(); }
+            call_json_val("wait_for", m, c)
+        }), js_string!("waitFor"), 2)
+        .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("dismiss_cookies", json!({}), c)), js_string!("dismissCookies"), 0)
         .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("audit_list", json!({}), c)), js_string!("audit"), 0)
         .function(NativeFunction::from_fn_ptr(|_, a, c| Ok(js_string!(call_raw(&arg_str(a.get_or_undefined(0)), arg_obj(a.get(1), c)?)?).into())), js_string!("call"), 2)
         .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val(&arg_str(a.get_or_undefined(0)), arg_obj(a.get(1), c)?, c)), js_string!("callJson"), 2)
-        .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("navigate", json!({"url":arg_str(a.get_or_undefined(0))}))?).into())), js_string!("navigate"), 1)
         .function(NativeFunction::from_fn_ptr(|_, a, c| {
             let mut m = arg_obj(a.get(1), c)?;
-            if let Some(o) = m.as_object_mut() { o.insert("target".into(), json!(arg_target(a.get_or_undefined(0)))); }
-            Ok(js_string!(call_raw("click", m)?).into())
+            if !m.is_object() { m = json!({}); }
+            if let Some(o) = m.as_object_mut() { o.insert("url".into(), json!(arg_str(a.get_or_undefined(0)))); }
+            call_json_val("navigate", m, c)
+        }), js_string!("navigate"), 2)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| {
+            let mut m = arg_obj(a.get(1), c)?;
+            if !m.is_object() { m = json!({}); }
+            target_into_args(a.get_or_undefined(0), &mut m, c)?;
+            call_json_val("click", m, c)
         }), js_string!("click"), 2)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| {
+            let mut m = arg_obj(a.get(2), c)?;
+            if !m.is_object() { m = json!({}); }
+            target_into_args(a.get_or_undefined(0), &mut m, c)?;
+            if let Some(o) = m.as_object_mut() { o.insert("text".into(), json!(arg_str(a.get_or_undefined(1)))); }
+            call_json_val("fill", m, c)
+        }), js_string!("fill"), 3)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("move", json!({"target":arg_target(a.get_or_undefined(0))}))?).into())), js_string!("move"), 1)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("drag", json!({"from":arg_target(a.get_or_undefined(0)),"to":arg_target(a.get_or_undefined(1)),"hold_ms":a.get(2).and_then(JsValue::as_number).unwrap_or(80.0) as u64}))?).into())), js_string!("drag"), 3)
         .function(NativeFunction::from_fn_ptr(|_, a, c| {
@@ -149,8 +116,10 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
         .property(js_string!("tabs"), tabs, Attribute::all())
         .property(js_string!("secrets"), secrets, Attribute::all())
         .property(js_string!("rest"), rest, Attribute::all())
+        .property(js_string!("recipes"), recipes, Attribute::all())
         .build();
-    ctx.register_global_property(js_string!("doghot"), doghot, Attribute::all())
+    ctx.register_global_property(js_string!("doghot"), doghot, Attribute::all())?;
+    install_prelude(ctx)
 }
 
 #[cfg(test)]
@@ -163,5 +132,19 @@ mod tests {
         assert_eq!(out.unwrap(), r#"{"ok":true,"sum":5}"#);
         let looped = eval_sync(ScriptBridge::noop(), "while (true) {}");
         assert!(looped.is_err());
+    }
+
+    #[test]
+    fn boa_prelude_try_catches_errors() {
+        let out = eval_sync(
+            ScriptBridge::noop(),
+            r#"return doghot.try(() => { throw new Error("boom"); });"#,
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["ok"], false);
+        assert!(v["error"].as_str().unwrap_or("").contains("boom"));
+        let ok = eval_sync(ScriptBridge::noop(), "return doghot.try(() => 7);").unwrap();
+        assert_eq!(ok, r#"{"ok":true,"value":7}"#);
     }
 }

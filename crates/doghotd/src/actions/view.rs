@@ -52,6 +52,18 @@ impl ViewCache {
             .await
             .map_err(|e| e.to_string())
     }
+
+    pub async fn capture_full_page(
+        &self,
+        cdp: &doghot_cdp::CdpClient,
+        session: &str,
+    ) -> Result<View, String> {
+        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
+        let mut ids = self.ids.lock().await;
+        doghot_view::capture_with_options(&adapter, None, self.next_id(), &mut ids, true)
+            .await
+            .map_err(|e| e.to_string())
+    }
 }
 
 pub(super) async fn handle_view(

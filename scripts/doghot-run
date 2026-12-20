@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Zero-dependency CLI runner for doghot Code Mode HTTP endpoints."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def read_code(path: str) -> str:
+    if path == "-":
+        return sys.stdin.read()
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run JS against doghot Code Mode HTTP API")
+    parser.add_argument("--url", default=os.environ.get("DOGHOT_URL", "http://127.0.0.1:7300"))
+    parser.add_argument("--token", default=os.environ.get("DOGHOT_TOKEN", ""))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--query", action="store_true", help="POST /query (read-only)")
+    mode.add_argument("--catalog", action="store_true", help="GET /catalog")
+    mode.add_argument("--audit", action="store_true", help="GET /audit")
+    parser.add_argument("file", nargs="?", help="JS file path or '-' for stdin")
+    args = parser.parse_args()
+
+    base = args.url.rstrip("/")
+    headers = {}
+    if args.token:
+        headers["Authorization"] = f"Bearer {args.token}"
+
+    if args.catalog:
+        endpoint, method, data = f"{base}/catalog", "GET", None
+    elif args.audit:
+        endpoint, method, data = f"{base}/audit", "GET", None
+    else:
+        if not args.file:
+            parser.error("file path or '-' is required unless --catalog or --audit is set")
+        code = read_code(args.file)
+        path = "/query" if args.query else "/execute"
+        endpoint, method = f"{base}{path}", "POST"
+        headers["Content-Type"] = "application/json"
+        data = json.dumps({"code": code}).encode("utf-8")
+
+    req = urllib.request.Request(endpoint, data=data, headers=headers, method=method)
+    status = 0
+    raw = ""
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            status = resp.status
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as err:
+        status = err.code
+        raw = err.read().decode("utf-8", errors="replace")
+    except urllib.error.URLError as err:
+        print(json.dumps({"ok": False, "error": str(err)}, indent=2), file=sys.stderr)
+        return 1
+
+    try:
+        parsed = json.loads(raw)
+        print(json.dumps(parsed, indent=2, ensure_ascii=False))
+        if status >= 400:
+            return 1
+        if isinstance(parsed, dict) and parsed.get("ok") is False:
+            return 1
+        return 0
+    except json.JSONDecodeError:
+        print(raw)
+        return 1 if status >= 400 else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

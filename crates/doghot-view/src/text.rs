@@ -39,7 +39,10 @@ pub(super) fn blocks(
         if bw <= 2.0 || bh <= 2.0 {
             continue;
         }
-        if geometry.height > 0.0 && (vy + bh < -80.0 || vy > geometry.height + 160.0) {
+        if !geometry.full_page
+            && geometry.height > 0.0
+            && (vy + bh < -80.0 || vy > geometry.height + 160.0)
+        {
             continue;
         }
         let mut ancestor = parents.get(i).and_then(Value::as_i64).unwrap_or(-1);
@@ -83,7 +86,8 @@ pub(super) fn blocks(
     grouped
         .into_iter()
         .filter_map(|(i, (content, x, y))| {
-            let text: String = content.chars().take(320).collect();
+            let limit = if geometry.full_page { 600 } else { 320 };
+            let text: String = content.chars().take(limit).collect();
             (!text.is_empty()).then(|| TextBlock {
                 x,
                 y,

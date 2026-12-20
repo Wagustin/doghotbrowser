@@ -81,9 +81,11 @@ pub(crate) async fn run_single(
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
             ctx.guard.net.check_url(url)?;
-            cdp.call(Some(session), "Page.navigate", json!({"url": url}))
-                .await
-                .map_err(|e| e.to_string())?;
+            let wait_mode = args["wait"].as_str().unwrap_or("load");
+            let timeout_ms = args["timeout"].as_u64().unwrap_or(15_000);
+            let ms =
+                crate::code::wait::navigate_and_wait(cdp, session, url, wait_mode, timeout_ms)
+                    .await?;
             let _ = cdp
                 .call(Some(session), "Page.bringToFront", json!({}))
                 .await;
@@ -91,10 +93,29 @@ pub(crate) async fn run_single(
                 display.move_to(640, 450);
             }
             display.focus_under_pointer();
-            let (px, py) = display.pointer();
-            Ok(ActionOutput::Text(format!(
-                "navigated {url} | pointer=({px},{py})"
-            )))
+            let (view_url, view_title, view_dialog) = match ctx.cache.capture(cdp, session).await {
+                Ok(view) => {
+                    let out = (
+                        if view.url.is_empty() {
+                            url.to_owned()
+                        } else {
+                            view.url.clone()
+                        },
+                        view.title.clone(),
+                        view.dialog.clone(),
+                    );
+                    ctx.cache.store(view).await;
+                    out
+                }
+                Err(_) => (url.to_owned(), String::new(), None),
+            };
+            Ok(ActionOutput::Text(
+                serde_json::to_string(&json!({
+                    "ok": true, "url": view_url, "title": view_title,
+                    "ms": ms, "dialog": view_dialog,
+                }))
+                .unwrap_or_default(),
+            ))
         }
         "tabs" => tabs::handle_tabs(cdp, ctx.browser, ctx.guard, args)
             .await

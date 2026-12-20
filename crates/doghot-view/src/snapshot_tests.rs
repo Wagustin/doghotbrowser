@@ -11,6 +11,7 @@ fn geom(scroll_y: f64) -> Geometry {
         zoom: 1.0,
         off_x: 0,
         off_y: 0,
+        full_page: false,
     }
 }
 
