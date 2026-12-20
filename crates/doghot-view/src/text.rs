@@ -86,17 +86,19 @@ pub(super) fn blocks(
     grouped
         .into_iter()
         .filter_map(|(i, (content, x, y))| {
-            let limit = if geometry.full_page { 600 } else { 320 };
-            let text: String = content.chars().take(limit).collect();
-            (!text.is_empty()).then(|| TextBlock {
-                x,
-                y,
-                role: names
-                    .get(i)
-                    .map_or("", |v| string(strings, v))
-                    .to_ascii_lowercase(),
-                text,
-            })
+            let role = names
+                .get(i)
+                .map_or("", |v| string(strings, v))
+                .to_ascii_lowercase();
+            let cap = if role == "pre" || role == "code" {
+                4096
+            } else if geometry.full_page {
+                600
+            } else {
+                320
+            };
+            let text: String = content.chars().take(cap).collect();
+            (!text.is_empty()).then_some(TextBlock { x, y, role, text })
         })
         .collect()
 }

@@ -3,12 +3,14 @@ use doghot_proto::VaultConfig;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+mod hermes;
 mod providers;
 #[cfg(test)]
 #[path = "vault/tests.rs"]
 mod tests;
 pub mod totp;
 
+pub use hermes::HermesVaultProvider;
 pub use providers::{CommandVaultProvider, FileVaultProvider};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +82,11 @@ impl Vault {
         if let Some(cmd) = cfg.command.as_ref().filter(|s| !s.is_empty()) {
             providers.push(Box::new(CommandVaultProvider {
                 command: cmd.clone(),
+            }));
+        }
+        if let Some(dir) = cfg.hermes_dir.as_ref().filter(|s| !s.is_empty()) {
+            providers.push(Box::new(HermesVaultProvider {
+                dir: PathBuf::from(dir),
             }));
         }
         Self { providers }

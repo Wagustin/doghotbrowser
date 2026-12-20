@@ -20,7 +20,12 @@ pub(super) async fn handle_secrets(
             let field = args["field"].as_str().unwrap_or("password");
             let current_url = active_tab_url(cdp).await?;
             let (meta, secret) = vault.resolve(id, field)?;
-            if !origin_allowed(&current_url, &meta.origins) {
+            let allowed = if meta.origins.is_empty() {
+                meta.require_approval && canonical_origin(&current_url).is_some()
+            } else {
+                origin_allowed(&current_url, &meta.origins)
+            };
+            if !allowed {
                 return Err(format!(
                     "origin mismatch for credential '{id}'; refusing to fill"
                 ));

@@ -72,3 +72,41 @@ fn missing_window_bounds_use_zero_origin() {
         (0, 0)
     );
 }
+
+#[test]
+fn pre_text_block_preserves_500_chars_while_p_caps_at_320() {
+    let pre = "a".repeat(500);
+    let para = "b".repeat(500);
+    let snap = serde_json::json!({
+        "strings": ["", "PRE", "P", pre, para],
+        "documents": [{
+            "documentURL": 0,
+            "title": 0,
+            "nodes": {
+                "parentIndex": [-1, -1, 0, 1],
+                "nodeType": [1, 1, 3, 3],
+                "nodeName": [1, 2, 0, 0],
+                "nodeValue": [0, 0, 3, 4]
+            },
+            "layout": {
+                "nodeIndex": [2, 3],
+                "bounds": [[0, 0, 400, 100], [0, 120, 400, 100]]
+            }
+        }]
+    });
+    let geometry = snapshot::Geometry {
+        width: 1280.0,
+        height: 800.0,
+        scroll_x: 0.0,
+        scroll_y: 0.0,
+        zoom: 1.0,
+        off_x: 0,
+        off_y: 0,
+        full_page: false,
+    };
+    let parsed = snapshot::parse_snapshot(&snap, &geometry);
+    let pre_block = parsed.text.iter().find(|b| b.role == "pre").unwrap();
+    let p_block = parsed.text.iter().find(|b| b.role == "p").unwrap();
+    assert_eq!(pre_block.text.chars().count(), 500);
+    assert_eq!(p_block.text.chars().count(), 320);
+}
