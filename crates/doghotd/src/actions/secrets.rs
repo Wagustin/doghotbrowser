@@ -29,11 +29,7 @@ pub(super) async fn handle_secrets(
                 let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());
                 guard
                     .approvals
-                    .request(
-                        "secrets.fill",
-                        &origin,
-                        &format!("Fill {field} for '{id}'"),
-                    )
+                    .request("secrets.fill", &origin, &format!("Fill {field} for '{id}'"))
                     .await?;
             }
             super::input::type_text(display, &secret, Pace::Fast, None).await?;

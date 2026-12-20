@@ -10,7 +10,7 @@ use crate::{
     service::browser::BrowserHandle,
 };
 use axum::{
-    extract::{ws::WebSocketUpgrade, State},
+    extract::State,
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -40,7 +40,9 @@ pub(super) async fn mcp_handler(
     headers: HeaderMap,
     Json(request): Json<Value>,
 ) -> Response {
-    let auth = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+    let auth = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok());
     if state.tokens.authorize(auth) != Ok(TokenKind::Agent) {
         return (
             StatusCode::UNAUTHORIZED,
@@ -81,9 +83,21 @@ pub(super) async fn mcp_handler(
     let t0 = Instant::now();
     if name == "query" || name == "execute" {
         let read_only = name == "query";
-        let res = super::guard_http::run_code_tool(&state, read_only, args["code"].as_str().unwrap_or("")).await;
+        let res = super::guard_http::run_code_tool(
+            &state,
+            read_only,
+            args["code"].as_str().unwrap_or(""),
+        )
+        .await;
         let ms = t0.elapsed().as_millis() as u64;
-        state.guard.audit.record("mcp", name, &args, res.is_ok(), ms, res.as_ref().err().cloned().unwrap_or_default());
+        state.guard.audit.record(
+            "mcp",
+            name,
+            &args,
+            res.is_ok(),
+            ms,
+            res.as_ref().err().cloned().unwrap_or_default(),
+        );
         trim_malloc();
         return Json(match res {
             Ok(text) => tool_text_result(id, text),
@@ -92,7 +106,8 @@ pub(super) async fn mcp_handler(
         .into_response();
     }
     crate::rest::record_agent_activity();
-    if let Err(error) = crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await {
+    if let Err(error) = crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await
+    {
         return Json(tool_error_result(id, error)).into_response();
     }
     let (cdp, session) = {
@@ -100,8 +115,17 @@ pub(super) async fn mcp_handler(
         crate::rest_runtime::set_chromium_pid(live.pid as i32);
         (live.cdp.clone(), live.session.clone())
     };
-    let Some(disp) = state.display.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
-        return Json(tool_error_result(id, "display unavailable after wake".into())).into_response();
+    let Some(disp) = state
+        .display
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    else {
+        return Json(tool_error_result(
+            id,
+            "display unavailable after wake".into(),
+        ))
+        .into_response();
     };
     let ctx = crate::actions::ActionCtx {
         cdp: &cdp,
@@ -115,10 +139,21 @@ pub(super) async fn mcp_handler(
     };
     let outcome = crate::actions::run(&ctx, name, &args).await;
     let ms = t0.elapsed().as_millis() as u64;
-    state.guard.audit.record("mcp", name, &args, outcome.is_ok(), ms, outcome.as_ref().err().cloned().unwrap_or_default());
+    state.guard.audit.record(
+        "mcp",
+        name,
+        &args,
+        outcome.is_ok(),
+        ms,
+        outcome.as_ref().err().cloned().unwrap_or_default(),
+    );
     let result = match outcome {
         Ok(ActionOutput::Text(text)) => tool_text_result(id, text),
-        Ok(ActionOutput::Image { data_b64, mime_type, summary }) => json!({"jsonrpc":"2.0","id":id,"result":{
+        Ok(ActionOutput::Image {
+            data_b64,
+            mime_type,
+            summary,
+        }) => json!({"jsonrpc":"2.0","id":id,"result":{
             "content":[{"type":"image","data":data_b64,"mimeType":mime_type},{"type":"text","text":summary}],
             "pending":crate::rest_runtime::pending_json()
         }}),
@@ -137,55 +172,7 @@ fn trim_malloc() {
     }
 }
 
-pub(super) async fn vnc_handler(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    websocket: WebSocketUpgrade,
-) -> impl IntoResponse {
-    let auth = resp::human_auth_header(&headers);
-    match state.tokens.authorize_human(auth.as_deref()) {
-        Ok(()) => {
-            if let Err(err) = crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await {
-                return (StatusCode::SERVICE_UNAVAILABLE, err).into_response();
-            }
-            let (socket, hub) = (state.socket, state.rfb.clone());
-            websocket
-                .on_upgrade(move |stream| async move {
-                    let _ = crate::vnc::proxy(stream, socket.to_str().unwrap_or(""), hub).await;
-                })
-                .into_response()
-        }
-        Err(403) => StatusCode::FORBIDDEN.into_response(),
-        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
-    }
-}
-
-pub(super) async fn watch_handler(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
-    resp::human_cookie_response(&headers, &state.tokens, json!({"watching": true}))
-}
-
-pub(super) async fn control_handler(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
-    let auth = resp::human_auth_header(&headers);
-    match state.tokens.authorize_human(auth.as_deref()) {
-        Ok(()) => {}
-        Err(403) => return StatusCode::FORBIDDEN.into_response(),
-        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
-    }
-    let id = state.rfb.take_or_refresh_control();
-    resp::human_cookie_response(&headers, &state.tokens, json!({"controller_id": id, "human_in_control": true}))
-}
-
-pub(super) async fn release_handler(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
-    let auth = resp::human_auth_header(&headers);
-    match state.tokens.authorize_human(auth.as_deref()) {
-        Ok(()) => {}
-        Err(403) => return StatusCode::FORBIDDEN.into_response(),
-        Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
-    }
-    let released = state.rfb.release_any();
-    Json(json!({"released": released, "human_in_control": false})).into_response()
-}
-
 #[path = "handlers_resp.rs"]
 pub(super) mod resp;
+pub(super) use resp::{control_handler, release_handler, vnc_handler, watch_handler};
 use resp::{tool_error_result, tool_text_result};

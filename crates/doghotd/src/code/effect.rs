@@ -67,7 +67,8 @@ pub(super) async fn smart_click(env: &BridgeEnv, args: &Value) -> Result<String,
     let prev_url = prev.as_ref().map(|v| v.url.clone()).unwrap_or_default();
     if let Some(loc) = extract_locator(args) {
         let timeout_ms = args["timeout"].as_u64().unwrap_or(5_000);
-        let (_view, el) = wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms).await?;
+        let (_view, el) =
+            wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms, false).await?;
         let mut click_args = args.clone();
         if let Some(o) = click_args.as_object_mut() {
             o.insert("target".into(), json!(format!("#{}", el.id)));
@@ -87,7 +88,8 @@ pub(super) async fn smart_fill(env: &BridgeEnv, args: &Value) -> Result<String, 
     let prev_url = prev.as_ref().map(|v| v.url.clone()).unwrap_or_default();
     let target = if let Some(loc) = extract_locator(args) {
         let timeout_ms = args["timeout"].as_u64().unwrap_or(5_000);
-        let (_view, el) = wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms).await?;
+        let (_view, el) =
+            wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms, true).await?;
         format!("#{}", el.id)
     } else {
         args["target"]
@@ -136,7 +138,12 @@ pub(super) async fn run_find(env: &BridgeEnv, args: &Value, all: bool) -> Result
     let view = env.cache.capture(&cdp, &session).await?;
     env.cache.store(view.clone()).await;
     let out = if all {
-        Value::Array(select::match_all(&view, &loc).into_iter().map(el_json).collect())
+        Value::Array(
+            select::match_all(&view, &loc)
+                .into_iter()
+                .map(el_json)
+                .collect(),
+        )
     } else {
         el_json(select::resolve_one(&view, &loc)?)
     };

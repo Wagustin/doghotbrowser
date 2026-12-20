@@ -10,9 +10,12 @@ pub struct NetPolicy {
 
 impl NetPolicy {
     pub fn from_env() -> Self {
-        let allow_local = std::env::var("DOGHOT_ALLOW_LOCAL")
-            .ok()
-            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
+        let allow_local = std::env::var("DOGHOT_ALLOW_LOCAL").ok().is_some_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        });
         Self {
             allow_local,
             allow_domains: parse_csv_env("DOGHOT_ALLOW_DOMAINS"),

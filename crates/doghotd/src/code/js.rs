@@ -49,11 +49,27 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("tabs", json!({"operation":"close","id":a.get_or_undefined(0).as_number().unwrap_or(0.0) as u64}))?).into())), js_string!("close"), 1)
         .build();
     let secrets = ObjectInitializer::new(ctx)
-        .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("secrets_list", json!({}), c)), js_string!("list"), 0)
-        .function(NativeFunction::from_fn_ptr(|_, a, _| {
-            let field = a.get(1).and_then(JsValue::as_string).map(|s| s.to_std_string_escaped()).unwrap_or_else(|| "password".into());
-            Ok(js_string!(call_raw("secrets", json!({"operation":"fill","id":arg_str(a.get_or_undefined(0)),"field":field}))?).into())
-        }), js_string!("fill"), 2)
+        .function(
+            NativeFunction::from_fn_ptr(|_, _, c| call_json_val("secrets_list", json!({}), c)),
+            js_string!("list"),
+            0,
+        )
+        .function(
+            NativeFunction::from_fn_ptr(|_, a, _| {
+                let field = a
+                    .get(1)
+                    .and_then(JsValue::as_string)
+                    .map(|s| s.to_std_string_escaped())
+                    .unwrap_or_else(|| "password".into());
+                Ok(js_string!(call_raw(
+                    "secrets",
+                    json!({"operation":"fill","id":arg_str(a.get_or_undefined(0)),"field":field})
+                )?)
+                .into())
+            }),
+            js_string!("fill"),
+            2,
+        )
         .build();
     let rest = ObjectInitializer::new(ctx)
         .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("rest_status", json!({}), c)), js_string!("status"), 0)

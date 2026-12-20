@@ -83,9 +83,8 @@ pub(crate) async fn run_single(
             ctx.guard.net.check_url(url)?;
             let wait_mode = args["wait"].as_str().unwrap_or("load");
             let timeout_ms = args["timeout"].as_u64().unwrap_or(15_000);
-            let ms =
-                crate::code::wait::navigate_and_wait(cdp, session, url, wait_mode, timeout_ms)
-                    .await?;
+            let ms = crate::code::wait::navigate_and_wait(cdp, session, url, wait_mode, timeout_ms)
+                .await?;
             let _ = cdp
                 .call(Some(session), "Page.bringToFront", json!({}))
                 .await;

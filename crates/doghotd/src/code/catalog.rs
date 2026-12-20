@@ -51,7 +51,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "fill",
-        "// [write] Smart X11 click + clear + type into target or locator; auto-waits & settles\ndoghot.fill(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, text: string, opts?: { clear?: boolean; wpm?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
+        "// [write] Smart X11 click + clear + type into target or locator; auto-waits & settles; ambiguous role-only locators fail fast with matching candidates (pass name/text or nth when multiple inputs exist)\ndoghot.fill(target: number | string | { role?: string; name?: string; text?: string; nth?: number }, text: string, opts?: { clear?: boolean; wpm?: number; timeout?: number }): { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; added: any[]; removed: number };",
     ),
     (
         "dismissCookies",
@@ -109,11 +109,11 @@ JS Code Mode hints:
 - `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
 - Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.
 
-// Canonical 1-turn example (zero manual wait()):
-doghot.navigate(\"https://perdata.site\");
+// Canonical 1-turn example (zero manual wait(); pass name/text when multiple inputs exist):
+doghot.navigate(\"https://example.com\");
 doghot.dismissCookies();
-doghot.fill({ role: \"textbox\" }, \"Southern Copper\");
-doghot.click({ text: \"SCCO.LM\" });
+doghot.fill({ role: \"combobox\", name: \"Search\" }, \"query\");
+doghot.click({ role: \"option\", text: \"Result\" });
 return { url: doghot.url(), title: doghot.title(), md: doghot.read().slice(0, 3000) };";
 
 pub fn search_tools(query: Option<&str>) -> String {
