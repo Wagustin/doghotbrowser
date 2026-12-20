@@ -40,7 +40,7 @@ pub(super) fn element_name(
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
-        .take(80)
+        .take(140)
         .collect()
 }
 
@@ -74,6 +74,60 @@ pub(super) fn element_value(
     } else {
         Some(text)
     }
+}
+
+pub(super) fn element_href(
+    doc_url: &str,
+    tag: &str,
+    attrs: &Value,
+    strings: &[Value],
+) -> Option<String> {
+    if !tag.eq_ignore_ascii_case("a") {
+        return None;
+    }
+    let raw = attr(attrs, strings, "href").trim();
+    if raw.is_empty() || raw.starts_with('#') {
+        return None;
+    }
+    let lower = raw.to_ascii_lowercase();
+    if lower.starts_with("javascript:") || lower.starts_with("mailto:") || lower.starts_with("tel:")
+    {
+        return None;
+    }
+    let resolved = if lower.starts_with("http://") || lower.starts_with("https://") {
+        raw.to_owned()
+    } else if raw.starts_with("//") {
+        let scheme = if doc_url.starts_with("https") {
+            "https:"
+        } else {
+            "http:"
+        };
+        format!("{scheme}{raw}")
+    } else if raw.starts_with('/') {
+        format!("{}{raw}", url_origin(doc_url)?)
+    } else {
+        format!("{}{raw}", url_base_dir(doc_url)?)
+    };
+    let capped: String = resolved.chars().take(512).collect();
+    (!capped.is_empty()).then_some(capped)
+}
+
+fn url_origin(doc_url: &str) -> Option<&str> {
+    let scheme_end = doc_url.find("://")?;
+    let rest = &doc_url[scheme_end + 3..];
+    let path_start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    Some(&doc_url[..scheme_end + 3 + path_start])
+}
+
+fn url_base_dir(doc_url: &str) -> Option<String> {
+    let origin = url_origin(doc_url)?;
+    let no_frag = doc_url.split(['?', '#']).next().unwrap_or(doc_url);
+    if no_frag.len() <= origin.len() {
+        return Some(format!("{origin}/"));
+    }
+    let path = &no_frag[origin.len()..];
+    let dir = path.rfind('/').map_or("/", |idx| &path[..=idx]);
+    Some(format!("{origin}{dir}"))
 }
 
 pub(super) fn dedupe_clickables(visible: &mut Vec<Candidate>) {

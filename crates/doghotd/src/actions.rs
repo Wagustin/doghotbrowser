@@ -92,26 +92,28 @@ pub(crate) async fn run_single(
                 display.move_to(640, 450);
             }
             display.focus_under_pointer();
-            let (view_url, view_title, view_dialog) = match ctx.cache.capture(cdp, session).await {
-                Ok(view) => {
-                    let out = (
-                        if view.url.is_empty() {
-                            url.to_owned()
-                        } else {
-                            view.url.clone()
-                        },
-                        view.title.clone(),
-                        view.dialog.clone(),
-                    );
-                    ctx.cache.store(view).await;
-                    out
-                }
-                Err(_) => (url.to_owned(), String::new(), None),
-            };
+            let (view_url, view_title, view_dialog, blocked) =
+                match ctx.cache.capture(cdp, session).await {
+                    Ok(view) => {
+                        let out = (
+                            if view.url.is_empty() {
+                                url.to_owned()
+                            } else {
+                                view.url.clone()
+                            },
+                            view.title.clone(),
+                            view.dialog.clone(),
+                            view::detect_blocked(&view),
+                        );
+                        ctx.cache.store(view).await;
+                        out
+                    }
+                    Err(_) => (url.to_owned(), String::new(), None, None),
+                };
             Ok(ActionOutput::Text(
                 serde_json::to_string(&json!({
                     "ok": true, "url": view_url, "title": view_title,
-                    "ms": ms, "dialog": view_dialog,
+                    "ms": ms, "dialog": view_dialog, "blocked": blocked,
                 }))
                 .unwrap_or_default(),
             ))

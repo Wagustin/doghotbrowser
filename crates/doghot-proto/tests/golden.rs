@@ -27,6 +27,7 @@ fn example() -> View {
                 },
                 states: vec![],
                 value: None,
+                href: None,
             },
             Element {
                 id: 7,
@@ -40,6 +41,7 @@ fn example() -> View {
                 },
                 states: vec![State::Focused],
                 value: None,
+                href: None,
             },
         ],
         text: vec![TextBlock {

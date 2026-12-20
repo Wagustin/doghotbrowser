@@ -28,6 +28,8 @@ pub struct Element {
     #[serde(default)]
     pub states: Vec<State>,
     pub value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

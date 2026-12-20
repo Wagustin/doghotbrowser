@@ -25,20 +25,16 @@ fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, String> {
     ctx.runtime_limits_mut().set_loop_iteration_limit(100_000);
     ctx.runtime_limits_mut().set_recursion_limit(128);
     install_doghot_api(&mut ctx).map_err(|e| format!("init js api: {e}"))?;
-    let wrapped = format!("(function() {{\n{code}\n}})()");
+    let wrapped = format!(
+        "(function() {{\n  var __r = (function() {{\n{code}\n  }})();\n  if (__r === undefined) return \"ok\";\n  if (typeof __r === \"string\") return __r;\n  var __s = JSON.stringify(__r);\n  return __s === undefined ? \"ok\" : __s;\n}})()"
+    );
     let value = ctx
         .eval(Source::from_bytes(wrapped.as_bytes()))
         .map_err(|e| format!("JS error: {e}"))?;
-    if value.is_undefined() {
-        return Ok("ok".into());
-    }
     if let Some(s) = value.as_string() {
         return Ok(s.to_std_string_escaped());
     }
-    let json_val = value
-        .to_json(&mut ctx)
-        .map_err(|e| format!("serialize result: {e}"))?;
-    serde_json::to_string(&json_val).map_err(|e| e.to_string())
+    Ok("ok".into())
 }
 
 fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
@@ -145,7 +141,7 @@ mod tests {
     #[test]
     fn boa_returns_json_and_stops_infinite_loops() {
         let out = eval_sync(ScriptBridge::noop(), "return { sum: 2 + 3, ok: true };");
-        assert_eq!(out.unwrap(), r#"{"ok":true,"sum":5}"#);
+        assert_eq!(out.unwrap(), r#"{"sum":5,"ok":true}"#);
         let looped = eval_sync(ScriptBridge::noop(), "while (true) {}");
         assert!(looped.is_err());
     }
@@ -162,5 +158,17 @@ mod tests {
         assert!(v["error"].as_str().unwrap_or("").contains("boom"));
         let ok = eval_sync(ScriptBridge::noop(), "return doghot.try(() => 7);").unwrap();
         assert_eq!(ok, r#"{"ok":true,"value":7}"#);
+    }
+
+    #[test]
+    fn boa_handles_undefined_properties_without_panicking() {
+        let out = eval_sync(
+            ScriptBridge::noop(),
+            "return { id: 1, off: undefined, arr: [1, undefined] };",
+        )
+        .unwrap();
+        assert!(out.contains("\"id\":1"), "got: {out}");
+        assert!(out.contains("\"arr\":[1,null]"), "got: {out}");
+        assert!(!out.contains("off"), "got: {out}");
     }
 }
