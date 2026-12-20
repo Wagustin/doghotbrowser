@@ -1,6 +1,8 @@
 mod actions;
 mod auth;
+mod code;
 mod ctl;
+mod guard;
 mod http;
 mod mcp;
 mod meminfo;

@@ -10,6 +10,7 @@ use tokio::sync::Mutex;
 #[derive(Clone)]
 pub struct ViewCache {
     last: Arc<Mutex<Option<View>>>,
+    ids: Arc<Mutex<doghot_view::IdMap>>,
     next_id: Arc<AtomicU64>,
 }
 
@@ -17,6 +18,7 @@ impl Default for ViewCache {
     fn default() -> Self {
         Self {
             last: Arc::new(Mutex::new(None)),
+            ids: Arc::new(Mutex::new(doghot_view::IdMap::default())),
             next_id: Arc::new(AtomicU64::new(1)),
         }
     }
@@ -31,8 +33,24 @@ impl ViewCache {
         *self.last.lock().await = Some(view);
     }
 
+    pub async fn clear(&self) {
+        *self.last.lock().await = None;
+    }
+
     pub fn next_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub async fn capture(
+        &self,
+        cdp: &doghot_cdp::CdpClient,
+        session: &str,
+    ) -> Result<View, String> {
+        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
+        let mut ids = self.ids.lock().await;
+        doghot_view::capture_with_ids(&adapter, None, self.next_id(), &mut ids)
+            .await
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -65,10 +83,7 @@ pub(super) async fn handle_view(
             summary: format!("screenshot jpeg | pointer=({px},{py})"),
         });
     }
-    let adapter = CdpAdapter(cdp.clone(), session.to_owned());
-    let mut view = doghot_view::capture(&adapter, None, cache.next_id())
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut view = cache.capture(cdp, session).await?;
     view.state = match crate::rest_runtime::state() {
         "light" => RestState::Light,
         "deep" => RestState::Deep,
@@ -84,6 +99,9 @@ pub(super) async fn handle_view(
             let diff = doghot_view::delta(&previous, &view);
             return Ok(super::ActionOutput::Text(format_delta(&diff, px, py)));
         }
+    }
+    if mode == "compact" {
+        view.text.clear();
     }
     Ok(super::ActionOutput::Text(format!(
         "{}\npointer {px},{py}",

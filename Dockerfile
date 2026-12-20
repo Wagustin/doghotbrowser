@@ -34,6 +34,7 @@ COPY ${BIN} /usr/local/bin/doghot
 COPY docker/entrypoint.sh /usr/local/bin/doghot-entrypoint
 RUN chmod 0755 /usr/local/bin/doghot /usr/local/bin/doghot-entrypoint
 COPY docker/chromium-policy.json /etc/chromium/policies/managed/doghot.json
+COPY web /app/web
 
 VOLUME ["/data"]
 EXPOSE 7300

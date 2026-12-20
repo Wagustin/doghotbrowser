@@ -12,18 +12,19 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
     let socket = UnixStream::connect(path).await?;
     let (mut reader, mut writer) = socket.into_split();
     let (mut ws_sink, mut ws_stream) = websocket.split();
-    let controller = hub.active_controller();
+    let mut owned_ctrl: Option<u64> = None;
     let client_to_server = async {
         while let Some(message) = ws_stream.next().await {
             let message = message.map_err(std::io::Error::other)?;
             match message {
                 Message::Binary(bytes) => {
-                    let input = bytes.first().is_some_and(|kind| matches!(*kind, 4 | 5));
-                    if input && controller.is_none() {
-                        continue;
-                    }
+                    let input = bytes.first().is_some_and(|kind| matches!(*kind, 4..=6));
                     if input {
-                        hub.note_remote_input(controller.expect("controller checked"));
+                        let Some(ctrl_id) = hub.active_controller() else {
+                            continue;
+                        };
+                        owned_ctrl = Some(ctrl_id);
+                        hub.note_remote_input(ctrl_id);
                         crate::rest::record_human_activity();
                         crate::rest_runtime::wake();
                     }
@@ -36,7 +37,7 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
         Ok(())
     };
     let server_to_client = async {
-        let mut buffer = vec![0; 16 * 1024];
+        let mut buffer = vec![0; 64 * 1024];
         loop {
             let count = reader.read(&mut buffer).await?;
             if count == 0 {
@@ -50,7 +51,7 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
     };
     let result =
         tokio::select! { result = client_to_server => result, result = server_to_client => result };
-    if let Some(id) = controller {
+    if let Some(id) = owned_ctrl {
         hub.release_control(id);
     }
     result

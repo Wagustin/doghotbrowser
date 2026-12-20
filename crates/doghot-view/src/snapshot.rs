@@ -1,4 +1,9 @@
-use super::roles::{attr, descendants, label, role, string};
+use super::dom::{slice, DomIndex};
+use super::element::{dedupe_clickables, element_name, element_value, Candidate};
+use super::occlude::{
+    is_dialog_node, is_giant_wrapper, is_occluded, maybe_occluder, style_info, BoxRect,
+};
+use super::roles::{role, string};
 use super::text::blocks;
 use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
@@ -13,147 +18,162 @@ pub(super) struct Geometry {
     pub off_y: i32,
 }
 
-pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<TextBlock>) {
-    let mut text = Vec::new();
+pub(super) struct ParsedSnapshot {
+    pub elements: Vec<(Option<i64>, Element)>,
+    pub text: Vec<TextBlock>,
+    pub dialog: Option<String>,
+    pub doc_url: String,
+    pub content_height: u32,
+}
+
+pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapshot {
+    let mut out = ParsedSnapshot {
+        elements: Vec::new(),
+        text: Vec::new(),
+        dialog: None,
+        doc_url: String::new(),
+        content_height: 0,
+    };
     let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
-        return (Vec::new(), text);
+        return out;
     };
-    let nodes = &doc["nodes"];
-    let strings = value["strings"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    let clickable: Vec<usize> = nodes["isClickable"]["index"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_u64)
-        .map(|i| i as usize)
-        .collect();
-    let (Some(indices), Some(bounds)) = (
-        doc["layout"]["nodeIndex"].as_array(),
-        doc["layout"]["bounds"].as_array(),
-    ) else {
-        return (Vec::new(), text);
+    let strings = slice(&value["strings"]);
+    out.doc_url = string(strings, &doc["documentURL"]).to_owned();
+    out.content_height = doc["contentHeight"].as_f64().unwrap_or(0.0).max(0.0) as u32;
+    let layout = &doc["layout"];
+    let (Some(indices), Some(bounds)) =
+        (layout["nodeIndex"].as_array(), layout["bounds"].as_array())
+    else {
+        return out;
     };
-    let mut found = Vec::new();
-    for (idx, bounds) in indices.iter().zip(bounds) {
+    let styles = slice(&layout["styles"]);
+    let paint_orders = slice(&layout["paintOrders"]);
+    let backend_ids = slice(&doc["nodes"]["backendNodeId"]);
+    let dom = DomIndex::build(&doc["nodes"], strings);
+    let mut occluders = Vec::new();
+    let mut candidates = Vec::new();
+    let mut dialog: Option<(i64, String)> = None;
+    for (layout_i, (idx, bounds_v)) in indices.iter().zip(bounds).enumerate() {
         let Some(i) = idx.as_u64().map(|n| n as usize) else {
             continue;
         };
-        let Some(b) = bounds.as_array() else {
+        let Some(b) = bounds_v.as_array() else {
             continue;
         };
-        if b.len() < 4 || nodes["nodeType"][i].as_u64() != Some(1) {
+        if b.len() < 4 || dom.node_type(i) != Some(1) {
             continue;
         }
         let (x, y, w, h) = (
-            b[0].as_f64().unwrap_or(0.),
-            b[1].as_f64().unwrap_or(0.),
-            b[2].as_f64().unwrap_or(0.),
-            b[3].as_f64().unwrap_or(0.),
+            b[0].as_f64().unwrap_or(0.0),
+            b[1].as_f64().unwrap_or(0.0),
+            b[2].as_f64().unwrap_or(0.0),
+            b[3].as_f64().unwrap_or(0.0),
         );
-        if w <= 0.
-            || h <= 0.
-            || x - geometry.scroll_x + w <= 0.
-            || y - geometry.scroll_y + h <= 0.
-            || x - geometry.scroll_x >= geometry.width
-            || y - geometry.scroll_y >= geometry.height
+        let (vx, vy) = (x - geometry.scroll_x, y - geometry.scroll_y);
+        if w <= 0.0
+            || h <= 0.0
+            || (w <= 2.0 && h <= 2.0)
+            || vx + w <= 0.0
+            || vy + h <= 0.0
+            || vx >= geometry.width
+            || vy >= geometry.height
         {
             continue;
         }
-        let tag = string(strings, &nodes["nodeName"][i]);
-        let attrs = &nodes["attributes"][i];
-        let visible = descendants(nodes, strings, i);
-        let control = matches!(tag.to_ascii_lowercase().as_str(), "input" | "textarea");
-        if let Some(r) = role(tag, attrs, strings, clickable.contains(&i)) {
-            let mut name = attr(attrs, strings, "aria-label").to_string();
-            if name.is_empty() {
-                name = attr(attrs, strings, "placeholder").into();
-            }
-            if name.is_empty() {
-                name = attr(attrs, strings, "title").into();
-            }
-            if name.is_empty() && control {
-                name = label(nodes, strings, i, attrs);
-            }
-            if name.is_empty() {
-                name.clone_from(&visible);
-            }
-            let mut value_text = String::new();
-            for key in ["inputValue", "textValue"] {
-                let group = &nodes[key];
-                if let Some(pos) = group["index"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .position(|n| n.as_u64() == Some(i as u64))
-                {
-                    value_text = string(strings, &group["value"][pos]).into();
-                    if !value_text.is_empty() {
-                        break;
-                    }
-                }
-            }
-            if tag.eq_ignore_ascii_case("select") {
-                let selected = nodes["optionSelected"]["index"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_u64)
-                    .find(|option| {
-                        let option = *option as usize;
-                        let mut parent = nodes["parentIndex"][option].as_i64().unwrap_or(-1);
-                        while parent >= 0 {
-                            if parent as usize == i {
-                                return true;
-                            }
-                            parent = nodes["parentIndex"][parent as usize].as_i64().unwrap_or(-1);
-                        }
-                        false
-                    });
-                if let Some(option) = selected {
-                    value_text = descendants(nodes, strings, option as usize);
-                }
-            }
-            found.push((
-                y - geometry.scroll_y,
-                x - geometry.scroll_x,
-                Element {
-                    id: 0,
-                    role: r,
-                    name: name.chars().take(80).collect(),
-                    rect: Rect {
-                        x: ((x - geometry.scroll_x) * geometry.zoom).round() as i32
-                            + geometry.off_x,
-                        y: ((y - geometry.scroll_y) * geometry.zoom).round() as i32
-                            + geometry.off_y,
-                        width: (w * geometry.zoom).round() as u32,
-                        height: (h * geometry.zoom).round() as u32,
-                    },
-                    states: Vec::new(),
-                    value: if tag.eq_ignore_ascii_case("input")
-                        && attr(attrs, strings, "type").eq_ignore_ascii_case("password")
-                    {
-                        (!value_text.is_empty()).then(|| "••••••".to_owned())
-                    } else {
-                        (!value_text.is_empty()).then_some(value_text)
-                    },
-                },
-            ));
+        let style = style_info(styles, strings, layout_i);
+        if style.hidden {
+            continue;
         }
+        let tag = dom.node_name(i, strings);
+        let attrs = dom.node_attrs(i);
+        let paint = paint_orders
+            .get(layout_i)
+            .and_then(Value::as_i64)
+            .unwrap_or(layout_i as i64);
+        let is_dlg = is_dialog_node(tag, attrs, strings);
+        let rect = BoxRect { x: vx, y: vy, w, h };
+        if let Some(occ) = maybe_occluder(
+            i,
+            tag,
+            style,
+            is_dlg,
+            rect,
+            geometry.width * geometry.height,
+            paint,
+        ) {
+            occluders.push(occ);
+        }
+        let Some(r) = role(tag, attrs, strings, dom.clickable.contains(&i)) else {
+            continue;
+        };
+        if (style.pointer_none && !is_dlg && r != "heading")
+            || (r == "clickable" && is_giant_wrapper(tag, w, h, geometry.width, geometry.height))
+        {
+            continue;
+        }
+        let name = element_name(&dom, strings, i, tag, attrs);
+        if is_dlg && dialog.as_ref().is_none_or(|(best, _)| paint >= *best) {
+            let label = if name.is_empty() {
+                "dialog".to_owned()
+            } else {
+                name.chars().take(100).collect()
+            };
+            dialog = Some((paint, label));
+        }
+        let el = Element {
+            id: 0,
+            role: r,
+            name,
+            rect: Rect {
+                x: (vx * geometry.zoom).round() as i32 + geometry.off_x,
+                y: (vy * geometry.zoom).round() as i32 + geometry.off_y,
+                width: (w * geometry.zoom).round() as u32,
+                height: (h * geometry.zoom).round() as u32,
+            },
+            states: Vec::new(),
+            value: element_value(&dom, strings, i, tag, attrs),
+        };
+        candidates.push(Candidate {
+            node: i,
+            vx,
+            vy,
+            w,
+            h,
+            paint,
+            key: backend_ids.get(i).and_then(Value::as_i64),
+            el,
+        });
     }
-    text = blocks(doc, strings, indices, bounds, geometry);
-    found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    let elements = found
+    let mut visible: Vec<_> = candidates
         .into_iter()
-        .enumerate()
-        .map(|(i, (_, _, mut e))| {
-            e.id = i as u32 + 1;
-            e
+        .filter(|c| {
+            let rect = BoxRect {
+                x: c.vx,
+                y: c.vy,
+                w: c.w,
+                h: c.h,
+            };
+            !is_occluded(&dom, c.node, rect, c.paint, &occluders)
         })
         .collect();
-    (elements, text)
+    dedupe_clickables(&mut visible);
+    visible.sort_by(|a, b| a.vy.total_cmp(&b.vy).then(a.vx.total_cmp(&b.vx)));
+    out.elements = visible.into_iter().map(|c| (c.key, c.el)).collect();
+    out.text = blocks(doc, strings, indices, bounds, geometry);
+    out.dialog = dialog.map(|(_, title)| title);
+    out
+}
+
+#[cfg(test)]
+pub(super) fn parse(value: &Value, geometry: &Geometry) -> (Vec<Element>, Vec<TextBlock>) {
+    let mut parsed = parse_snapshot(value, geometry);
+    for (idx, (_, el)) in parsed.elements.iter_mut().enumerate() {
+        el.id = idx as u32 + 1;
+    }
+    (
+        parsed.elements.into_iter().map(|(_, el)| el).collect(),
+        parsed.text,
+    )
 }
 
 #[cfg(test)]

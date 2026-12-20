@@ -7,7 +7,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 AGENT_TOKEN = "wave8-agent"
-EXPECTED_TOOLS = 12
+EXPECTED_TOOLS = ["searchTools", "query", "execute"]
 
 
 def describe(error):
@@ -27,11 +27,11 @@ async def check(url):
             listed = await client.list_tools()
             names = [tool.name for tool in listed.tools]
             report["tools"] = names
-            called = await client.call_tool("view", {})
+            called = await client.call_tool("query", {"code": "return doghot.view({ mode: 'compact' });"})
             text = "".join(getattr(block, "text", "") for block in called.content)
             report["view_is_error"] = bool(called.is_error)
             report["view_text_chars"] = len(text)
-            passed = (len(names) == EXPECTED_TOOLS and not called.is_error
+            passed = (names == EXPECTED_TOOLS and not called.is_error
                       and bool(text))
     except Exception as error:
         report["error"] = describe(error)

@@ -2,8 +2,11 @@ use doghot_human::Pace;
 use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 
+mod batch;
 mod input;
+mod keyboard;
 mod secrets;
+mod tab_park;
 mod tabs;
 mod target;
 pub mod view;
@@ -27,14 +30,57 @@ pub struct ActionCtx<'a> {
     pub cache: &'a ViewCache,
     pub pace: Pace,
     pub vault: &'a Arc<crate::vault::Vault>,
+    pub guard: &'a Arc<crate::guard::Guard>,
 }
 
 pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<ActionOutput, String> {
+    if name == "run" {
+        return batch::handle_run(ctx, args).await;
+    }
+    run_single(ctx, name, args).await
+}
+
+pub async fn reset_session(
+    browser: &crate::service::browser::BrowserHandle,
+    cache: &ViewCache,
+) -> Result<String, String> {
+    let (cdp, active_id) = {
+        let mut live = browser.write().await;
+        live.parked.clear();
+        (live.cdp.clone(), live.target_id.clone())
+    };
+    tab_park::park_background_tabs(&cdp, browser, &active_id).await;
+    browser.write().await.parked.clear();
+    let session = browser.read().await.session.clone();
+    cdp.call(
+        Some(&session),
+        "Page.navigate",
+        json!({"url": "about:blank"}),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let _ = cdp
+        .call(
+            None,
+            "Memory.simulatePressureNotification",
+            json!({"level": "critical"}),
+        )
+        .await;
+    cache.clear().await;
+    Ok("session reset to about:blank".into())
+}
+
+pub(crate) async fn run_single(
+    ctx: &ActionCtx<'_>,
+    name: &str,
+    args: &Value,
+) -> Result<ActionOutput, String> {
     let (cdp, session, display, pace) = (ctx.cdp, ctx.session, ctx.display, ctx.pace);
     match name {
         "view" => view::handle_view(cdp, session, display, ctx.cache, args).await,
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
+            ctx.guard.net.check_url(url)?;
             cdp.call(Some(session), "Page.navigate", json!({"url": url}))
                 .await
                 .map_err(|e| e.to_string())?;
@@ -50,7 +96,7 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
                 "navigated {url} | pointer=({px},{py})"
             )))
         }
-        "tabs" => tabs::handle_tabs(cdp, ctx.browser, args)
+        "tabs" => tabs::handle_tabs(cdp, ctx.browser, ctx.guard, args)
             .await
             .map(ActionOutput::Text),
         "wait" => {
@@ -58,11 +104,9 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
             tokio::time::sleep(Duration::from_millis(ms)).await;
             Ok(ActionOutput::Text(format!("waited {ms}ms")))
         }
-        "move" | "click" | "drag" => {
-            input::click_or_drag(cdp, session, display, ctx.cache, pace, name, args)
-                .await
-                .map(ActionOutput::Text)
-        }
+        "move" | "click" | "drag" => input::click_or_drag(ctx, name, args)
+            .await
+            .map(ActionOutput::Text),
         "scroll" | "type" => input::scroll_and_type(display, pace, name, args)
             .await
             .map(ActionOutput::Text),
@@ -84,7 +128,7 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
             )))
         }
         "rest" => handle_rest(cdp, args).await.map(ActionOutput::Text),
-        "secrets" => secrets::handle_secrets(cdp, display, ctx.vault, args)
+        "secrets" => secrets::handle_secrets(cdp, display, ctx.vault, ctx.guard, args)
             .await
             .map(ActionOutput::Text),
         _ => Err("unknown tool".into()),

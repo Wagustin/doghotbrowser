@@ -12,11 +12,35 @@
     <section><h2>Estado</h2><p id="status">Esperando conexión</p></section>
     <section><h2>Reposo</h2><p id="rest">—</p></section>
     <section><h2>Propuestas</h2><ul id="proposals"><li>Sin propuestas pendientes</li></ul></section>
+    <section><h2>Aprobaciones</h2><ul id="approvals"><li>Sin aprobaciones pendientes</li></ul></section>
+    <section><h2>Actividad</h2><ul id="audit-list"><li>—</li></ul></section>
+    <button id="watch" type="button">Ver en vivo</button>
     <button id="control" type="button">Tomar control</button>
-    <label for="token">Token humano</label>
-    <input id="token" type="password" autocomplete="current-password">
+    <button id="release" type="button" hidden>Soltar control</button>
+    <button id="reset" type="button">Reiniciar sesión</button>
+    <label for="os-mode">Teclado</label>
+    <select id="os-mode">
+      <option value="auto">Auto</option>
+      <option value="mac">macOS</option>
+      <option value="windows">Windows</option>
+      <option value="linux">Linux</option>
+    </select>
+    <div id="auth-box">
+      <label for="token">Token humano</label>
+      <input id="token" type="password" autocomplete="current-password">
+    </div>
   </aside>
-  <main><iframe id="desktop" title="Escritorio Chromium" src="/vendor/novnc/vnc.html?autoconnect=false&path=vnc"></iframe></main>
-  <script src="/viewer.js"></script>
+  <main>
+    <div id="hud">
+      <span id="mode-pill">Modo espectador</span>
+      <span id="os-badge">Teclado: —</span>
+      <span id="release-hint">Soltar teclado: —</span>
+      <button id="hud-release" type="button" hidden>Soltar control</button>
+    </div>
+    <div id="desktop" tabindex="0" aria-label="Escritorio Chromium" data-controlled="false" src="/vendor/novnc/vnc.html?autoconnect=false&path=vnc">
+      <div id="desktop-hint">Clic en la pantalla para tomar control</div>
+    </div>
+  </main>
+  <script type="module" src="/viewer.js"></script>
 </body>
 </html>

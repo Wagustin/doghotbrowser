@@ -7,6 +7,7 @@ pub(super) async fn handle_secrets(
     cdp: &doghot_cdp::CdpClient,
     display: &Arc<doghot_x11::input::Display>,
     vault: &Arc<Vault>,
+    guard: &Arc<crate::guard::Guard>,
     args: &Value,
 ) -> Result<String, String> {
     match args["operation"].as_str().unwrap_or("") {
@@ -25,9 +26,15 @@ pub(super) async fn handle_secrets(
                 ));
             }
             if meta.require_approval {
-                return Err(format!(
-                    "approval required for credential '{id}'; human must sign in via /vnc"
-                ));
+                let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());
+                guard
+                    .approvals
+                    .request(
+                        "secrets.fill",
+                        &origin,
+                        &format!("Fill {field} for '{id}'"),
+                    )
+                    .await?;
             }
             super::input::type_text(display, &secret, Pace::Fast, None).await?;
             let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());

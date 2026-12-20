@@ -31,11 +31,28 @@ pub(super) fn parse_id(target: &str) -> Result<u32, String> {
         .map_err(|_| "target must be #id or x,y".into())
 }
 
-pub(super) fn lookup_element(view: &View, id: u32) -> Option<(i32, i32, String)> {
+pub(super) fn lookup_element(view: &View, id: u32) -> Option<(i32, i32, f32, String)> {
     let el = view.elements.iter().find(|e| e.id == id)?;
+    let w = el.rect.width as i32;
+    let h = el.rect.height as i32;
+    // Land naturally inside the central 40% of larger targets instead of exact center.
+    let (ox, oy) = if w >= 16 && h >= 16 {
+        let s = next_seed();
+        let rx = ((s & 0xFFFF) as f32 / 65535.0) - 0.5;
+        let ry = (((s >> 16) & 0xFFFF) as f32 / 65535.0) - 0.5;
+        let dx = (rx * w as f32 * 0.4).round() as i32;
+        let dy = (ry * h as f32 * 0.4).round() as i32;
+        (
+            dx.clamp(-(w / 2 - 3), w / 2 - 3),
+            dy.clamp(-(h / 2 - 3), h / 2 - 3),
+        )
+    } else {
+        (0, 0)
+    };
     Some((
-        el.rect.x + el.rect.width as i32 / 2,
-        el.rect.y + el.rect.height as i32 / 2,
+        el.rect.x + w / 2 + ox,
+        el.rect.y + h / 2 + oy,
+        el.rect.width.max(8) as f32,
         format!("#{} {} {:?}", el.id, el.role, el.name),
     ))
 }

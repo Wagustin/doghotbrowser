@@ -1,5 +1,6 @@
 use super::{
     browser::{self, BrowserHandle},
+    guard_http,
     handlers::{self, AppState, DisplayHandle},
     monitor,
     settings::load,
@@ -32,6 +33,14 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let settings = load(path)?;
     std::fs::create_dir_all(&settings.profile_dir)?;
     std::fs::create_dir_all(&settings.state_dir)?;
+    if std::env::var("DOGHOT_EPHEMERAL")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    {
+        let _ = std::fs::remove_dir_all(settings.profile_dir.join("Default"));
+    }
+    let guard = Arc::new(crate::guard::Guard::from_env(&settings.state_dir));
+    let mode = crate::code::ServerMode::from_env();
     if let Some(parent) = settings.socket.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -78,7 +87,9 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         hibernate.clone(),
     )
     .map_err(|error| format!("invalid rest configuration: {error}"))?;
-    let health = http::HealthState::new(settings.profile_dir);
+    let health = http::HealthState::new(settings.profile_dir)
+        .with_rfb(rfb.clone())
+        .with_guard(guard.clone());
     health.xvnc_running.store(true, Ordering::Relaxed);
     health.chromium_running.store(true, Ordering::Relaxed);
     health.cdp_pipe_connected.store(true, Ordering::Relaxed);
@@ -95,13 +106,24 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let routes = Router::new()
         .route("/mcp", post(handlers::mcp_handler))
         .route("/vnc", get(handlers::vnc_handler))
+        .route("/watch", post(handlers::watch_handler))
         .route("/control", post(handlers::control_handler))
+        .route("/release", post(handlers::release_handler))
+        .route("/catalog", get(guard_http::catalog_handler))
+        .route("/query", post(guard_http::query_handler))
+        .route("/execute", post(guard_http::execute_handler))
+        .route("/approve", post(guard_http::approve_handler))
+        .route("/deny", post(guard_http::deny_handler))
+        .route("/audit", get(guard_http::audit_handler))
+        .route("/reset", post(guard_http::reset_handler))
         .with_state(AppState {
             browser: handle,
             display,
             view_cache: crate::actions::ViewCache::default(),
             pace: doghot_human::Pace::parse(&settings.human.pace),
             vault: Arc::new(crate::vault::Vault::from_config(&settings.vault)),
+            guard,
+            mode,
             tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
             rfb,
             socket: settings.socket,

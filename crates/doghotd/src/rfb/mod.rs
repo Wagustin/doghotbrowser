@@ -62,6 +62,7 @@ impl RfbHub {
     pub fn events(&self) -> broadcast::Receiver<HumanInput> {
         self.0.events.subscribe()
     }
+    #[allow(dead_code)]
     pub fn take_control(&self) -> Result<u64, ControlBusy> {
         let mut controller = self.0.controller.lock().expect("controller lock poisoned");
         if controller.is_some() {
@@ -72,6 +73,18 @@ impl RfbHub {
         Ok(id)
     }
 
+    pub fn take_or_refresh_control(&self) -> u64 {
+        let mut controller = self.0.controller.lock().expect("controller lock poisoned");
+        let id = controller.unwrap_or_else(|| {
+            let next = self.0.next_id.fetch_add(1, Ordering::Relaxed);
+            *controller = Some(next);
+            next
+        });
+        drop(controller);
+        *self.0.last_input.lock().expect("input lock poisoned") = Some(Instant::now());
+        id
+    }
+
     pub fn release_control(&self, id: u64) -> bool {
         let mut controller = self.0.controller.lock().expect("controller lock poisoned");
         if *controller == Some(id) {
@@ -80,6 +93,28 @@ impl RfbHub {
         } else {
             false
         }
+    }
+
+    pub fn release_any(&self) -> bool {
+        let had_ctrl = self
+            .0
+            .controller
+            .lock()
+            .expect("controller lock poisoned")
+            .take()
+            .is_some();
+        let had_input = self
+            .0
+            .last_input
+            .lock()
+            .expect("input lock poisoned")
+            .take()
+            .is_some();
+        had_ctrl || had_input
+    }
+
+    pub fn is_human_active(&self) -> bool {
+        self.active_controller().is_some() || self.human_in_control()
     }
     pub fn human_in_control(&self) -> bool {
         self.0
@@ -139,6 +174,7 @@ impl RfbHub {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ControlBusy;
 #[cfg(test)]

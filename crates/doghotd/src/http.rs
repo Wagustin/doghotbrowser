@@ -15,6 +15,8 @@ pub struct HealthState {
     pub cdp_pipe_connected: Arc<AtomicBool>,
     pub chromium_pid: Arc<AtomicI32>,
     pub profile: PathBuf,
+    pub rfb: Option<crate::rfb::RfbHub>,
+    pub guard: Option<Arc<crate::guard::Guard>>,
 }
 
 impl HealthState {
@@ -25,7 +27,19 @@ impl HealthState {
             cdp_pipe_connected: Arc::new(AtomicBool::new(false)),
             chromium_pid: Arc::new(AtomicI32::new(0)),
             profile,
+            rfb: None,
+            guard: None,
         }
+    }
+
+    pub fn with_rfb(mut self, rfb: crate::rfb::RfbHub) -> Self {
+        self.rfb = Some(rfb);
+        self
+    }
+
+    pub fn with_guard(mut self, guard: Arc<crate::guard::Guard>) -> Self {
+        self.guard = Some(guard);
+        self
     }
 
     pub fn status(&self) -> Value {
@@ -54,6 +68,9 @@ impl HealthState {
                 "process_count": mem.process_count
             },
             "profile_writable": writable,
+            "human_in_control": self.rfb.as_ref().is_some_and(|r| r.is_human_active()),
+            "controller_active": self.rfb.as_ref().is_some_and(|r| r.active_controller().is_some()),
+            "approvals": self.guard.as_ref().map(|g| g.approvals.pending()).unwrap_or_default(),
             "healthy": is_healthy(writable, hibernated, xvnc, chromium, cdp_pipe)
         })
     }

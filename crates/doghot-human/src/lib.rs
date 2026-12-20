@@ -6,7 +6,7 @@ mod types;
 mod typing;
 
 pub use mouse::{mouse_path, mouse_path_with_pace};
-pub use scroll::scroll_plan;
+pub use scroll::{scroll_plan, scroll_plan_with_pace};
 pub use types::{KeyEvent, Pace, Point, ScrollStep, TimedPoint};
 pub use typing::{typing_plan, typing_plan_with_pace};
 
@@ -26,9 +26,9 @@ mod tests {
         assert_eq!(path, mouse_path(from, to, 40.0, 8));
         let chord = 316.23_f32;
         assert!(path.iter().any(|p| (p.y - p.x / 3.0).abs() > chord * 0.01));
-        let expected = 80.0 + 120.0 * (chord / 40.0 + 1.0).log2();
-        assert!((path[path.len() - 2].t_ms as f32 - expected).abs() <= expected * 0.25);
-        let movement = &path[..path.len() - 1];
+        let expected = 70.0 + 85.0 * (chord / 40.0 + 1.0).log2();
+        assert!((path[path.len() - 5].t_ms as f32 - expected).abs() <= expected * 0.25);
+        let movement = &path[..path.len() - 4];
         let speeds: Vec<f32> = movement
             .windows(2)
             .map(|w| {
@@ -83,5 +83,25 @@ mod tests {
         let plan = scroll_plan(-37, 7);
         assert_eq!(plan.iter().map(|s| s.delta).sum::<i32>(), -37);
         assert_eq!(plan, scroll_plan(-37, 7));
+        let px_fast = scroll_plan_with_pace(420, 7, Pace::Fast);
+        let px_human = scroll_plan_with_pace(420, 7, Pace::Human);
+        assert!((3..=12).contains(&px_fast.len()));
+        assert!((3..=12).contains(&px_human.len()));
+        assert!(px_human.iter().all(|s| s.delta == 1));
+        assert!(px_human.iter().map(|s| s.delay_ms).sum::<u32>() < 600);
+        let notches = scroll_plan_with_pace(-6, 7, Pace::Human);
+        assert_eq!(notches.iter().map(|s| s.delta).sum::<i32>(), -6);
+    }
+
+    #[test]
+    fn human_typing_uses_rollover_on_bigrams_not_repeats() {
+        let plan = typing_plan_with_pace("the rust browser ll", 42, Pace::Human);
+        let has_overlap = plan
+            .windows(2)
+            .any(|w| w[1].down_ms < w[0].down_ms + w[0].hold_ms);
+        assert!(has_overlap, "expected key rollover on common bigrams");
+        let len = plan.len();
+        let (l1, l2) = (plan[len - 2], plan[len - 1]);
+        assert!(l2.down_ms >= l1.down_ms + l1.hold_ms);
     }
 }
