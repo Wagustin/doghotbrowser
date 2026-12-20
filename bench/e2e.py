@@ -355,7 +355,7 @@ def main():
         f'chromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
         'display = ":99"\nsocket = "/tmp/doghot-e2e.sock"\n'
         'listen = "127.0.0.1:7300"\n')
-    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN)
+    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1")
     log = open("doghot.log", "w")
     SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
                               env=env, stdout=log, stderr=subprocess.STDOUT)

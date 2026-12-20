@@ -10,6 +10,7 @@ use std::{
 use thiserror::Error;
 
 mod args;
+mod features;
 mod util;
 pub use args::{chromium_args, ChromiumConfig};
 use util::{cdp_pipes, profile_writable};

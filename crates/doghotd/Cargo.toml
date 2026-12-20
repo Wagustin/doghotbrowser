@@ -6,6 +6,10 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["code-js"]
+code-js = ["dep:boa_engine"]
+
 [dependencies]
 doghot-proto = { version = "0.1.0", path = "../doghot-proto" }
 doghot-view = { version = "0.1.0", path = "../doghot-view" }
@@ -23,6 +27,7 @@ serde.workspace = true
 async-trait.workspace = true
 futures-util = "0.3"
 tokio-tungstenite = "0.28"
+boa_engine = { version = "0.20", optional = true }
 
 [[bin]]
 name = "doghot"

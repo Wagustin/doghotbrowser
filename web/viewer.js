@@ -1,59 +1,283 @@
-const status = document.querySelector("#status");
-const connection = document.querySelector("#connection");
+import RFB from "/vendor/novnc/core/rfb.js";
+import { attachKeyboardBridge, detectOS, osLabel, releaseShortcutLabel } from "/keyboard.js";
+
+const statusEl = document.querySelector("#status");
+const connectionEl = document.querySelector("#connection");
 const tokenInput = document.querySelector("#token");
-const frame = document.querySelector("#desktop");
+const authBox = document.querySelector("#auth-box");
+const desktop = document.querySelector("#desktop");
+const osSelect = document.querySelector("#os-mode");
+const modePill = document.querySelector("#mode-pill");
+const osBadge = document.querySelector("#os-badge");
+const releaseHint = document.querySelector("#release-hint");
+const releaseBtn = document.querySelector("#release");
+const hudReleaseBtn = document.querySelector("#hud-release");
 
 tokenInput.value = sessionStorage.getItem("human-token") || "";
+const savedOS = sessionStorage.getItem("os-mode") || "auto";
+osSelect.value = savedOS;
 
-document.querySelector("#control").addEventListener("click", async () => {
+let rfb = null;
+let controlled = false;
+let connecting = false;
+let autoTryDone = false;
+
+function currentOS() {
+  return osSelect.value === "auto" ? detectOS() : osSelect.value;
+}
+
+function updateOSBadges() {
+  const os = currentOS();
+  const autoTag = osSelect.value === "auto" ? " (auto)" : "";
+  osBadge.textContent = `Teclado: ${osLabel(os)}${autoTag}`;
+  releaseHint.textContent = `Soltar teclado: ${releaseShortcutLabel(os)}`;
+}
+
+function setDesktopAttr(viewOnly) {
+  const url = new URL(desktop.getAttribute("src") || "/vendor/novnc/vnc.html?autoconnect=false&path=vnc", location.origin);
+  url.searchParams.set("autoconnect", "true");
+  url.searchParams.set("view_only", viewOnly ? "true" : "false");
+  url.searchParams.set("resize", "scale");
+  desktop.setAttribute("src", url.toString());
+}
+
+function setControlUI(active, label) {
+  controlled = active;
+  desktop.dataset.controlled = active ? "true" : "false";
+  modePill.dataset.controlled = active ? "true" : "false";
+  modePill.textContent = active ? "Control humano activo" : "Modo espectador";
+  releaseBtn.hidden = !active;
+  hudReleaseBtn.hidden = !active;
+  if (label) statusEl.textContent = label;
+  if (rfb) {
+    rfb.viewOnly = !active;
+    if (active) rfb.focus();
+    else rfb.blur();
+  }
+}
+
+function authHeaders() {
   const token = tokenInput.value.trim();
-  if (!token) {
-    status.textContent = "Introduce el token humano";
-    tokenInput.focus();
+  if (token) {
+    sessionStorage.setItem("human-token", token);
+    return { Authorization: `Bearer ${token}` };
+  }
+  return {};
+}
+
+function mountRFB(viewOnly) {
+  if (rfb) {
+    rfb.viewOnly = viewOnly;
     return;
   }
-  sessionStorage.setItem("human-token", token);
-  const response = await fetch("/control", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+  connecting = true;
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const instance = new RFB(desktop, `${proto}//${location.host}/vnc`);
+  instance.scaleViewport = true;
+  instance.resizeSession = false;
+  instance.showDotCursor = true;
+  instance.viewOnly = viewOnly;
+  instance.addEventListener("connect", () => {
+    connecting = false;
+    connectionEl.textContent = "Conectado";
+    if (!viewOnly) instance.focus();
   });
+  instance.addEventListener("disconnect", () => {
+    connecting = false;
+    rfb = null;
+    if (controlled) setControlUI(false, "Desconectado");
+    connectionEl.textContent = "Desconectado";
+  });
+  instance.addEventListener("clipboard", (e) => {
+    if (e.detail?.text) navigator.clipboard?.writeText?.(e.detail.text).catch(() => {});
+  });
+  rfb = instance;
+}
+
+async function connectViewer(endpoint, viewOnly, activeLabel, silent = false) {
+  const headers = authHeaders();
+  let response;
+  try {
+    response = await fetch(endpoint, { method: "POST", headers });
+  } catch {
+    if (!silent) statusEl.textContent = "Error de red";
+    return false;
+  }
   if (response.status === 401) {
-    status.textContent = "Token incorrecto (401)";
-    return;
+    if (authBox) authBox.hidden = false;
+    if (!silent) {
+      statusEl.textContent = "Token incorrecto (401)";
+      if (!tokenInput.value.trim()) tokenInput.focus();
+    }
+    return false;
   }
   if (!response.ok) {
-    status.textContent = `No se pudo tomar el control (${response.status})`;
+    if (!silent) statusEl.textContent = `No se pudo conectar (${response.status})`;
+    return false;
+  }
+  if (authBox && !tokenInput.value.trim()) authBox.hidden = true;
+  connectionEl.textContent = "Conectado";
+  setDesktopAttr(viewOnly);
+  setControlUI(!viewOnly, activeLabel);
+  if (!rfb && !connecting) mountRFB(viewOnly);
+  return true;
+}
+
+async function takeControl() {
+  await connectViewer("/control", false, "Control humano activo");
+}
+
+async function releaseControl() {
+  kb.releaseModifiers();
+  const headers = authHeaders();
+  try {
+    await fetch("/release", { method: "POST", headers });
+  } catch {
+    // Still drop local control state so keyboard returns to user.
+  }
+  setDesktopAttr(true);
+  setControlUI(false, "Modo espectador (agente activo)");
+}
+
+const kb = attachKeyboardBridge({
+  getRfb: () => rfb,
+  isCaptured: () => controlled && !!rfb,
+  getOS: currentOS,
+  onRelease: releaseControl,
+});
+
+desktop.addEventListener("pointerdown", () => {
+  if (!rfb) return;
+  if (!controlled) {
+    takeControl();
+  } else {
+    rfb.focus();
+  }
+});
+
+osSelect.addEventListener("change", () => {
+  sessionStorage.setItem("os-mode", osSelect.value);
+  updateOSBadges();
+});
+
+document.querySelector("#watch").addEventListener("click", () => {
+  connectViewer("/watch", true, "Modo espectador (agente activo)");
+});
+document.querySelector("#control").addEventListener("click", takeControl);
+releaseBtn.addEventListener("click", releaseControl);
+hudReleaseBtn.addEventListener("click", releaseControl);
+document.querySelector("#reset")?.addEventListener("click", async () => {
+  const res = await fetch("/reset", { method: "POST", headers: authHeaders() });
+  statusEl.textContent = res.ok ? "Sesión reiniciada" : `Reset error (${res.status})`;
+  refreshAudit();
+});
+
+async function resolveApproval(endpoint, id) {
+  await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ id }),
+  });
+  refreshStatus();
+  refreshAudit();
+}
+
+function renderApprovals(items) {
+  const list = document.querySelector("#approvals");
+  if (!list) return;
+  if (!items || !items.length) {
+    list.innerHTML = "<li>Sin aprobaciones pendientes</li>";
     return;
   }
-  status.textContent = "Control humano activo";
-  connection.textContent = "Conectado";
-  const url = new URL(frame.src);
-  url.searchParams.set("autoconnect", "true");
-  url.searchParams.set("view_only", "false");
-  frame.src = url;
-});
+  list.replaceChildren(...items.map((item) => {
+    const li = document.createElement("li");
+    li.className = "apr-card";
+    const title = document.createElement("span");
+    title.textContent = `${item.action}: ${item.detail}`;
+    const btns = document.createElement("div");
+    btns.className = "apr-btns";
+    const ok = document.createElement("button");
+    ok.textContent = "Aprobar";
+    ok.addEventListener("click", () => resolveApproval("/approve", item.id));
+    const no = document.createElement("button");
+    no.textContent = "Rechazar";
+    no.addEventListener("click", () => resolveApproval("/deny", item.id));
+    btns.append(ok, no);
+    li.append(title, btns);
+    return li;
+  }));
+}
+
+async function refreshAudit() {
+  const list = document.querySelector("#audit-list");
+  if (!list) return;
+  try {
+    const res = await fetch("/audit", { headers: authHeaders(), cache: "no-store" });
+    if (!res.ok) return;
+    const rows = (await res.json()).slice(0, 5);
+    if (!rows.length) {
+      list.innerHTML = "<li>Sin actividad</li>";
+      return;
+    }
+    list.replaceChildren(...rows.map((r) => {
+      const li = document.createElement("li");
+      const mark = r.ok ? "✓" : "✗";
+      li.textContent = `${mark} ${r.tool} ${r.target} (${r.ms}ms)`;
+      return li;
+    }));
+  } catch {
+    // Ignore transient polling errors.
+  }
+}
+
+function formatRest(rest, memory) {
+  if (!rest) return "Activo";
+  if (typeof rest === "string") return rest;
+  const idleS = Math.round((rest.idle_ms || 0) / 1000);
+  const mode = rest.hibernated ? "hibernado" : rest.state || "active";
+  const ram = memory && typeof memory.cgroup_mb === "number" ? ` · ${memory.cgroup_mb} MiB` : "";
+  return `${mode} (${idleS}s)${ram}`;
+}
 
 async function refreshStatus() {
   try {
     const response = await fetch("/status", { cache: "no-store" });
     if (!response.ok) return;
     const data = await response.json();
-    status.textContent = data.human_in_control ? "Humano en control" : data.state || "Activo";
-    document.querySelector("#rest").textContent = data.rest || "Activo";
-    connection.textContent = "Conectado";
+    if (!controlled) {
+      statusEl.textContent = data.human_in_control
+        ? "Humano en control"
+        : data.healthy
+          ? "Saludable"
+          : "Arrancando";
+    }
+    document.querySelector("#rest").textContent = formatRest(data.rest, data.memory);
+    connectionEl.textContent = "Conectado";
     if (data.proposals) {
       const list = document.querySelector("#proposals");
-      list.replaceChildren(...data.proposals.map((item) => {
-        const row = document.createElement("li");
-        row.textContent = item.title || item.id;
-        return row;
-      }));
+      list.replaceChildren(
+        ...data.proposals.map((item) => {
+          const row = document.createElement("li");
+          row.textContent = item.title || item.id;
+          return row;
+        }),
+      );
       if (!data.proposals.length) list.textContent = "Sin propuestas pendientes";
     }
+    renderApprovals(data.approvals);
   } catch {
-    connection.textContent = "Desconectado";
+    connectionEl.textContent = "Desconectado";
   }
 }
 
+updateOSBadges();
 refreshStatus();
+refreshAudit();
 window.setInterval(refreshStatus, 1000);
+window.setInterval(refreshAudit, 3000);
+
+// Auto-connect in view-only mode if cookie/proxy auth is already valid.
+if (!autoTryDone) {
+  autoTryDone = true;
+  connectViewer("/watch", true, "Modo espectador (agente activo)", true);
+}

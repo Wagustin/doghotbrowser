@@ -58,6 +58,8 @@ impl XvncServer {
             .arg("COMPOSITE")
             .arg("-SecurityTypes")
             .arg("None")
+            .arg("-FrameRate")
+            .arg("30")
             .env(
                 "MALLOC_ARENA_MAX",
                 std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into()),

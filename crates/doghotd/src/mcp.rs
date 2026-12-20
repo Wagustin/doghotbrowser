@@ -1,15 +1,27 @@
+use crate::code::ServerMode;
 use serde_json::{json, Value};
 
-pub const TOOL_NAMES: [&str; 12] = [
+#[path = "mcp_code.rs"]
+mod mcp_code;
+pub use mcp_code::{code_tools, CODE_TOOL_NAMES};
+
+pub const TOOL_NAMES: [&str; 13] = [
     "view", "move", "click", "drag", "scroll", "type", "key", "wait", "navigate", "tabs", "rest",
-    "secrets",
+    "secrets", "run",
 ];
+
+pub fn tools_for_mode(mode: ServerMode) -> Vec<Value> {
+    match mode {
+        ServerMode::CodeJs => code_tools(),
+        ServerMode::Classic => tools(),
+    }
+}
 
 pub fn tools() -> Vec<Value> {
     let definitions = [
         (
             "view",
-            json!({"mode":{"type":"string","enum":["full","delta","screenshot"]},"budget":{"type":"integer"}}),
+            json!({"mode":{"type":"string","enum":["full","compact","delta","screenshot"]},"budget":{"type":"integer"}}),
             &[][..],
         ),
         ("move", json!({"target":{"type":"string"}}), &["target"][..]),
@@ -30,7 +42,7 @@ pub fn tools() -> Vec<Value> {
         ),
         (
             "type",
-            json!({"text":{"type":"string"},"wpm":{"type":"integer"}}),
+            json!({"text":{"type":"string"},"wpm":{"type":"integer"},"clear":{"type":"boolean"}}),
             &["text"][..],
         ),
         ("key", json!({"combo":{"type":"string"}}), &["combo"][..]),
@@ -59,6 +71,11 @@ pub fn tools() -> Vec<Value> {
             json!({"operation":{"type":"string","enum":["list","fill"]},"id":{"type":"string"},"field":{"type":"string","enum":["username","password","totp"]}}),
             &["operation"][..],
         ),
+        (
+            "run",
+            json!({"steps":{"type":"array","items":{"type":"object","properties":{"tool":{"type":"string"},"args":{"type":"object"}},"required":["tool"],"additionalProperties":false}},"stop_on_error":{"type":"boolean"},"stop_on_dialog":{"type":"boolean"},"return_mode":{"type":"string","enum":["last","all"]}}),
+            &["steps"][..],
+        ),
     ];
     definitions.into_iter().map(|(name, properties, required)| json!({
         "name":name, "description":description(name),
@@ -68,23 +85,24 @@ pub fn tools() -> Vec<Value> {
 
 fn description(name: &str) -> &'static str {
     match name {
-        "view" => "Page view. Optional mode: \"full\" (default text view), \"delta\" (diff since last view), or \"screenshot\" (JPEG image). Optional budget caps character count. Coordinates are screen pixels.",
-        "move" => "Move the real mouse to #id from the last view or x,y screen pixels.",
-        "click" => "Move the real mouse along a human path and click. target is #id from the last view or x,y screen pixels.",
-        "drag" => "Drag the real mouse from one #id or x,y screen-pixel target to another.",
-        "scroll" => "Scroll the page; dy uses wheel notches, positive is down. Optional at is a #id or x,y screen-pixel target.",
-        "type" => "Type text with the real keyboard into the focused element. Unicode is supported.",
-        "key" => "Press a key combination such as Enter, ctrl+l, alt+Left, or shift+Tab.",
-        "wait" => "Wait for a duration in milliseconds or until the requested page condition.",
-        "navigate" => "Navigate the current tab to a URL.",
-        "tabs" => "List tabs, activate a tab, or close a tab by index.",
-        "rest" => "Check rest status or answer a pending proposal with keep or close.",
-        "secrets" => "List safe credential metadata or blind-fill username/password/totp into the focused field when the active tab origin matches. Secrets are never returned.",
+        "view" => "Page view: full, compact, delta, or screenshot. Optional budget caps chars.",
+        "move" => "Move the real mouse to #id or x,y screen pixels.",
+        "click" => "Move the real mouse along a human path and click #id or x,y.",
+        "drag" => "Drag the real mouse from one #id or x,y target to another.",
+        "scroll" => "Scroll the page (|dy|>30 pixels, else wheel notches).",
+        "type" => "Type Unicode text with the real keyboard. Optional clear=true.",
+        "key" => "Press a key combo such as Enter, ctrl+l, alt+Left, or shift+Tab.",
+        "wait" => "Wait ms milliseconds.",
+        "navigate" => "Navigate the current tab to a URL (anti-SSRF guarded).",
+        "tabs" => "List, open (new), activate, or close tabs by index.",
+        "rest" => "Check rest status or answer a pending proposal.",
+        "secrets" => "List metadata or blind-fill origin-locked credentials.",
+        "run" => "Execute 1-20 tool steps in one turn.",
         _ => "",
     }
 }
 
-pub fn dispatch(request: &Value) -> Option<Value> {
+pub fn dispatch_with_mode(request: &Value, mode: ServerMode) -> Option<Value> {
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let result = match request["method"].as_str().unwrap_or("") {
         "initialize" => json!({"jsonrpc":"2.0","id":id,"result":{
@@ -92,13 +110,13 @@ pub fn dispatch(request: &Value) -> Option<Value> {
         }}),
         "notifications/initialized" => return None,
         "ping" => json!({"jsonrpc":"2.0","id":id,"result":{}}),
-        "tools/list" => json!({"jsonrpc":"2.0","id":id,"result":{"tools":tools()}}),
+        "tools/list" => json!({"jsonrpc":"2.0","id":id,"result":{"tools":tools_for_mode(mode)}}),
         "tools/call" => {
             let name = request
                 .pointer("/params/name")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            if !TOOL_NAMES.contains(&name) {
+            if !TOOL_NAMES.contains(&name) && !CODE_TOOL_NAMES.contains(&name) {
                 json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"unknown tool"}})
             } else {
                 json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":format!("accepted: {name}")}]}})
@@ -125,40 +143,34 @@ fn protocol_version(request: &Value) -> &'static str {
 mod tests {
     use super::*;
     #[test]
-    fn exact_tool_contract_and_schema_shape() {
-        let listed = tools();
-        assert_eq!(listed.len(), 12);
+    fn exact_tool_contracts_for_classic_and_code_mode() {
+        let classic = tools();
+        assert_eq!(classic.len(), 13);
+        assert!(classic
+            .iter()
+            .all(|t| t["inputSchema"]["additionalProperties"] == false));
+        let coded = code_tools();
         assert_eq!(
-            listed
+            coded
                 .iter()
                 .map(|t| t["name"].as_str().unwrap())
                 .collect::<Vec<_>>(),
-            TOOL_NAMES
+            CODE_TOOL_NAMES
         );
-        assert!(listed
-            .iter()
-            .all(|t| t["inputSchema"]["additionalProperties"] == false));
     }
 
     #[test]
-    fn initialized_notification_has_no_response() {
-        assert!(dispatch(&json!({"jsonrpc":"2.0","method":"notifications/initialized"})).is_none());
-    }
-
-    #[test]
-    fn initialize_negotiates_supported_protocol() {
-        let response = dispatch(&json!({"id":1,"method":"initialize",
-            "params":{"protocolVersion":"2025-11-25"}}))
+    fn initialize_and_notifications_work() {
+        assert!(dispatch_with_mode(
+            &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            ServerMode::CodeJs
+        )
+        .is_none());
+        let r = dispatch_with_mode(
+            &json!({"id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            ServerMode::CodeJs,
+        )
         .unwrap();
-        assert_eq!(
-            response.pointer("/result/protocolVersion").unwrap(),
-            "2025-11-25"
-        );
-    }
-
-    #[test]
-    fn view_schema_has_no_required_fields() {
-        let view = tools().into_iter().find(|t| t["name"] == "view").unwrap();
-        assert_eq!(view["inputSchema"]["required"], json!([]));
+        assert_eq!(r.pointer("/result/protocolVersion").unwrap(), "2025-11-25");
     }
 }

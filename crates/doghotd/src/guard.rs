@@ -1,0 +1,22 @@
+//! NOCA-inspired runtime guards: Anti-SSRF network policy, audit log, and approvals.
+use std::path::Path;
+
+pub mod approval;
+pub mod audit;
+pub mod net;
+
+pub struct Guard {
+    pub net: net::NetPolicy,
+    pub audit: audit::AuditLog,
+    pub approvals: approval::ApprovalGate,
+}
+
+impl Guard {
+    pub fn from_env(state_dir: &Path) -> Self {
+        Self {
+            net: net::NetPolicy::from_env(),
+            audit: audit::AuditLog::new(state_dir.join("audit.jsonl")),
+            approvals: approval::ApprovalGate::from_env(),
+        }
+    }
+}

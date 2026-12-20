@@ -1,8 +1,10 @@
+use super::tab_park::{list_with_parked, park_background_tabs, unpark_tab};
 use serde_json::{json, Value};
 
 pub(super) async fn handle_tabs(
     cdp: &doghot_cdp::CdpClient,
     browser: &crate::service::browser::BrowserHandle,
+    guard: &std::sync::Arc<crate::guard::Guard>,
     args: &Value,
 ) -> Result<String, String> {
     let result = cdp
@@ -14,13 +16,71 @@ pub(super) async fn handle_tabs(
         .ok_or("invalid target list")?;
     let op = args["operation"].as_str().unwrap_or("list");
     match op {
+        "new" => {
+            let url = args["url"].as_str().unwrap_or("about:blank");
+            guard.net.check_url(url)?;
+            let created = cdp
+                .call(None, "Target.createTarget", json!({"url": url}))
+                .await
+                .map_err(|e| e.to_string())?;
+            let target_id = created["targetId"]
+                .as_str()
+                .ok_or("createTarget returned no targetId")?
+                .to_owned();
+            let att = cdp
+                .call(
+                    None,
+                    "Target.attachToTarget",
+                    json!({"targetId": target_id, "flatten": true}),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            if let Some(session) = att["sessionId"].as_str() {
+                let _ = cdp
+                    .call(
+                        None,
+                        "Target.activateTarget",
+                        json!({"targetId": target_id}),
+                    )
+                    .await;
+                let old_session = {
+                    let mut live = browser.write().await;
+                    let old = (live.target_id != target_id && !live.session.is_empty())
+                        .then(|| live.session.clone());
+                    live.session = session.to_owned();
+                    live.target_id = target_id.clone();
+                    old
+                };
+                if let Some(sid) = old_session {
+                    let _ = cdp
+                        .call(None, "Target.detachFromTarget", json!({"sessionId": sid}))
+                        .await;
+                }
+            }
+            park_background_tabs(cdp, browser, &target_id).await;
+            Ok(format!("opened tab {target_id} ({url})"))
+        }
         "activate" | "close" => {
             let index = args["id"].as_u64().ok_or("tab id is required")? as usize;
-            let target = targets
+            let live_pages: Vec<&Value> = targets
                 .iter()
                 .filter(|item| item["type"] == "page")
-                .nth(index)
-                .and_then(|item| item["targetId"].as_str())
+                .collect();
+            if index >= live_pages.len() {
+                let parked_idx = index - live_pages.len();
+                return if op == "activate" {
+                    unpark_tab(cdp, browser, parked_idx).await
+                } else {
+                    let mut live = browser.write().await;
+                    if parked_idx >= live.parked.len() {
+                        return Err("tab not found".into());
+                    }
+                    live.parked.remove(parked_idx);
+                    Ok(format!("tabs close #{index} (parked)"))
+                };
+            }
+            let target = live_pages[index]["targetId"]
+                .as_str()
                 .ok_or("tab not found")?;
             let method = if op == "activate" {
                 "Target.activateTarget"
@@ -30,13 +90,19 @@ pub(super) async fn handle_tabs(
             cdp.call(None, method, json!({"targetId": target}))
                 .await
                 .map_err(|e| e.to_string())?;
-            if op == "close" {
+            if op == "activate" {
+                attach_target(cdp, browser, target).await;
+                park_background_tabs(cdp, browser, target).await;
+            } else {
                 reattach_if_closed(cdp, browser, target).await;
             }
             Ok(format!("tabs {op} #{index}"))
         }
-        "list" => Ok(result.to_string()),
-        _ => Err("tabs operation must be list, activate or close".into()),
+        "list" => {
+            let parked = browser.read().await.parked.clone();
+            Ok(list_with_parked(&result, &parked).to_string())
+        }
+        _ => Err("tabs operation must be list, new, activate or close".into()),
     }
 }
 
@@ -63,18 +129,36 @@ async fn reattach_if_closed(
     else {
         return;
     };
+    attach_target(cdp, browser, &new_target).await;
+}
+
+async fn attach_target(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+    target_id: &str,
+) {
     if let Ok(att) = cdp
         .call(
             None,
             "Target.attachToTarget",
-            json!({"targetId": new_target, "flatten": true}),
+            json!({"targetId": target_id, "flatten": true}),
         )
         .await
     {
         if let Some(session) = att["sessionId"].as_str() {
-            let mut live = browser.write().await;
-            live.session = session.to_owned();
-            live.target_id = new_target;
+            let old_session = {
+                let mut live = browser.write().await;
+                let old = (live.target_id != target_id && !live.session.is_empty())
+                    .then(|| live.session.clone());
+                live.session = session.to_owned();
+                live.target_id = target_id.to_owned();
+                old
+            };
+            if let Some(sid) = old_session {
+                let _ = cdp
+                    .call(None, "Target.detachFromTarget", json!({"sessionId": sid}))
+                    .await;
+            }
         }
     }
 }

@@ -1,0 +1,160 @@
+//! Live human-in-the-loop approval gate for sensitive clicks and credentials.
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::sync::oneshot;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PendingApproval {
+    pub id: String,
+    pub action: String,
+    pub origin: String,
+    pub detail: String,
+    pub created_at: u64,
+}
+
+pub struct ApprovalGate {
+    guard_actions: Vec<String>,
+    guard_domains: Vec<String>,
+    ttl: Duration,
+    next_id: AtomicU64,
+    pending: Mutex<HashMap<String, (PendingApproval, oneshot::Sender<bool>)>>,
+}
+
+impl ApprovalGate {
+    pub fn from_env() -> Self {
+        let ttl_secs = std::env::var("DOGHOT_APPROVAL_TTL_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|v| *v > 0 && *v <= 300)
+            .unwrap_or(60);
+        Self {
+            guard_actions: parse_csv("DOGHOT_GUARD_ACTIONS"),
+            guard_domains: parse_csv("DOGHOT_GUARD_DOMAINS"),
+            ttl: Duration::from_secs(ttl_secs),
+            next_id: AtomicU64::new(1),
+            pending: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
+        let lower_label = label.to_ascii_lowercase();
+        let lower_origin = origin.to_ascii_lowercase();
+        let action_hit = self
+            .guard_actions
+            .iter()
+            .any(|kw| lower_label.contains(kw.as_str()));
+        let domain_hit = self
+            .guard_domains
+            .iter()
+            .any(|d| lower_origin.contains(d.as_str()));
+        action_hit || domain_hit
+    }
+
+    pub async fn request(&self, action: &str, origin: &str, detail: &str) -> Result<(), String> {
+        let id = format!("apr-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = oneshot::channel();
+        let entry = PendingApproval {
+            id: id.clone(),
+            action: action.to_owned(),
+            origin: origin.to_owned(),
+            detail: detail.chars().take(120).collect(),
+            created_at: now_secs(),
+        };
+        self.pending
+            .lock()
+            .expect("approval lock poisoned")
+            .insert(id.clone(), (entry, tx));
+        let outcome = tokio::time::timeout(self.ttl, rx).await;
+        self.pending
+            .lock()
+            .expect("approval lock poisoned")
+            .remove(&id);
+        match outcome {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) => Err("rejected_by_human".into()),
+            _ => Err("approval_timed_out".into()),
+        }
+    }
+
+    pub fn resolve(&self, id: &str, approved: bool) -> bool {
+        let entry = self
+            .pending
+            .lock()
+            .expect("approval lock poisoned")
+            .remove(id);
+        if let Some((_, tx)) = entry {
+            tx.send(approved).is_ok()
+        } else {
+            false
+        }
+    }
+
+    pub fn pending(&self) -> Vec<PendingApproval> {
+        self.pending
+            .lock()
+            .expect("approval lock poisoned")
+            .values()
+            .map(|(p, _)| p.clone())
+            .collect()
+    }
+}
+
+fn parse_csv(name: &str) -> Vec<String> {
+    std::env::var(name)
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn approves_denies_and_times_out() {
+        let gate = Arc::new(ApprovalGate {
+            guard_actions: vec!["eliminar".into()],
+            guard_domains: vec!["banco.test".into()],
+            ttl: Duration::from_millis(80),
+            next_id: AtomicU64::new(1),
+            pending: Mutex::new(HashMap::new()),
+        });
+        assert!(gate.needs_click_approval("https://example.com", "Eliminar cuenta"));
+        assert!(gate.needs_click_approval("https://banco.test", "OK"));
+        assert!(!gate.needs_click_approval("https://example.com", "Buscar"));
+
+        let g1 = gate.clone();
+        let h1 = tokio::spawn(async move { g1.request("click", "https://x.test", "Eliminar").await });
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        let id1 = gate.pending()[0].id.clone();
+        assert!(gate.resolve(&id1, true));
+        assert!(h1.await.unwrap().is_ok());
+
+        let g2 = gate.clone();
+        let h2 = tokio::spawn(async move { g2.request("click", "https://x.test", "Eliminar").await });
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        let id2 = gate.pending()[0].id.clone();
+        assert!(gate.resolve(&id2, false));
+        assert_eq!(h2.await.unwrap().unwrap_err(), "rejected_by_human");
+
+        let timed = gate.request("click", "https://x.test", "Eliminar").await;
+        assert_eq!(timed.unwrap_err(), "approval_timed_out");
+    }
+}

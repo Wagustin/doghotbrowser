@@ -27,27 +27,86 @@ pub fn typing_plan(text: &str, wpm: u32, seed: u64) -> Vec<KeyEvent> {
         .collect()
 }
 
-/// Plans text according to the configured pace while keeping Unicode intact.
+/// Plans text according to the configured pace with human key-rollover in Human mode.
 pub fn typing_plan_with_pace(text: &str, seed: u64, pace: Pace) -> Vec<KeyEvent> {
-    match pace {
-        Pace::Human => typing_plan(text, 55, seed),
-        Pace::Fast => {
-            let mut rng = seed.max(1);
-            let mut now = 0_u32;
-            text.chars()
-                .map(|ch| {
-                    let gap = 14 + (random(&mut rng) * 14.0) as u32;
-                    let hold = 18 + (random(&mut rng) * 12.0) as u32;
-                    now += gap;
-                    let event = KeyEvent {
-                        ch,
-                        down_ms: now,
-                        hold_ms: hold,
+    let mut rng = seed.max(1);
+    let mut prev_down = 0_u32;
+    let mut prev_up = 0_u32;
+    let mut prev_ch: Option<char> = None;
+    text.chars()
+        .map(|ch| {
+            let (down_ms, hold_ms) = match pace {
+                Pace::Fast => {
+                    let gap = 12 + (random(&mut rng) * 14.0) as u32;
+                    let hold = 16 + (random(&mut rng) * 12.0) as u32;
+                    (prev_up + gap, hold)
+                }
+                Pace::Human => {
+                    let hold = 48 + (random(&mut rng) * 32.0) as u32;
+                    let is_letter = ch.is_ascii_alphabetic();
+                    let prev_letter = prev_ch.is_some_and(|p| p.is_ascii_alphabetic());
+                    let can_rollover = prev_ch.is_some_and(|p| {
+                        prev_letter
+                            && is_letter
+                            && !ch.is_ascii_uppercase()
+                            && !p.is_ascii_uppercase()
+                            && p != ch
+                            && common_bigram(p, ch)
+                    });
+                    let down = if can_rollover {
+                        let overlap = 10 + (random(&mut rng) * 15.0) as u32;
+                        prev_up.saturating_sub(overlap).max(prev_down + 22)
+                    } else if prev_ch.is_some_and(|p| ",.!?:;¿¡\n".contains(p)) {
+                        prev_up + 120 + (random(&mut rng) * 90.0) as u32
+                    } else if prev_ch.is_some_and(char::is_whitespace) {
+                        prev_up + 75 + (random(&mut rng) * 70.0) as u32
+                    } else if ch.is_ascii_uppercase() || !ch.is_alphanumeric() {
+                        prev_up + 28 + (random(&mut rng) * 28.0) as u32
+                    } else {
+                        prev_up + 18 + (random(&mut rng) * 26.0) as u32
                     };
-                    now += hold;
-                    event
-                })
-                .collect()
-        }
-    }
+                    (down, hold)
+                }
+            };
+            prev_ch = Some(ch);
+            prev_down = down_ms;
+            prev_up = down_ms + hold_ms;
+            KeyEvent {
+                ch,
+                down_ms,
+                hold_ms,
+            }
+        })
+        .collect()
+}
+
+fn common_bigram(a: char, b: char) -> bool {
+    matches!(
+        (a.to_ascii_lowercase(), b.to_ascii_lowercase()),
+        ('e', 'r')
+            | ('e', 's')
+            | ('e', 'n')
+            | ('d', 'e')
+            | ('l', 'a')
+            | ('e', 'l')
+            | ('a', 'r')
+            | ('o', 'n')
+            | ('t', 'h')
+            | ('h', 'e')
+            | ('i', 'n')
+            | ('t', 'o')
+            | ('a', 'n')
+            | ('r', 'e')
+            | ('r', 'u')
+            | ('u', 's')
+            | ('s', 't')
+            | ('b', 'r')
+            | ('r', 'o')
+            | ('o', 'w')
+            | ('c', 'h')
+            | ('h', 'r')
+            | ('o', 'm')
+            | ('m', 'i')
+            | ('i', 'u')
+    )
 }

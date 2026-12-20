@@ -21,6 +21,7 @@ impl Allowlist {
             "Page.createIsolatedWorld",
             "Page.setWebLifecycleState",
             "Target.setDiscoverTargets",
+            "Target.createTarget",
             "Target.getTargets",
             "Target.activateTarget",
             "Target.closeTarget",

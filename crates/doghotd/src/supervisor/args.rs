@@ -1,29 +1,5 @@
+use super::features::LOW_MEM_FEATURES;
 use std::path::PathBuf;
-
-const LOW_MEM_FEATURES: &[&str] = &[
-    "Translate",
-    "OptimizationHints",
-    "MediaRouter",
-    "DialMediaRouteProvider",
-    "SpareRendererForSitePerProcess",
-    "BackForwardCache",
-    "AudioServiceOutOfProcess",
-    "Prerender2",
-    "SpeculationRulesPrefetchProxy",
-    "HeavyAdIntervention",
-    "AutofillServerCommunication",
-    "InterestFeedV2",
-    "CertificateTransparencyComponentUpdater",
-    "PaintHolding",
-    "PreloadTopChromeWebUI",
-    "WebUIOmniboxPopup",
-    "GlobalMediaControls",
-    "LiveCaption",
-    "InterestFeedContentSuggestions",
-    "LensOverlay",
-    "SidePanelPinning",
-    "TabSearchFuzzySearch",
-];
 
 #[derive(Clone, Debug)]
 pub struct ChromiumConfig {
@@ -77,16 +53,19 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             "--disable-speech-api".into(),
             "--disable-gpu-shader-disk-cache".into(),
             "--enable-low-end-device-mode".into(),
+            "--num-raster-threads=1".into(),
         ]);
         for feat in LOW_MEM_FEATURES {
             push_unique(&mut disable_features, feat);
         }
         let mut js_flags = Vec::new();
-        if cfg.opts.max_old_space_mb > 0 {
-            js_flags.push(format!(
-                "--max-old-space-size={}",
-                cfg.opts.max_old_space_mb
-            ));
+        let old_space = if cfg.opts.ultra_compact && cfg.opts.max_old_space_mb > 0 {
+            cfg.opts.max_old_space_mb.min(128)
+        } else {
+            cfg.opts.max_old_space_mb
+        };
+        if old_space > 0 {
+            js_flags.push(format!("--max-old-space-size={old_space}"));
         }
         js_flags.extend([
             "--max-semi-space-size=2".into(),
@@ -100,11 +79,13 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
                 u64::from(cfg.opts.disk_cache_mb) * 1_048_576
             ));
         }
-        if cfg.opts.renderer_process_limit > 0 {
-            args.push(format!(
-                "--renderer-process-limit={}",
-                cfg.opts.renderer_process_limit
-            ));
+        let proc_limit = if cfg.opts.ultra_compact && cfg.opts.renderer_process_limit > 1 {
+            1
+        } else {
+            cfg.opts.renderer_process_limit
+        };
+        if proc_limit > 0 {
+            args.push(format!("--renderer-process-limit={proc_limit}"));
         }
     }
     if cfg.opts.disable_gpu {
@@ -113,7 +94,11 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
     }
     if cfg.opts.ultra_compact {
         push_unique(&mut enable_features, "NetworkServiceInProcess2");
+        push_unique(&mut disable_features, "SitePerProcess");
+        push_unique(&mut disable_features, "OriginKeyedProcessesByDefault");
         args.push("--in-process-gpu".into());
+        args.push("--disable-site-isolation-trials".into());
+        args.push("--process-per-site".into());
     }
     let mut passthrough = Vec::new();
     for arg in cfg

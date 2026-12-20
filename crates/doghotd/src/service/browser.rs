@@ -1,11 +1,18 @@
 use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct ParkedTab {
+    pub title: String,
+    pub url: String,
+}
+
 pub(crate) struct Live {
     pub cdp: CdpClient,
     pub session: String,
     pub target_id: String,
     pub pid: u32,
+    pub parked: Vec<ParkedTab>,
 }
 
 pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
@@ -71,6 +78,7 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
         session,
         target_id: target.to_owned(),
         pid,
+        parked: Vec::new(),
     })
 }
 

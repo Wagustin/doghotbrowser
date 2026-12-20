@@ -1,4 +1,5 @@
 pub(crate) mod browser;
+mod guard_http;
 mod handlers;
 mod monitor;
 mod settings;

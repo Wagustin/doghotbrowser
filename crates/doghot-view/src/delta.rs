@@ -27,6 +27,15 @@ pub fn delta(previous: &View, current: &View) -> Delta {
 }
 
 pub fn apply_budget(view: &mut View, budget: usize) {
+    let mut approx = view.to_lines().chars().count();
+    while approx > budget && !view.text.is_empty() {
+        let removed = view.text.pop().expect("non-empty");
+        approx = approx.saturating_sub(removed.text.chars().count() + removed.role.len() + 16);
+    }
+    while approx > budget && !view.elements.is_empty() {
+        let removed = view.elements.pop().expect("non-empty");
+        approx = approx.saturating_sub(removed.name.chars().count() + removed.role.len() + 24);
+    }
     while view.to_lines().chars().count() > budget && !view.text.is_empty() {
         view.text.pop();
     }

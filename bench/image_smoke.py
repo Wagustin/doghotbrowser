@@ -34,9 +34,9 @@ for _ in range(60):
 result["healthz_s"] = round(time.monotonic() - started, 2)
 tools = mcp("tools/list", {}, 1)["result"]["tools"]
 result["tools"] = len(tools)
-mcp("tools/call", {"name": "navigate", "arguments": {
-    "url": "data:text/html,<input aria-label=campo><a href=%23x>enlace</a>"}}, 2)
-view = mcp("tools/call", {"name": "view", "arguments": {}}, 3)
+mcp("tools/call", {"name": "execute", "arguments": {
+    "code": "doghot.navigate('data:text/html,<input aria-label=campo><a href=%23x>enlace</a>');"}}, 2)
+view = mcp("tools/call", {"name": "query", "arguments": {"code": "return doghot.view();"}}, 3)
 view_text = view.get("result", {}).get("content", [{}])[0].get("text", "")
 result["view_ok"] = view_text.startswith("@view")
 result["view_elements"] = len(view_text.splitlines())
@@ -50,7 +50,7 @@ result["profile_files"] = int(subprocess.check_output(
 time.sleep(30)
 result["memory_idle"] = subprocess.check_output(
     ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", "doghot-smoke"], text=True).strip()
-mcp("tools/call", {"name": "view", "arguments": {}}, 4)
+mcp("tools/call", {"name": "query", "arguments": {"code": "return doghot.view({ mode: 'compact' });"}}, 4)
 result["memory_after_navigation"] = subprocess.check_output(
     ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", "doghot-smoke"], text=True).strip()
 result["image_size_bytes"] = int(subprocess.check_output(
@@ -67,6 +67,6 @@ else:
     result["restart_ok"] = False
 print(json.dumps(result, indent=2), flush=True)
 assert result["healthz"] == 200 and result["healthz_s"] < 60
-assert result["tools"] == 12 and result["view_ok"]
+assert result["tools"] == 3 and result["view_ok"]
 assert result["root_processes"] == 0 and not result["no_sandbox_flag"]
 assert result["restart_ok"]
