@@ -16,8 +16,10 @@ use axum::{
     Router,
 };
 use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
+use serde_json::json;
 use std::{
     error::Error,
+    io::Read,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{atomic::Ordering, Arc, Mutex},
 };
@@ -100,6 +102,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     health.cdp_pipe_connected.store(true, Ordering::Relaxed);
     health.chromium_pid.store(pid as i32, Ordering::Relaxed);
     let term_health = health.clone();
+    let handle_clone = handle.clone();
     tokio::spawn(async move {
         use tokio::signal::unix::{signal, SignalKind};
         let Ok(mut term) = signal(SignalKind::terminate()) else {
@@ -107,10 +110,41 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         };
         term.recv().await;
         let pid = term_health.chromium_pid.load(Ordering::Relaxed);
+        // First, try to gracefully close the browser via CDP
         if pid > 0 {
-            // SAFETY: pid is our Chromium child; SIGTERM makes it flush cookies to disk.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            let cdp = &handle_clone.read().await.cdp;
+            let _ = cdp.call(None, "Browser.close", json!({})).await;
+            // Wait up to 5 s for the process to terminate
+            let mut waited = 0u64;
+            while waited < 5 {
+                // Check /proc/<pid>/stat: process gone or in zombie state (Z) means terminated
+                let stat_path = format!("/proc/{}/stat", pid);
+                if let Ok(mut stat_file) = std::fs::File::open(&stat_path) {
+                    let mut stat_content = String::new();
+                    let _ = stat_file.read_to_string(&mut stat_content);
+                    if let Some(state) = stat_content.split_whitespace().nth(2) {
+                        if state == "Z" || state == "z" {
+                            break; // zombie state -> consider terminated
+                        }
+                    }
+                }
+                // Also check if process still exists via kill -0
+                let still_alive = std::process::Command::new("sh")
+                    .args(["-c", &format!("kill -0 {} 2>/dev/null", pid)])
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                if !still_alive {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                waited += 1;
+            }
+            // If still alive after waiting, send SIGTERM
+            if waited >= 5 {
+                // SAFETY: pid is our Chromium child; SIGTERM makes it flush cookies to disk.
+                unsafe { libc::kill(pid, libc::SIGTERM) };
+            }
         }
         std::process::exit(0);
     });

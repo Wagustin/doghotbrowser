@@ -6,6 +6,7 @@ impl Allowlist {
         const METHODS: &[&str] = &[
             "Accessibility.getPartialAXTree",
             "Accessibility.queryAXTree",
+            "Browser.close",
             "Browser.getVersion",
             "Browser.getWindowForTarget",
             "Browser.setDownloadBehavior",
