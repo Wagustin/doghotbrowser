@@ -45,6 +45,7 @@ async fn direct_code(
     body: Value,
     read_only: bool,
 ) -> axum::response::Response {
+    let _in_flight = crate::rest_runtime::InFlight::begin();
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
