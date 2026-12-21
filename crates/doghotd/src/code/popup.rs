@@ -21,13 +21,9 @@ pub(in crate::code) async fn ensure_in_viewport(
     }
     let delta_y = el.rect.y - (sh / 3);
     let (cdp, session) = browser_pair(env).await;
-    let _ = cdp
-        .call(
-            Some(&session),
-            "Runtime.evaluate",
-            json!({"expression": format!("window.scrollBy(0, {delta_y})"), "returnByValue": true}),
-        )
-        .await;
+    env.display
+        .move_to(el.rect.x + (el.rect.width as i32 / 2), sh / 2);
+    run_prim(env, "scroll", &json!({"dy": delta_y, "dx": 0})).await?;
     sleep(Duration::from_millis(150)).await;
     let fresh = env.cache.capture(&cdp, &session).await?;
     let resolved = fresh
