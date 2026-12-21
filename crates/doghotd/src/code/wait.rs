@@ -18,9 +18,13 @@ pub async fn navigate_and_wait(
     let t0 = Instant::now();
     let mut events = cdp.events();
     let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
-    cdp.call(Some(session), "Page.navigate", json!({"url": url}))
+    let main_frame = cdp
+        .call(Some(session), "Page.navigate", json!({"url": url}))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .get("frameId")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     if wait_mode != "none" {
         let ms = if timeout_ms == 0 { 15_000 } else { timeout_ms }.clamp(500, 30_000);
         let deadline = Instant::now() + Duration::from_millis(ms);
@@ -31,10 +35,14 @@ pub async fn navigate_and_wait(
             }
             match timeout(rem, events.recv()).await {
                 Ok(Ok(ev)) => {
-                    if ev.session.as_deref() == Some(session)
-                        && (ev.method == "Page.loadEventFired"
-                            || ev.method == "Page.frameStoppedLoading")
-                    {
+                    if ev.session.as_deref() != Some(session) {
+                        continue;
+                    }
+                    let main_stopped = ev.method == "Page.frameStoppedLoading"
+                        && main_frame
+                            .as_deref()
+                            .is_none_or(|id| ev.params["frameId"].as_str() == Some(id));
+                    if ev.method == "Page.loadEventFired" || main_stopped {
                         break;
                     }
                 }
