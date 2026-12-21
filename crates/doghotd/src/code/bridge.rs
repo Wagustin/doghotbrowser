@@ -10,7 +10,7 @@ use crate::{
 };
 use doghot_human::Pace;
 use serde_json::{json, Value};
-use std::{process::Stdio, sync::OnceLock, time::Instant};
+use std::{process::Stdio, sync::{Arc, OnceLock}, time::Instant};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader},
     process::Command,
@@ -128,7 +128,7 @@ pub async fn run_with_bridge(
     })
     .await;
     match result {
-        Ok(Ok(inner)) => inner.map(|s| cap_bytes(s, limits.max_output_bytes)),
+        Ok(Ok(inner)) => Ok(cap_bytes(inner, limits.max_output_bytes)),
         Ok(Err(e)) => Err(format!("script worker failed: {e}")),
         Err(_) => {
             let _ = child.kill().await;
