@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency CLI runner for doghot Code Mode HTTP endpoints."""
 import argparse
+import base64
 import json
 import os
 import sys
@@ -15,6 +16,29 @@ def read_code(path: str) -> str:
         return fh.read()
 
 
+def screenshot(base: str, headers: dict, path: str) -> int:
+    """Code Mode drops images, so ask the MCP `view` tool and save the JPEG."""
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": "view", "arguments": {"mode": "screenshot"}}}).encode()
+    req = urllib.request.Request(f"{base}/mcp", data=body, method="POST",
+                                 headers={**headers, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            reply = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, ValueError) as err:
+        print(json.dumps({"ok": False, "error": str(err)}), file=sys.stderr)
+        return 1
+    images = [c for c in (reply.get("result") or {}).get("content", []) if c.get("type") == "image"]
+    if not images:
+        print(json.dumps({"ok": False, "error": reply.get("error") or "no image in reply"}), file=sys.stderr)
+        return 1
+    data = base64.b64decode(images[0]["data"])
+    with open(path, "wb") as fh:
+        fh.write(data)
+    print(json.dumps({"ok": True, "path": path, "bytes": len(data), "mime": images[0].get("mimeType")}))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run JS against doghot Code Mode HTTP API")
     parser.add_argument("--url", default=os.environ.get("DOGHOT_URL", "http://127.0.0.1:7300"))
@@ -23,6 +47,7 @@ def main() -> int:
     mode.add_argument("--query", action="store_true", help="POST /query (read-only)")
     mode.add_argument("--catalog", action="store_true", help="GET /catalog")
     mode.add_argument("--audit", action="store_true", help="GET /audit")
+    mode.add_argument("--screenshot", metavar="PATH", help="save a JPEG screenshot of the page to PATH (via MCP view)")
     parser.add_argument("file", nargs="?", help="JS file path or '-' for stdin")
     args = parser.parse_args()
 
@@ -31,13 +56,16 @@ def main() -> int:
     if args.token:
         headers["Authorization"] = f"Bearer {args.token}"
 
+    if args.screenshot:
+        return screenshot(base, headers, args.screenshot)
+
     if args.catalog:
         endpoint, method, data = f"{base}/catalog", "GET", None
     elif args.audit:
         endpoint, method, data = f"{base}/audit", "GET", None
     else:
         if not args.file:
-            parser.error("file path or '-' is required unless --catalog or --audit is set")
+            parser.error("file path or '-' is required unless --catalog, --audit or --screenshot is set")
         code = read_code(args.file)
         path = "/query" if args.query else "/execute"
         endpoint, method = f"{base}{path}", "POST"
