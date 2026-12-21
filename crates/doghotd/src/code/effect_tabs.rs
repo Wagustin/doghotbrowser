@@ -68,6 +68,22 @@ pub(super) async fn finish_click_tabs(
     Ok(new_tabs)
 }
 
+pub(crate) async fn target_title(cdp: &CdpClient, target_id: &str) -> String {
+    let Ok(infos) = get_target_infos(cdp).await else {
+        return String::new();
+    };
+    let pages: Vec<&Value> = infos.iter().filter(|t| t["type"] == "page").collect();
+    pages
+        .iter()
+        .copied()
+        .find(|t| t["targetId"].as_str() == Some(target_id))
+        .or_else(|| pages.iter().copied().find(|t| t["attached"] == true))
+        .or_else(|| pages.first().copied())
+        .and_then(|t| t["title"].as_str())
+        .unwrap_or("")
+        .to_owned()
+}
+
 pub(super) async fn fast_url_title(env: &BridgeEnv, title_only: bool) -> Result<String, String> {
     let (cdp, target_id) = {
         let live = env.browser.read().await;
@@ -148,43 +164,5 @@ pub(in crate::code) fn build_effect(action: &str, prev: Option<&View>, next: &Vi
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use doghot_proto::RestState;
-
-    fn mk_view(url: &str, title: &str) -> View {
-        View {
-            id: 1,
-            timestamp: "".into(),
-            url: url.into(),
-            title: title.into(),
-            screen_width: 1280,
-            screen_height: 800,
-            state: RestState::Active,
-            focus: None,
-            scroll_x: 0,
-            scroll_y: 0,
-            scroll_height: 800,
-            tabs: vec![],
-            elements: vec![],
-            text: vec![],
-            dialog: None,
-            pending: None,
-        }
-    }
-
-    #[test]
-    fn detects_vignette_and_keeps_url_changed_false() {
-        let prev = mk_view("https://news.example/", "RPP");
-        let vig = mk_view("https://news.example/#google_vignette", "RPP");
-        let cf = mk_view("https://law.example/", "Just a moment...");
-        assert!(is_vignette_url(&vig.url));
-        assert!(is_vignette_redirect(&prev.url, &vig.url));
-        assert!(!is_vignette_redirect("https://a.pe/", &vig.url));
-        assert_eq!(detect_block(&vig), Some("vignette"));
-        assert_eq!(detect_block(&cf), Some("cloudflare"));
-        let eff = build_effect("click", Some(&prev), &vig);
-        assert_eq!(eff["urlChanged"], false);
-        assert_eq!(eff["blocked"], "vignette");
-    }
-}
+#[path = "effect_tabs_tests.rs"]
+mod tests;

@@ -102,3 +102,66 @@ fn keeps_natural_order_on_multi_column_homepage() {
     let md = to_markdown(&mk_view("Portal", "https://ex.com", text, els));
     assert!(!md.contains("## Related / Sidebar"), "got:\n{md}");
 }
+
+#[test]
+fn groups_side_by_side_tables_with_column_headings_without_deduping() {
+    let text = json!([
+        {"x": 134, "y": 1766, "role": "h3", "text": "TC Interbancario (USD)"},
+        {"x": 134, "y": 1805, "role": "table", "text": "| Dic. 18 | Dic. 17 |\n| Mínimo | 3,4720 | 3,4660 |"},
+        {"x": 482, "y": 1766, "role": "h3", "text": "Cotización (USD)"},
+        {"x": 482, "y": 1805, "role": "table", "text": "| Dic. 18 | Dic. 17 |\n| Apertura | 3,4730 | 3,4675 |"},
+        {"x": 830, "y": 1766, "role": "h3", "text": "(S/ por €)"},
+        {"x": 830, "y": 1805, "role": "table", "text": "| Dic. 18 | Dic. 17 |\n| Cierre | 3,716 | 3,718 |"}
+    ]);
+    let md = to_markdown(&mk_view(
+        "BCRP",
+        "https://www.bank.example/",
+        text,
+        json!([]),
+    ));
+    assert_eq!(md.matches("| Dic. 18 | Dic. 17 |").count(), 3, "got:\n{md}");
+    assert!(
+        md.contains("### TC Interbancario (USD)\n\n| Dic. 18 | Dic. 17 |\n| Mínimo"),
+        "got:\n{md}"
+    );
+    assert!(
+        md.contains("### Cotización (USD)\n\n| Dic. 18 | Dic. 17 |\n| Apertura"),
+        "got:\n{md}"
+    );
+    assert!(
+        md.contains("### (S/ por €)\n\n| Dic. 18 | Dic. 17 |\n| Cierre | 3,716"),
+        "got:\n{md}"
+    );
+}
+
+#[test]
+fn drops_pre_h1_chrome_and_moves_widgets_beside_h1_to_sidebar() {
+    let p1 = "Primer parrafo suficientemente largo de una noticia principal para activar el modo articulo.";
+    let p2 =
+        "Segundo parrafo suficientemente largo con informacion adicional sobre el reporte oficial.";
+    let p3 =
+        "Tercer parrafo suficientemente largo que cierra el cuerpo editorial principal de la nota.";
+    let text = json!([
+        {"x": 60, "y": 240, "role": "span", "text": "Sintoniza tu región"},
+        {"x": 116, "y": 473, "role": "h1", "text": "Titular real de noticia"},
+        {"x": 60, "y": 560, "role": "p", "text": p1},
+        {"x": 60, "y": 640, "role": "p", "text": p2},
+        {"x": 60, "y": 720, "role": "p", "text": p3}
+    ]);
+    let els = json!([
+        {"id": 1, "role": "link", "name": "Barra superior ticker de portada", "rect": {"x": 200, "y": 350, "width": 160, "height": 20}, "value": null, "href": "https://news.example/t"},
+        {"id": 2, "role": "heading", "name": "En Vivo", "rect": {"x": 960, "y": 500, "width": 100, "height": 24}, "value": null}
+    ]);
+    let md = to_markdown(&mk_view("RPP", "https://news.example/nota", text, els));
+    let (main, aside) = md
+        .split_once("## Related / Sidebar")
+        .expect("missing sidebar");
+    assert!(!main.contains("Sintoniza tu región"), "got:\n{main}");
+    assert!(!main.contains("Barra superior ticker"), "got:\n{main}");
+    assert!(!main.contains("En Vivo"), "got:\n{main}");
+    assert!(
+        main.contains("# Titular real de noticia") && main.contains(p1),
+        "got:\n{main}"
+    );
+    assert!(aside.contains("En Vivo"), "got:\n{aside}");
+}

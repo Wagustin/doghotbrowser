@@ -10,6 +10,9 @@ pub(super) struct GroupedText {
     pub in_aside: bool,
 }
 
+type CellRow = (i32, usize, i32, String, bool);
+type TableRow = (i32, usize, i32, String);
+
 fn find_table_row(
     node: usize,
     parents: &[Value],
@@ -36,7 +39,26 @@ fn find_table_row(
     None
 }
 
-type CellRow = (i32, usize, i32, String, bool);
+fn find_table(
+    tr_node: usize,
+    parents: &[Value],
+    names: &[Value],
+    strings: &[Value],
+) -> Option<usize> {
+    let mut cur = tr_node;
+    for _ in 0..4 {
+        let p = parents.get(cur).and_then(Value::as_i64).unwrap_or(-1);
+        if p < 0 || p as usize == cur {
+            return None;
+        }
+        cur = p as usize;
+        let tag = names.get(cur).map_or("", |v| string(strings, v));
+        if tag.eq_ignore_ascii_case("table") {
+            return Some(cur);
+        }
+    }
+    None
+}
 
 pub(super) fn collapse_tables(
     grouped: BTreeMap<usize, GroupedText>,
@@ -80,6 +102,7 @@ pub(super) fn collapse_tables(
             ));
         }
     }
+    let mut tables: BTreeMap<usize, Vec<TableRow>> = BTreeMap::new();
     for (tr, mut cells) in rows {
         let ok =
             (2..=12).contains(&cells.len()) && cells.iter().all(|c| c.3.chars().count() <= 120);
@@ -97,15 +120,20 @@ pub(super) fn collapse_tables(
                 })
                 .collect::<Vec<_>>()
                 .join(" | ");
-            singles.push((
-                tr,
-                TextBlock {
-                    x,
-                    y,
-                    role: "tr".into(),
-                    text: format!("| {joined} |"),
-                },
-            ));
+            let line = format!("| {joined} |");
+            if let Some(tbl) = find_table(tr, parents, names, strings) {
+                tables.entry(tbl).or_default().push((y, tr, x, line));
+            } else {
+                singles.push((
+                    tr,
+                    TextBlock {
+                        x,
+                        y,
+                        role: "tr".into(),
+                        text: line,
+                    },
+                ));
+            }
         } else {
             for (x, i, y, text, in_aside) in cells {
                 let role = if in_aside { "aside" } else { "td" };
@@ -120,6 +148,25 @@ pub(super) fn collapse_tables(
                 ));
             }
         }
+    }
+    for (tbl, mut trows) in tables {
+        trows.sort_by_key(|r| (r.0, r.1));
+        let x = trows.iter().map(|r| r.2).min().unwrap_or(0);
+        let y = trows.iter().map(|r| r.0).min().unwrap_or(0);
+        let text = trows
+            .into_iter()
+            .map(|r| r.3)
+            .collect::<Vec<_>>()
+            .join("\n");
+        singles.push((
+            tbl,
+            TextBlock {
+                x,
+                y,
+                role: "table".into(),
+                text,
+            },
+        ));
     }
     singles.sort_by_key(|(i, _)| *i);
     singles.into_iter().map(|(_, b)| b).collect()

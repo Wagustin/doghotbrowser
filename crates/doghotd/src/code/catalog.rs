@@ -55,7 +55,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "dismissCookies",
-        "// [write] Multi-pass cookie/popup/modal dismissal with Escape fallback (alias: doghot.dismissPopups())\ndoghot.dismissCookies(): { dismissed: boolean; count: number; method?: string; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };",
+        "// [write] Multi-pass cookie/popup/modal dismissal with Escape fallback (alias: doghot.dismissPopups())\ndoghot.dismissCookies(): { dismissed: boolean; count: number; method?: string } & Partial<Effect>;",
     ),
     ("move", "// [write] Real X11 pointer move\ndoghot.move(target: number | string): string;"),
     (
@@ -98,7 +98,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "helpers",
-        "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: \"cloudflare\" | \"vignette\" | null; interstitialDismissed?: boolean; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; count: number; method?: string; ok?: boolean; url?: string; urlChanged?: boolean; dialog?: string | null };\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
+        "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: \"cloudflare\" | \"vignette\" | null; interstitialDismissed?: boolean; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; count: number; method?: string } & Partial<Effect>;\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
     ),
 ];
 
