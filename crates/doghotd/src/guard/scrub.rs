@@ -5,15 +5,23 @@ pub struct SecretScrubber(Arc<Mutex<Vec<String>>>);
 
 impl SecretScrubber {
     pub fn register(&self, secret: &str) {
-        if secret.is_empty() { return; }
+        if secret.is_empty() {
+            return;
+        }
         if let Ok(mut secrets) = self.0.lock() {
-            if !secrets.iter().any(|known| known == secret) { secrets.push(secret.to_owned()); }
+            if !secrets.iter().any(|known| known == secret) {
+                secrets.push(secret.to_owned());
+            }
         }
     }
 
     pub fn scrub(&self, text: &str) -> String {
-        let Ok(secrets) = self.0.lock() else { return "[redacted]".into(); };
-        secrets.iter().fold(text.to_owned(), |out, secret| out.replace(secret, "[redacted]"))
+        let Ok(secrets) = self.0.lock() else {
+            return "[redacted]".into();
+        };
+        secrets.iter().fold(text.to_owned(), |out, secret| {
+            out.replace(secret, "[redacted]")
+        })
     }
 }
 
