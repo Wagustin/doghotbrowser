@@ -1,8 +1,7 @@
-use crate::vault::{canonical_origin, origin_allowed, valid_fill_origins, Vault};
+use crate::vault::{canonical_origin, origin_allowed, valid_fill_origins};
 use serde_json::{json, Value};
-use std::sync::Arc;
 
-pub(super) async fn handlesecrets(
+pub(super) async fn handle_secrets(
     ctx: &super::ActionCtx<'_>,
     args: &Value,
 ) -> Result<String, String> {
