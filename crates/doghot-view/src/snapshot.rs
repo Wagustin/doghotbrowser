@@ -91,7 +91,7 @@ pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapsh
         if w <= 0.0 || h <= 0.0 || (w <= 2.0 && h <= 2.0) || y + h <= -10.0 {
             continue;
         }
-        if vx + w <= -50.0 || vx >= geometry.width + 50.0 {
+        if vx + w <= 2.0 || vx >= geometry.width - 2.0 {
             continue;
         }
         if !geometry.full_page

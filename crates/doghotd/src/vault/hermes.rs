@@ -117,6 +117,10 @@ fn read_optional(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(
+            "failed to read hermes vault file: PermissionDenied (check group read permissions on vault dir/files)"
+                .to_owned(),
+        ),
         Err(e) => Err(format!("failed to read hermes vault file: {}", e.kind())),
     }
 }

@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 pub(in crate::code) use find::run_find;
 pub(in crate::code) use tabs::{build_effect, is_vignette_redirect};
-pub(crate) use tabs::{detect_block, is_vignette_url};
+pub(crate) use tabs::{detect_block, is_vignette_url, target_title};
 
 fn extract_locator(args: &Value) -> Option<select::Locator> {
     args.get("locator")

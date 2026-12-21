@@ -1,7 +1,7 @@
 #[path = "markdown_entry.rs"]
 mod entry;
 use doghot_proto::View;
-use entry::{merge, render_entries, Entry};
+use entry::{bind_table_headings, merge, render_entries, Entry};
 use std::collections::HashMap;
 
 const MAX_BYTES: usize = 16_384;
@@ -29,14 +29,14 @@ pub fn to_markdown(view: &View) -> String {
         })
         .map(|b| b.y)
         .collect();
-    let rail = (main_y.len() >= 3).then(|| {
-        let min_y = main_y.iter().copied().min().unwrap_or(0) - 120;
-        let max_y = main_y.iter().copied().max().unwrap_or(0) + 120;
+    let rail_base = (main_y.len() >= 3).then(|| {
+        let min_y = main_y.iter().copied().min().unwrap_or(0);
+        let max_y = main_y.iter().copied().max().unwrap_or(0);
         ((view.screen_width as f64 * 0.62) as i32, min_y, max_y)
     });
 
     let mut map: HashMap<String, Entry> = HashMap::new();
-    for b in &view.text {
+    for (idx, b) in view.text.iter().enumerate() {
         let role = b.role.to_ascii_lowercase();
         if matches!(
             role.as_str(),
@@ -51,6 +51,8 @@ pub fn to_markdown(view: &View) -> String {
             "h4" | "h5" | "h6" => (2, "#### "),
             _ => (0, ""),
         };
+        let whole_table = role == "table";
+        let unique_key = whole_table.then(|| format!("__table_{}_{}_{}", b.y, b.x, idx));
         merge(
             &mut map,
             Entry {
@@ -61,8 +63,10 @@ pub fn to_markdown(view: &View) -> String {
                 text: b.text.clone(),
                 href: None,
                 aside: role == "aside",
-                table: role == "tr",
+                table: role == "tr" || whole_table,
+                whole_table,
             },
+            unique_key,
         );
     }
     for el in &view.elements {
@@ -97,11 +101,29 @@ pub fn to_markdown(view: &View) -> String {
                 href,
                 aside: false,
                 table: false,
+                whole_table: false,
             },
+            None,
         );
     }
+    let mut entries: Vec<Entry> = map.into_values().collect();
+    bind_table_headings(&mut entries);
+    let article_h1_y = rail_base.and_then(|(_, _, max_p_y)| {
+        entries
+            .iter()
+            .filter(|e| e.rank == 2 && e.prefix == "# " && !e.aside && e.y < max_p_y)
+            .map(|e| e.y)
+            .min()
+    });
+    let rail = rail_base.map(|(rx, min_p_y, max_p_y)| {
+        let y0 = article_h1_y.map_or(min_p_y - 120, |hy| hy.min(min_p_y) - 40);
+        (rx, y0, max_p_y + 120)
+    });
     let (mut main_entries, mut aside_entries) = (Vec::new(), Vec::new());
-    for mut e in map.into_values() {
+    for mut e in entries {
+        if article_h1_y.is_some_and(|hy| e.prefix != "# " && e.y < hy - 20) {
+            continue;
+        }
         let in_rail =
             rail.is_some_and(|(rx, y0, y1)| !e.table && e.x >= rx && e.y >= y0 && e.y <= y1);
         if e.aside || in_rail {

@@ -92,7 +92,7 @@ pub(crate) async fn run_single(
                 display.move_to(640, 450);
             }
             display.focus_under_pointer();
-            let (view_url, view_title, view_dialog, blocked) =
+            let (view_url, mut view_title, view_dialog, blocked) =
                 match crate::code::wait_hydrate::capture_hydrated(
                     ctx.cache, cdp, session, wait_mode, timeout_ms,
                 )
@@ -110,6 +110,10 @@ pub(crate) async fn run_single(
                     ),
                     Err(_) => (url.to_owned(), String::new(), None, None),
                 };
+            if view_title.is_empty() {
+                let tid = ctx.browser.read().await.target_id.clone();
+                view_title = crate::code::effect::target_title(cdp, &tid).await;
+            }
             Ok(ActionOutput::Text(
                 serde_json::to_string(&json!({
                     "ok": true, "url": view_url, "title": view_title,

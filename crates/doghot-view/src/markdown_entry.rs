@@ -9,6 +9,7 @@ pub(super) struct Entry {
     pub href: Option<String>,
     pub aside: bool,
     pub table: bool,
+    pub whole_table: bool,
 }
 
 impl Entry {
@@ -21,9 +22,9 @@ impl Entry {
     }
 }
 
-pub(super) fn merge(map: &mut HashMap<String, Entry>, mut item: Entry) {
+pub(super) fn merge(map: &mut HashMap<String, Entry>, mut item: Entry, unique_key: Option<String>) {
     item.text = item.text.trim().to_owned();
-    let key = item.text.to_lowercase();
+    let key = unique_key.unwrap_or_else(|| item.text.to_lowercase());
     if key.is_empty() || is_boilerplate_line(&key) {
         return;
     }
@@ -40,16 +41,52 @@ pub(super) fn merge(map: &mut HashMap<String, Entry>, mut item: Entry) {
             }
             e.aside = e.aside && item.aside;
             e.table = e.table || item.table;
+            e.whole_table = e.whole_table || item.whole_table;
         })
         .or_insert(item);
+}
+
+pub(super) fn bind_table_headings(entries: &mut Vec<Entry>) {
+    let mut remove = vec![false; entries.len()];
+    let mut order: Vec<usize> = (0..entries.len())
+        .filter(|&i| entries[i].whole_table)
+        .collect();
+    order.sort_by_key(|&i| (entries[i].y, entries[i].x));
+    for ti in order {
+        let (ty, tx) = (entries[ti].y, entries[ti].x);
+        let best = (0..entries.len())
+            .filter(|&hi| {
+                !remove[hi]
+                    && !entries[hi].table
+                    && entries[hi].rank == 2
+                    && entries[hi].prefix != "# "
+                    && ty - entries[hi].y > 0
+                    && ty - entries[hi].y <= 90
+                    && (tx - entries[hi].x).abs() <= 160
+            })
+            .min_by_key(|&hi| (ty - entries[hi].y) + (tx - entries[hi].x).abs());
+        if let Some(hi) = best {
+            let head = format!("{}{}", entries[hi].prefix, entries[hi].text);
+            entries[ti].text = format!("{head}\n\n{}", entries[ti].text);
+            entries[ti].y = entries[hi].y;
+            entries[ti].x = entries[hi].x;
+            remove[hi] = true;
+        }
+    }
+    let mut idx = 0;
+    entries.retain(|_| {
+        let keep = !remove[idx];
+        idx += 1;
+        keep
+    });
 }
 
 pub(super) fn render_entries(entries: &[Entry], parts: &mut Vec<String>) {
     let mut i = 0;
     while i < entries.len() {
-        if entries[i].table {
+        if entries[i].table && !entries[i].whole_table {
             let mut rows = Vec::new();
-            while i < entries.len() && entries[i].table {
+            while i < entries.len() && entries[i].table && !entries[i].whole_table {
                 rows.push(entries[i].format());
                 i += 1;
             }
