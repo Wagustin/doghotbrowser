@@ -2,13 +2,11 @@ use crate::vault::{canonical_origin, origin_allowed, valid_fill_origins, Vault};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-pub(super) async fn handle_secrets(
-    cdp: &doghot_cdp::CdpClient,
-    _display: &Arc<doghot_x11::input::Display>,
-    vault: &Arc<Vault>,
-    guard: &Arc<crate::guard::Guard>,
+pub(super) async fn handlesecrets(
+    ctx: &super::ActionCtx<'_>,
     args: &Value,
 ) -> Result<String, String> {
+    let (cdp, display, vault, guard) = (ctx.cdp, ctx.display, ctx.vault, ctx.guard);
     match args["operation"].as_str().unwrap_or("") {
         "list" => {
             let meta = vault.list()?;
@@ -25,8 +23,8 @@ pub(super) async fn handle_secrets(
                 return Err("unsupported credential field".into());
             }
             let current_url = active_tab_url(cdp).await?;
-            let (meta, _secret) = vault.resolve(id, field)?;
-            guard.scrub.register(&_secret);
+            let (meta, secret) = vault.resolve(id, field)?;
+            guard.scrub.register(&secret);
             if !valid_fill_origins(&meta.origins) {
                 return Err("credential has no allowed origin".into());
             }
@@ -47,11 +45,87 @@ pub(super) async fn handle_secrets(
             if !origin_allowed(&after_approval, &meta.origins) {
                 return Err("origin changed while approval was pending".into());
             }
-            // This handler lacks the view map needed to bind a target to a DOM node.
-            let _ = target;
-            Err(guard.scrub.scrub("credential target cannot be verified"))
+            // Bind the secret to the element the agent named: click it, then check that what is
+            // under the pointer is a fillable input of the right kind before any key is sent.
+            let (x, y, w, _) =
+                super::input::resolve_target(target, cdp, ctx.session, ctx.cache).await?;
+            super::input::move_pointer(display, x, y, w, ctx.pace).await;
+            display.focus_under_pointer();
+            let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
+            display.button(1, true);
+            tokio::time::sleep(hold).await;
+            display.button(1, false);
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            check_target(cdp, ctx.session, x, y, field).await?;
+            if !origin_allowed(&active_tab_url(cdp).await?, &meta.origins) {
+                return Err("origin changed while filling".into());
+            }
+            super::keyboard::clear_focused(display, ctx.pace).await?;
+            super::input::type_text(display, &secret, ctx.pace, None).await?;
+            let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());
+            // Never return the secret value or its length.
+            Ok(format!("filled {field} for '{id}' on {origin}"))
         }
         _ => Err("secrets operation must be list or fill".into()),
+    }
+}
+
+const TEXT_KINDS: [&str; 7] = ["text", "email", "tel", "search", "number", "url", ""];
+
+/// The node under (x, y) must be an enabled, writable input whose type fits the credential field.
+async fn check_target(
+    cdp: &doghot_cdp::CdpClient,
+    session: &str,
+    x: i32,
+    y: i32,
+    field: &str,
+) -> Result<(), String> {
+    let err = || "credential target cannot be verified".to_owned();
+    let hit = cdp
+        .call(
+            Some(session),
+            "DOM.getNodeForLocation",
+            json!({"x": x, "y": y, "includeUserAgentShadowDOM": false}),
+        )
+        .await
+        .map_err(|_| err())?;
+    let params = match (hit["backendNodeId"].as_i64(), hit["nodeId"].as_i64()) {
+        (Some(b), _) => json!({"backendNodeId": b}),
+        (None, Some(n)) => json!({"nodeId": n}),
+        _ => return Err(err()),
+    };
+    let node = cdp
+        .call(Some(session), "DOM.describeNode", params)
+        .await
+        .map_err(|_| err())?;
+    let node = &node["node"];
+    let tag = node["nodeName"].as_str().unwrap_or("").to_ascii_lowercase();
+    let attrs: Vec<&str> = node["attributes"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let get = |name: &str| {
+        attrs
+            .chunks(2)
+            .find(|p| p[0].eq_ignore_ascii_case(name))
+            .map(|p| p.get(1).copied().unwrap_or(""))
+    };
+    if node["frameId"].is_string() || (tag != "input" && tag != "textarea") {
+        return Err(err());
+    }
+    if get("disabled").is_some() || get("readonly").is_some() {
+        return Err(err());
+    }
+    let kind = get("type").unwrap_or("text").to_ascii_lowercase();
+    let fits = if field == "password" {
+        tag == "input" && kind == "password"
+    } else {
+        kind != "password" && (tag == "textarea" || TEXT_KINDS.contains(&kind.as_str()))
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(err())
     }
 }
 
