@@ -6,6 +6,8 @@ pub(crate) mod effect;
 pub mod js;
 #[cfg(feature = "code-js")]
 mod js_helpers;
+#[cfg(feature = "code-js")]
+pub(crate) mod js_worker;
 pub mod mode;
 pub(crate) mod popup;
 pub(crate) mod recipes;

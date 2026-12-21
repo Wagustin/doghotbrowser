@@ -11,15 +11,11 @@ use boa_engine::{
 use serde_json::json;
 
 pub async fn run_script(env: BridgeEnv, read_only: bool, code: &str) -> Result<String, String> {
-    let source = code.to_owned();
     let limits = ScriptLimits::from_env();
-    run_with_bridge(env, read_only, limits, move |bridge, _| {
-        eval_sync(bridge, &source)
-    })
-    .await
+    run_with_bridge(env, read_only, limits, code.to_owned()).await
 }
 
-fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, String> {
+pub(super) fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, String> {
     let _guard = BridgeGuard::install(bridge);
     let mut ctx = Context::default();
     ctx.runtime_limits_mut().set_loop_iteration_limit(100_000);
