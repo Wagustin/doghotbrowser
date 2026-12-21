@@ -155,9 +155,7 @@ pub(crate) async fn run_single(
             )))
         }
         "rest" => handle_rest(cdp, args).await.map(ActionOutput::Text),
-        "secrets" => secrets::handle_secrets(cdp, display, ctx.vault, ctx.guard, args)
-            .await
-            .map(ActionOutput::Text),
+        "secrets" => secrets::handle_secrets(ctx, args).await.map(ActionOutput::Text),
         _ => Err("unknown tool".into()),
     }
 }
