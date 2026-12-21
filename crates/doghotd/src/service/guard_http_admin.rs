@@ -15,7 +15,7 @@ pub(in crate::service) async fn approve_handler(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    if !super::handlers_resp::origin_allowed(&headers) {
+    if !super::super::handlers::resp::origin_allowed(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     resolve_approval(state, headers, body, true)
@@ -26,7 +26,7 @@ pub(in crate::service) async fn deny_handler(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    if !super::handlers_resp::origin_allowed(&headers) {
+    if !super::super::handlers::resp::origin_allowed(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     resolve_approval(state, headers, body, false)
@@ -61,7 +61,7 @@ pub(in crate::service) async fn audit_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    if !super::handlers_resp::origin_allowed(&headers) {
+    if !super::super::handlers::resp::origin_allowed(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let auth = resp::human_auth_header(&headers);

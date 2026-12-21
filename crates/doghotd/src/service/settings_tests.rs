@@ -82,9 +82,14 @@ fn requires_distinct_long_tokens_except_for_loopback_dev() {
     assert!(validate_tokens(&settings, false).is_err());
     settings.human_token = "short".into();
     assert!(validate_tokens(&settings, false).is_err());
+    settings.agent_token.clear();
+    settings.human_token.clear();
+    assert!(validate_tokens(&settings, false).is_err());
     settings.http_addr = "127.0.0.1:7300".into();
     settings.agent_token.clear();
     assert!(validate_tokens(&settings, true).is_ok());
+    settings.http_addr = "[::1]:7300".into();
+    assert!(validate_tokens(&settings, true).is_err());
     settings.http_addr = "0.0.0.0:7300".into();
     assert!(validate_tokens(&settings, true).is_err());
 }
