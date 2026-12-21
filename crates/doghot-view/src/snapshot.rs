@@ -76,10 +76,8 @@ fn append_frames(
         let part = |k: usize| b.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let (x, y) = (part(0) - geometry.scroll_x, part(1) - geometry.scroll_y);
         let (width, height) = (part(2), part(3));
-        let outside = x + width <= 0.0
-            || y + height <= 0.0
-            || x >= geometry.width
-            || y >= geometry.height;
+        let outside =
+            x + width <= 0.0 || y + height <= 0.0 || x >= geometry.width || y >= geometry.height;
         if width <= 2.0 || height <= 2.0 || (outside && !geometry.full_page) {
             continue;
         }
