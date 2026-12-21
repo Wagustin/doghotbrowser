@@ -15,7 +15,7 @@ PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
-PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc").split(",")
+PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
 VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
@@ -104,6 +104,17 @@ def call(name, arguments=None, request_id=1):
         reply = {"error": {"message": f"transport: {error}"}}
     latency.setdefault(name, []).append(round((time.perf_counter() - started) * 1000, 1))
     return reply
+
+
+def execute_code(code):
+    body = json.dumps({"code": code}).encode()
+    request = urllib.request.Request(BASE + "/execute", data=body, headers={
+        "Authorization": f"Bearer {AGENT_TOKEN}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read())
+    except Exception as error:
+        return {"error": str(error)}
 
 
 def ok(reply):
@@ -250,6 +261,16 @@ def core():
         result["events_raw"] = raw_events
 
 
+def offscreen():
+    checks = result["checks"]
+    response = call("navigate", {"url": PAGE_URL}, 1)
+    checks["offscreen_navigate"] = ok(response)
+    reply = execute_code(
+        'var target = doghot.find({role:"button",name:"Offscreen target",scope:"page"}); '
+        'doghot.click(target.id);')
+    checks["click_offscreen_autoscroll"] = bool(reply.get("ok"))
+
+
 def recovery():
     checks = result["checks"]
     result["pss_kb"] = {str(p): kb for p, kb in pss_tree(SERVER.pid).items()}
@@ -364,7 +385,7 @@ def main():
     try:
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
-            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc}
+            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
