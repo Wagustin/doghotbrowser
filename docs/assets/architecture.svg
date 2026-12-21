@@ -1,132 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Animated doghotbrowser architecture diagram showing agent, doghotd Rust daemon, Xvnc/noVNC, and headful Chromium connected via CDP pipes">
-  <defs>
-    <linearGradient id="aBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090D15"/>
-      <stop offset="100%" stop-color="#101829"/>
-    </linearGradient>
-    <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#172033"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
-    <linearGradient id="hubBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F06A52"/>
-      <stop offset="50%" stop-color="#F8C96B"/>
-      <stop offset="100%" stop-color="#34D399"/>
-    </linearGradient>
-    <filter id="orbGlow" x="-100%" y="-100%" width="300%" height="300%">
-      <feGaussianBlur stdDeviation="3" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <style>
-      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-      .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
-      @keyframes dashFlow {
-        to { stroke-dashoffset: -36; }
-      }
-      @keyframes softPulse {
-        0%, 100% { stroke-opacity: 0.7; }
-        50% { stroke-opacity: 1; }
-      }
-      .wire { stroke-dasharray: 7 5; animation: dashFlow 1.6s linear infinite; }
-      .hubStroke { animation: softPulse 3s ease-in-out infinite; }
-    
-      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .bar { transform: none; } }
-    </style>
-  </defs>
-
-  <rect x="1" y="1" width="1198" height="358" rx="20" fill="url(#aBg)" stroke="#223047" stroke-width="1.5"/>
-
-  <!-- Header -->
-  <text x="36" y="42" font-size="13" font-weight="700" letter-spacing="1.6" fill="#F8C96B" class="mono">HOW DOGHOT WORKS — FLIPPED ARCHITECTURE</text>
-  <g font-size="11.5" class="mono" fill="#94A3B8">
-    <circle cx="842" cy="37" r="4" fill="#34D399"/><text x="853" y="41">JS / MCP</text>
-    <circle cx="940" cy="37" r="4" fill="#F06A52"/><text x="951" y="41">XTest / XShm</text>
-    <circle cx="1062" cy="37" r="4" fill="#38BDF8"/><text x="1073" y="41">CDP Pipes</text>
-  </g>
-
-  <!-- Animated connector wires (behind cards) -->
-  <!-- Agent -> doghotd -->
-  <path id="wAgent" d="M 262 194 L 348 194" fill="none" stroke="#34D399" stroke-width="2.5" class="wire"/>
-  <circle r="5" fill="#6EE7B7" filter="url(#orbGlow)">
-    <animateMotion dur="1.8s" repeatCount="indefinite" path="M 262 194 L 348 194"/>
-  </circle>
-  <text x="305" y="182" text-anchor="middle" font-size="10.5" fill="#6EE7B7" class="mono">/mcp</text>
-  <text x="305" y="212" text-anchor="middle" font-size="10" fill="#64748B" class="mono">Bearer</text>
-
-  <!-- doghotd -> Xvnc -->
-  <path d="M 762 146 C 802 146, 804 128, 844 128" fill="none" stroke="#F06A52" stroke-width="2.5" class="wire"/>
-  <circle r="5" fill="#FF9A84" filter="url(#orbGlow)">
-    <animateMotion dur="2s" repeatCount="indefinite" path="M 762 146 C 802 146, 804 128, 844 128"/>
-  </circle>
-  <text x="803" y="114" text-anchor="middle" font-size="10" fill="#FF9A84" class="mono">XTest</text>
-
-  <!-- doghotd -> Chromium -->
-  <path d="M 762 246 C 802 246, 804 264, 844 264" fill="none" stroke="#38BDF8" stroke-width="2.5" class="wire"/>
-  <circle r="5" fill="#7DD3FC" filter="url(#orbGlow)">
-    <animateMotion dur="2.1s" repeatCount="indefinite" path="M 762 246 C 802 246, 804 264, 844 264"/>
-  </circle>
-  <text x="803" y="286" text-anchor="middle" font-size="10" fill="#7DD3FC" class="mono">fd 3/4</text>
-
-  <!-- Xvnc <-> Chromium visual link -->
-  <path d="M 1002 182 L 1002 206" fill="none" stroke="#64748B" stroke-width="1.8" stroke-dasharray="3 3"/>
-  <text x="1044" y="198" text-anchor="middle" font-size="9.5" fill="#94A3B8" class="mono">DISPLAY=:0</text>
-
-  <!-- Col 1: AI Agent / Hermes -->
-  <rect x="36" y="106" width="226" height="176" rx="16" fill="#111827" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.5"/>
-  <rect x="56" y="126" width="44" height="22" rx="6" fill="#0A2922" stroke="#10B981" stroke-width="1"/>
-  <text x="78" y="141" text-anchor="middle" font-size="10" font-weight="700" fill="#6EE7B7" class="mono">LLM</text>
-  <text x="56" y="174" font-size="19" font-weight="700" fill="#F8FAFC" class="sans">AI Agent</text>
-  <text x="56" y="196" font-size="13" fill="#94A3B8" class="sans">Hermes · MCP Client</text>
-  <line x1="56" y1="212" x2="242" y2="212" stroke="#1E293B" stroke-width="1"/>
-  <text x="56" y="234" font-size="11.5" fill="#CBD5E1" class="mono">• POST /mcp (Code Mode)</text>
-  <text x="56" y="254" font-size="11.5" fill="#CBD5E1" class="mono">• doghot-run - (1 turn)</text>
-  <text x="56" y="271" font-size="10.5" fill="#64748B" class="mono">  never sees raw secrets</text>
-
-  <!-- Col 2: doghotd Central Rust Hub -->
-  <rect class="hubStroke" x="348" y="68" width="414" height="258" rx="18" fill="url(#hubGrad)" stroke="url(#hubBorder)" stroke-width="2"/>
-  <text x="372" y="100" font-size="20" font-weight="800" fill="#F8FAFC" class="sans">doghotd</text>
-  <rect x="462" y="83" width="110" height="21" rx="10" fill="#1F2937" stroke="#F8C96B" stroke-opacity="0.6" stroke-width="1"/>
-  <text x="517" y="97" text-anchor="middle" font-size="10.5" font-weight="700" fill="#F8C96B" class="mono">PURE RUST</text>
-  <text x="742" y="98" text-anchor="end" font-size="11" fill="#64748B" class="mono">UID 10001</text>
-
-  <!-- 2x2 internal modules -->
-  <g>
-    <rect x="370" y="118" width="178" height="86" rx="12" fill="#0B111E" stroke="#2D3B55" stroke-width="1.2"/>
-    <text x="386" y="142" font-size="12.5" font-weight="700" fill="#7DD3FC" class="sans">Boa JS Code Mode</text>
-    <text x="386" y="162" font-size="10.8" fill="#94A3B8" class="mono">query · execute</text>
-    <text x="386" y="179" font-size="10.8" fill="#94A3B8" class="mono">auto-wait · read()</text>
-    <text x="386" y="195" font-size="10.2" fill="#64748B" class="mono">saved recipes</text>
-
-    <rect x="562" y="118" width="178" height="86" rx="12" fill="#0B111E" stroke="#2D3B55" stroke-width="1.2"/>
-    <text x="578" y="142" font-size="12.5" font-weight="700" fill="#F06A52" class="sans">NOCA Guards</text>
-    <text x="578" y="162" font-size="10.8" fill="#94A3B8" class="mono">anti-SSRF filter</text>
-    <text x="578" y="179" font-size="10.8" fill="#94A3B8" class="mono">redacted /audit</text>
-    <text x="578" y="195" font-size="10.2" fill="#64748B" class="mono">approval gate</text>
-
-    <rect x="370" y="218" width="178" height="86" rx="12" fill="#0B111E" stroke="#2D3B55" stroke-width="1.2"/>
-    <text x="386" y="242" font-size="12.5" font-weight="700" fill="#F8C96B" class="sans">Fernet Blind Vault</text>
-    <text x="386" y="262" font-size="10.8" fill="#94A3B8" class="mono">Hermes vault :ro</text>
-    <text x="386" y="279" font-size="10.8" fill="#94A3B8" class="mono">origin-locked fill</text>
-    <text x="386" y="295" font-size="10.2" fill="#64748B" class="mono">TOTP + AES-128-CBC</text>
-
-    <rect x="562" y="218" width="178" height="86" rx="12" fill="#0B111E" stroke="#2D3B55" stroke-width="1.2"/>
-    <text x="578" y="242" font-size="12.5" font-weight="700" fill="#34D399" class="sans">Auto-Hibernate</text>
-    <text x="578" y="262" font-size="10.8" fill="#94A3B8" class="mono">Active → Light</text>
-    <text x="578" y="279" font-size="10.8" fill="#94A3B8" class="mono">Deep: ~4 MiB idle</text>
-    <text x="578" y="295" font-size="10.2" fill="#64748B" class="mono">transparent wake</text>
-  </g>
-
-  <!-- Col 3 Top: Xvnc + noVNC -->
-  <rect x="844" y="68" width="320" height="114" rx="16" fill="#111827" stroke="#F06A52" stroke-opacity="0.55" stroke-width="1.5"/>
-  <text x="868" y="99" font-size="17" font-weight="700" fill="#F8FAFC" class="sans">Xvnc (:0) + noVNC</text>
-  <text x="868" y="121" font-size="12" fill="#FF9A84" class="mono">doghot-human · curved Fitts mouse</text>
-  <text x="868" y="142" font-size="11.5" fill="#94A3B8" class="sans">Unicode X11 typing · no window manager</text>
-  <text x="868" y="163" font-size="11" fill="#64748B" class="mono">GET /vnc · human takeover via SSH</text>
-
-  <!-- Col 3 Bottom: Headful Chromium -->
-  <rect x="844" y="206" width="320" height="120" rx="16" fill="#111827" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.5"/>
-  <text x="868" y="237" font-size="17" font-weight="700" fill="#F8FAFC" class="sans">Headful Chromium</text>
-  <text x="868" y="259" font-size="12" fill="#7DD3FC" class="mono">CDP over pipes (no TCP port)</text>
-  <text x="868" y="280" font-size="11.5" fill="#94A3B8" class="sans">DOMSnapshot · tables · sidebar split</text>
-  <text x="868" y="301" font-size="11" fill="#64748B" class="mono">/data/profile · low-memory flags</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+<title id="t">One daemon, one container, one profile</title>
+<desc id="d">The agent talks MCP to doghotd, a Rust daemon inside a non-root container. doghotd drives a headful Chromium over a CDP pipe and real X11 input through Xvnc, and a person can take over over VNC. The profile persists in /data/profile.</desc>
+<style><![CDATA[
+.sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}
+.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.dot{animation:pulse 3s ease-out infinite}@keyframes pulse{0%{opacity:.2}30%{opacity:1}100%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+]]></style>
+<rect width="1200" height="560" rx="16" fill="#F6F5F1"/>
+<rect x=".5" y=".5" width="1199" height="559" rx="15.5" fill="none" stroke="#DEDBD2"/>
+<text class="mono" x="56" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964">HOW IT FITS</text>
+<text class="serif" x="54" y="112" font-size="38" fill="#1A1A1A">One daemon, one container, one profile.</text>
+<rect x="56" y="152" width="700" height="300" rx="10" fill="none" stroke="#9C998F" stroke-dasharray="5 5"/>
+<text class="mono" x="76" y="147" font-size="13" letter-spacing="1.4" fill="#6B6964" style="paint-order:stroke" stroke="#F6F5F1" stroke-width="8">CONTAINER · NON-ROOT UID 10001</text>
+<rect x="82" y="212" width="190" height="130" rx="10" fill="#fff" stroke="#DEDBD2"/>
+<text class="sans" x="104" y="248" font-size="22" font-weight="700" fill="#1A1A1A">Your agent</text>
+<text class="sans" x="104" y="272" font-size="15" fill="#6B6964">Hermes, any MCP client</text>
+<text class="mono" x="104" y="312" font-size="12.5" fill="#6B6964">POST /mcp · bearer token</text>
+<line x1="272" y1="277" x2="338" y2="277" stroke="#1A1A1A" stroke-width="1.5"/>
+<rect x="338" y="182" width="388" height="190" rx="10" fill="#fff" stroke="#B5400F" stroke-width="1.5"/>
+<text class="mono" x="532" y="218" font-size="19" text-anchor="middle" fill="#1A1A1A">doghotd</text>
+<text class="sans" x="532" y="242" font-size="15" text-anchor="middle" fill="#6B6964">Rust daemon + Boa JS Code Mode</text>
+<line x1="362" y1="258" x2="702" y2="258" stroke="#DEDBD2"/>
+<text class="mono" x="532" y="286" font-size="12" text-anchor="middle" fill="#6B6964">view · click · type · key · navigate · tabs</text>
+<text class="mono" x="532" y="310" font-size="13" text-anchor="middle" fill="#6B6964">real X11 input · persistent tabs</text>
+<text class="mono" x="532" y="334" font-size="13" text-anchor="middle" fill="#6B6964">rest: active → light → deep (hibernate)</text>
+<line x1="726" y1="241" x2="792" y2="241" stroke="#1A1A1A" stroke-width="1.5"/>
+<line x1="726" y1="327" x2="792" y2="327" stroke="#1A1A1A" stroke-width="1.5"/>
+<circle cx="726" cy="241" r="4.5" fill="#1A1A1A"/><circle cx="726" cy="327" r="4.5" fill="#1A1A1A"/>
+<text class="mono" x="759" y="226" font-size="12" text-anchor="middle" fill="#6B6964">XTest</text>
+<text class="mono" x="759" y="352" font-size="12" text-anchor="middle" fill="#6B6964">CDP pipe</text>
+<rect x="792" y="152" width="352" height="300" rx="10" fill="#18181A"/>
+<text class="sans" x="820" y="196" font-size="22" font-weight="700" fill="#F2F0EA">Inside the container</text>
+<g class="sans" font-size="17" fill="#F2F0EA">
+<rect x="820" y="224" width="5" height="20" fill="#5A2A12"/><text x="838" y="240">Xvnc: X11 + noVNC for humans</text>
+<rect x="820" y="262" width="5" height="20" fill="#5A2A12"/><text x="838" y="278">Headful Chromium, real window</text>
+<rect x="820" y="300" width="5" height="20" fill="#5A2A12"/><text x="838" y="316">Sandbox on, no --no-sandbox</text>
+<rect x="820" y="338" width="5" height="20" fill="#5A2A12"/><text x="838" y="354">/data/profile survives restarts</text>
+<rect x="820" y="376" width="5" height="20" fill="#5A2A12"/><text x="838" y="392">Humans can take over over VNC</text></g>
+<text class="sans" x="56" y="492" font-size="16" fill="#6B6964">The agent never sees the screen as pixels: it reads a text view of the page and acts through real X11 input.</text>
+<text class="sans" x="56" y="516" font-size="16" fill="#6B6964">A person can open the same session over VNC whenever they want to take over.</text>
 </svg>

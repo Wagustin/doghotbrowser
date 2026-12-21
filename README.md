@@ -1,116 +1,94 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" alt="doghotbrowser — lightweight persistent Chromium desktop for AI agents, flipped inside out" width="100%" />
+  <img src="docs/assets/hero.svg" width="100%" alt="Animated example: an agent runs one Code Mode turn in doghotbrowser. It opens quotes.example, types Acme Industries into the search field, clicks the ACME.LM option and reads US$ 141.44.">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Wagustin/doghotbrowser/actions/workflows/ci.yml"><img src="https://github.com/Wagustin/doghotbrowser/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/Wagustin/doghotbrowser/actions/workflows/it-8.yml"><img src="https://github.com/Wagustin/doghotbrowser/actions/workflows/it-8.yml/badge.svg" alt="e2e" /></a>
-  <img src="https://img.shields.io/badge/Rust-pure%20daemon-F06A52?logo=rust&logoColor=white" alt="Pure Rust" />
-  <img src="https://img.shields.io/badge/license-Apache--2.0-34D399" alt="Apache-2.0" />
+  <img src="docs/assets/doghot-logo.svg" width="64" alt="doghot mark: an inside-out hot dog, sausage outside and bun inside">
 </p>
-
----
-
-<table>
-  <tr>
-    <td width="170" align="center">
-      <img src="docs/assets/doghot-logo.svg" alt="doghot inverted hotdog mascot" width="150" />
-    </td>
-    <td>
-      <h3>Why <em>doghot</em>?</h3>
-      <p>
-        Like our mascot — <strong>two grilled sausages cradling a toasted sesame bread roll</strong> —
-        <code>doghotbrowser</code> flips the traditional AI-agent desktop inside out.
-      </p>
-      <p>
-        Instead of burning 500+ MiB of RAM and 15 screenshot turns on a heavy VNC desktop, a tiny pure-Rust daemon
-        (<code>doghotd</code>) wraps headful Chromium + Xvnc, embeds a <strong>Boa JS Code Mode</strong> sandbox,
-        drives <strong>100% real X11 <code>isTrusted</code> input</strong>, guards every action with NOCA security
-        controls, and hibernates cleanly down to <strong>~4 MiB idle</strong>. Browser state persists under <code>/data</code>.
-      </p>
-    </td>
-  </tr>
-</table>
-
-## Architecture
 
 <p align="center">
-  <img src="docs/assets/architecture.svg" alt="doghotbrowser animated architecture diagram" width="100%" />
+  <strong>doghotbrowser</strong> — a persistent, low-memory Chromium for AI agents, written in Rust.<br>
+  One daemon wraps a headful Chromium and a virtual display. The agent reads a text view of the page and acts through real X11 input; a person can take over from a browser tab.
 </p>
-
-- **No window manager, no exposed VNC port, no TCP debugging port** — Chromium speaks CDP strictly over pipes (`fd 3/4`).
-- **Real human hands** — `doghot-human` produces curved Fitts-law mouse paths, natural Unicode typing cadence, and smooth scrolls delivered via XTest.
-- **Instant human takeover** — open `http://127.0.0.1:7300/` (over localhost or an SSH tunnel) to step in for CAPTCHAs or 2FA via noVNC.
-- **Multi-stage hibernation** — transitions `Active → Light → Deep`, stopping Chromium and Xvnc transparently when idle and waking automatically on `/mcp` or `/vnc`.
-
-## Benchmarks
 
 <p align="center">
-  <img src="docs/assets/benchmark.svg" alt="doghotbrowser vs Selkies animated benchmark chart" width="100%" />
+  <a href="https://github.com/Wagustin/doghotbrowser/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Wagustin/doghotbrowser/ci.yml?branch=main&style=flat-square&labelColor=1A1A1A&color=B5400F" alt="CI"></a>
+  <img src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A?style=flat-square" alt="License: Apache-2.0">
+  <img src="https://img.shields.io/badge/rust-stable-B5400F?style=flat-square" alt="Written in Rust">
+  <img src="https://img.shields.io/badge/MCP-streamable%20HTTP-1A1A1A?style=flat-square" alt="MCP over streamable HTTP">
+  <img src="https://img.shields.io/badge/status-beta-6B6964?style=flat-square" alt="Status: beta">
 </p>
 
-Full cold-start Hermes (`muse-ember-1.1`) task on `quotes.example` → `ACME.LM` (see [bench/RESULTS.md](bench/RESULTS.md)):
+## What it is
 
-| Metric | Selkies (`desktop-agent`) | `doghotbrowser` v0.3 | **`doghotbrowser` v0.4** |
-|---|---:|---:|---:|
-| Status | `rc=1` (`15/15`) | `rc=0` | **`rc=0` (`completed`)** |
-| Wall-clock | `124.02 s` | `67.37 s` (`-45.7%`) | **`47.19 s`** (**`-61.9%`**) |
-| API calls | `15` | `9` (`-40.0%`) | **`7`** (**`0` manual `wait()`**) |
-| Total tokens | `498,852` | `314,015` (`-37.1%`) | **`209,094`** (**`-58.1%`**) |
-| Container RAM | `274.6 → 535.9 MiB` | `178.1 → 208.6 MiB` | **`159.6 → 165.6 MiB`** (**`3.24×` less**) |
-| Saved recipe (`stock_ticker`) | — | — | **`3.59 s` in 1 call** |
+`doghotbrowser` runs one Chromium per container, with a profile that persists under `/data`. Your MCP client talks to it over HTTP; there is no TCP debugging port and no extension.
 
-## Code Mode JS (v0.4.3)
+- **Real input.** Mouse paths and typing are delivered through X11 (XTest), so pages see trusted events. Chromium runs with its own sandbox and without `--enable-automation`.
+- **A text view, not screenshots.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads.
+- **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
+- **Rest levels.** After idle time the browser goes `active → light → deep`. In deep mode Chromium and Xvnc are stopped and wake on the next request.
+- **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
 
-Run multi-step workflows in a single turn inside the embedded pure-Rust Boa JS engine (`query` read-only / `execute` read-write), via MCP or the `doghot-run` wrapper:
+## Measured
+
+<p align="center">
+  <img src="docs/assets/benchmark.svg" width="100%" alt="Bar chart: on one Hermes task, a Selkies desktop took 124.0 s, 498.9k tokens, 15 calls and 535.9 MiB; doghotbrowser v0.4 took 47.2 s, 209.1k tokens, 7 calls and 165.6 MiB.">
+</p>
+
+One cold-start Hermes task (search “Acme Industries” on `quotes.example`, read `ACME.LM`), one run per system on 2026-12-20. The Selkies run reached its 15-call limit without finishing; doghotbrowser finished. A single run is not a benchmark suite: treat the ratios as indicative. Full table and method: [bench/RESULTS.md](bench/RESULTS.md).
+
+| | Selkies desktop | doghotbrowser v0.4 |
+|---|---:|---:|
+| Wall-clock | 124.0 s (not finished) | 47.2 s |
+| API calls | 15 | 7 |
+| Total tokens | 498,852 | 209,094 |
+| Container RAM | 274.6 → 535.9 MiB | 159.6 → 165.6 MiB |
+
+## How it fits
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" width="100%" alt="Diagram: the agent talks MCP over HTTP to doghotd, a Rust daemon in a non-root container. doghotd drives Chromium over a CDP pipe and real X11 input through Xvnc; the profile persists in /data/profile.">
+</p>
+
+## Code Mode
 
 ```js
-doghot.navigate("https://example.com");        // waits for load + JS hydration + title fallback
-doghot.dismissPopups();                        // multi-pass cookie/modal dismiss + Escape fallback
+doghot.navigate("https://example.com");
+doghot.dismissPopups();
 doghot.fill({ role: "combobox", name: "Search" }, "query");
-doghot.click({ role: "option", text: "Result" }, { followTab: true }); // auto-scroll + #google_vignette recovery
+doghot.click({ role: "option", text: "Result" }, { followTab: true });
 return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
 ```
 
-**Highlights shipped through v0.4.3:**
-- **Smart auto-wait & JS hydration:** `navigate()` waits for `load` plus initial DOM hydration and falls back to target title when `<title>` paints late.
-- **Popups & interstitials:** multi-pass `dismissPopups()` (2 passes + real X11 `Escape`), `aria-modal="true"` detection, `blocked: "cloudflare" | "vignette"`, and automatic `#google_vignette` recovery (`Escape → close button → direct href`).
-- **Accurate visibility & page scope:** `overflow: hidden` / collapsed menus / `aria-hidden` / off-canvas drawers filtered out; `findAll()` searches full page by default (with `offscreen: true` and optional `{ scope: "viewport" }`); `find()` and `click()` fall back to full page and auto-scroll before clicking.
-- **Clean Markdown `read()`:** merges inline `<a>`/`<strong>` inside `<p>`, strips soft hyphens and pre-`<h1>` header chrome on articles, groups multi-table rows `<tr>` into intact `| ... |` tables with bound `h2..h4` headings, and splits `<aside>` / right-rail widgets into `## Related / Sidebar`.
-- **Saved recipes:** `doghot.recipes.save(name, code, desc)` / `doghot.recipes.run(name, params)` for repeatable 1-call flows.
-- **Classic MCP tools (12) still supported:** `view` (`full`, `delta`, `screenshot`), `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`.
+`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`) remain available.
 
-## Quick Start
+## Quick start
 
 ```sh
 docker run -d --name doghot \
   -p 127.0.0.1:7300:7300 -v doghot-data:/data \
   --shm-size=512m \
+  --security-opt seccomp=unconfined \
   -e DOGHOT_TOKEN_AGENT='replace-with-agent-token' \
   -e DOGHOT_TOKEN_HUMAN='replace-with-human-token' \
-  -e DOGHOT_LOW_MEMORY=1 \
-  -e DOGHOT_REST_DEEP_MODE=hibernate \
-  ghcr.io/wagustin/doghotbrowser:v0.1.0
+  ghcr.io/wagustin/doghotbrowser:<tag>
 ```
 
-- **Human viewer (noVNC):** open `http://127.0.0.1:7300/` (for remote servers, forward via `ssh -L 7300:127.0.0.1:7300 user@server`).
-- **MCP endpoint:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
-- **Status & health:** `/status` reports rest/hibernation state and memory counters (`rss_mb`, `pss_mb`, `cgroup_mb`, `process_count`); `/healthz` stays `200` even in total hibernation.
+- **Set both tokens.** Without a human token the viewer and approval endpoints are not protected.
+- **`seccomp=unconfined`** is required today: of six seccomp and AppArmor combinations tested, it is the only one where Chromium starts with its own sandbox ([tests/image/SEGURIDAD.md](tests/image/SEGURIDAD.md)). A narrower profile is on the to-do list.
+- **Viewer:** `http://127.0.0.1:7300/`. On a remote server, forward the port with `ssh -L 7300:127.0.0.1:7300 user@server`.
+- **MCP:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
+- **Health:** `/healthz` stays `200` even in deep rest; `/status` reports the rest level and memory counters.
 
-## Security & Blind Origin-Locked Vault
+## Security: what it does and does not do
 
-`doghotbrowser` enforces NOCA-inspired runtime guards so agents operate safely without ever reading raw credentials:
+- Navigation guard: blocks non-web schemes and literal private or metadata IP addresses. It does not yet resolve hostnames, so a name that points at a private address is not caught.
+- Audit trail (`/audit`) redacts typed text and query parameters.
+- `secrets.fill` fills a stored credential only on its exact origin and masks `<input type="password">`. If a password is typed into a plain text field or the address bar, the agent can still read it back.
+- Approval gate for sensitive actions through the viewer.
+- Vault providers: `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only), `DOGHOT_VAULT_FILE` (optional age key) and `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`).
 
-- **Anti-SSRF navigation guard** — rejects private/metadata IPs and non-web schemes (`file:`, `data:`, `javascript:`).
-- **Secret-safe `/audit` trail** — redacts typed text, secrets, and query parameters.
-- **Origin-locked blind fill (`secrets.fill`)** — locked to exact canonical origins (`https://host[:port]`); phishing look-alikes (`github.com.evil.com`) are blocked before touching X11, and `<input type="password">` renders as `••••••`.
-- **Approval gate** — payment/sensitive actions can require explicit human approval via the viewer.
-
-Configure one or more vault providers:
-
-- **`DOGHOT_VAULT_HERMES_DIR`** — native pure-Rust reader for Hermes Fernet vaults (`vault.json.enc` + `vault.key` mounted `:ro`, AES-128-CBC + HMAC-SHA256, extended `totp` support).
-- **`DOGHOT_VAULT_FILE`** (+ optional `DOGHOT_VAULT_AGE_KEY` for `.age` files decrypted in memory via `age -d`).
-- **`DOGHOT_VAULT_CMD`** — external CLI adapter (1Password `op`, Bitwarden `bw`, `pass`) receiving `DOGHOT_VAULT_OP=list|get`, `DOGHOT_CREDENTIAL_ID`, and `DOGHOT_CREDENTIAL_FIELD`.
+This is beta software and has had an internal security review with open findings. Do not expose it to the internet or to untrusted pages with real credentials.
 
 ## Configuration
 
