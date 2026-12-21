@@ -1,5 +1,6 @@
 use crate::service::browser::{BrowserHandle, ParkedTab};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 const MAX_PARKED: usize = 32;
 
@@ -11,6 +12,10 @@ pub(super) async fn park_background_tabs(
     let Ok(list) = cdp.call(None, "Target.getTargets", json!({})).await else {
         return;
     };
+    let keep = keep_ids(
+        list["targetInfos"].as_array().map_or(&[], Vec::as_slice),
+        active_id,
+    );
     let bg: Vec<(String, String, String)> = list["targetInfos"]
         .as_array()
         .into_iter()
@@ -18,7 +23,7 @@ pub(super) async fn park_background_tabs(
         .filter(|i| i["type"] == "page")
         .filter_map(|i| {
             let id = i["targetId"].as_str()?;
-            if id == active_id {
+            if keep.contains(id) {
                 return None;
             }
             Some((
@@ -130,6 +135,50 @@ pub(super) fn list_with_parked(targets: &Value, parked: &[ParkedTab]) -> Value {
     out
 }
 
+/// Tabs that must stay open: the active one, the chain of tabs that opened it (popups talk to
+/// `window.opener`) and the popups it has open itself.
+fn keep_ids(targets: &[Value], active_id: &str) -> HashSet<String> {
+    let mut keep = HashSet::from([active_id.to_owned()]);
+    let mut current = active_id;
+    while let Some(opener) = targets
+        .iter()
+        .find(|t| t["targetId"] == current)
+        .and_then(|t| t["openerId"].as_str())
+    {
+        if !keep.insert(opener.to_owned()) {
+            break;
+        }
+        current = opener;
+    }
+    for t in targets.iter().filter(|t| t["openerId"] == active_id) {
+        if let Some(id) = t["targetId"].as_str() {
+            keep.insert(id.to_owned());
+        }
+    }
+    keep
+}
+
 fn should_park_url(url: &str) -> bool {
     !url.is_empty() && !url.starts_with("about:") && !url.starts_with("chrome://")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keep_ids;
+    use serde_json::json;
+
+    #[test]
+    fn popups_keep_their_openers_and_the_rest_is_parked() {
+        let targets = [
+            json!({"targetId": "root"}),
+            json!({"targetId": "popup", "openerId": "root"}),
+            json!({"targetId": "nested", "openerId": "popup"}),
+            json!({"targetId": "other"}),
+        ];
+        let from_nested = keep_ids(&targets, "nested");
+        assert!(from_nested.contains("root") && from_nested.contains("popup"));
+        assert!(!from_nested.contains("other"));
+        assert!(keep_ids(&targets, "root").contains("popup"));
+        assert_eq!(keep_ids(&targets, "other").len(), 1);
+    }
 }

@@ -1,21 +1,26 @@
 import base64
+import functools
 import http.client
+import http.server
 import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
+SITE = "http://127.0.0.1:8765"
+TEST_PASSWORD = "e2e-not-a-real-secret"
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
-PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen").split(",")
+PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
 VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
@@ -340,6 +345,75 @@ def vnc():
         checks["viewer_page"] = response.status == 200 and "<html" in body
 
 
+def run_js(code):
+    reply = execute_code(code)
+    result.setdefault("js", []).append(reply)
+    return reply
+
+
+def has_text(view, needle):
+    return any(needle in t["text"] for t in view["texts"])
+
+
+def vault():
+    checks = result["checks"]
+    checks["vault_navigate"] = ok(call("navigate", {"url": SITE + "/login.html"}))
+    _, view = wait_view(lambda v: find_element(v, "textbox", "User") is not None, 10)
+    user = find_element(view, "textbox", "User")
+    password = find_element(view, "textbox", "Password")
+    framed = find_element(view, "textbox", "Framed password")
+    checks["vault_fields_visible"] = bool(user and password and framed)
+    if not checks["vault_fields_visible"]:
+        return
+    fill = 'return doghot.secrets.fill("e2e", "%s", "#%d");'
+    checks["vault_fill_user"] = bool(run_js(fill % ("username", user["id"])).get("ok"))
+    checks["vault_fill_password"] = bool(run_js(fill % ("password", password["id"])).get("ok"))
+    checks["vault_refuses_text_field"] = not run_js(fill % ("password", user["id"])).get("ok")
+    checks["vault_refuses_frame"] = not run_js(fill % ("password", framed["id"])).get("ok")
+    _, view = view_now()
+    button = find_element(view, "button", "Sign in")
+    if button:
+        call("click", {"target": f"#{button['id']}"})
+    _, view = wait_view(lambda v: has_text(v, "LOGIN_"), 8)
+    checks["vault_login_ok"] = has_text(view, "LOGIN_OK")
+
+
+def popup():
+    checks = result["checks"]
+    checks["popup_navigate"] = ok(call("navigate", {"url": SITE + "/popup.html"}))
+    _, view = wait_view(lambda v: find_element(v, "button", "Open popup") is not None, 10)
+    button = find_element(view, "button", "Open popup")
+    checks["popup_button"] = button is not None
+    if not button:
+        return
+    run_js('doghot.click(%d, {followTab: true}); return 1;' % button["id"])
+    _, view = wait_view(lambda v: has_text(v, "opener"), 8)
+    checks["popup_reaches_opener"] = has_text(view, "opener ok")
+
+
+def frames():
+    checks = result["checks"]
+    checks["frames_navigate"] = ok(call("navigate", {"url": SITE + "/frames.html"}))
+    _, view = wait_view(lambda v: find_element(v, "button", "Inside frame") is not None, 10)
+    button = find_element(view, "button", "Inside frame")
+    checks["frame_button_visible"] = button is not None
+    if button:
+        call("click", {"target": f"#{button['id']}"})
+        _, view = wait_view(lambda v: has_text(v, "CLICKED"), 8)
+        checks["frame_button_clicked"] = has_text(view, "CLICKED")
+
+
+def serve_site():
+    handler = functools.partial(QuietHandler, directory=str(ROOT / "tests/e2e"))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
 def percentile(values, fraction):
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))]
@@ -378,14 +452,21 @@ def main():
         f'chromium = "{os.environ.get("CHROME_BIN", "google-chrome-stable")}"\n'
         'display = ":99"\nsocket = "/tmp/doghot-e2e.sock"\n'
         'listen = "127.0.0.1:7300"\n')
-    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1")
+    vault_file = pathlib.Path("/tmp/doghot-e2e-vault.json")
+    vault_file.write_text(json.dumps({"credentials": [{
+        "id": "e2e", "origins": [SITE], "username": "tester", "password": TEST_PASSWORD}]}))
+    vault_file.chmod(0o600)
+    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1",
+               DOGHOT_VAULT_FILE=str(vault_file))
+    serve_site()
     log = open("doghot.log", "w")
     SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
                               env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
-            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen}
+            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
+                      "vault": vault, "popup": popup, "frames": frames}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])

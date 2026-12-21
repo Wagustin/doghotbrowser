@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>e2e popup</title>
+<h1 id="out">waiting</h1>
+<script>
+setTimeout(() => {
+  let ok = false;
+  try { ok = window.opener.document.title === "e2e opener"; } catch (error) { ok = false; }
+  document.querySelector("#out").textContent = ok ? "opener ok" : "opener lost";
+}, 1500);
+</script>

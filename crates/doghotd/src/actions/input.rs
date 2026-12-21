@@ -136,7 +136,7 @@ pub(super) async fn hit_node(
     session: &str,
     x: i32,
     y: i32,
-) -> Option<(i64, Value)> {
+) -> Option<(i64, String, Value)> {
     let empty = serde_json::json!({});
     let window = cdp
         .call(Some(session), "Browser.getWindowForTarget", empty.clone())
@@ -161,11 +161,24 @@ pub(super) async fn hit_node(
         )
         .await
         .ok()?;
-    Some((backend, node["node"].take()))
+    let frame = hit["frameId"].as_str().unwrap_or("").to_owned();
+    Some((backend, frame, node["node"].take()))
 }
 async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
-    let (_, node) = hit_node(cdp, session, x, y).await?;
-    Some(node["nodeName"].as_str()?.to_ascii_lowercase())
+    let (backend, _, node) = hit_node(cdp, session, x, y).await?;
+    let tag = node["nodeName"].as_str()?.to_ascii_lowercase();
+    // The accessible name is what approval rules match on; the tag alone never does.
+    let name = cdp
+        .call(
+            Some(session),
+            "Accessibility.getPartialAXTree",
+            serde_json::json!({"backendNodeId": backend, "fetchRelatives": false}),
+        )
+        .await
+        .ok()
+        .and_then(|tree| tree["nodes"][0]["name"]["value"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    Some(format!("{tag} {name:?}"))
 }
 pub(super) async fn scroll_and_type(
     display: &Arc<doghot_x11::input::Display>,
@@ -203,7 +216,8 @@ pub(super) async fn approve_enter(
     guard: &Arc<crate::guard::Guard>,
     combo: &str,
 ) -> Result<(), String> {
-    if combo.eq_ignore_ascii_case("enter") {
+    let symbols = doghot_x11::keys::parse_combo(combo)?;
+    if symbols.iter().any(|&s| s == 0xff0d || s == 0xff8d) {
         let origin = active_origin(cdp, browser).await;
         if guard
             .approvals
