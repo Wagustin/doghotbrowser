@@ -76,7 +76,7 @@ jobs:
           [ "$seccomp" = unconfined ] && opts="--security-opt seccomp=unconfined"
           [ "$apparmor" = unconfined ] && opts="$opts --security-opt apparmor=unconfined"
           docker run -d --name doghot-smoke --user 10001:10001 $opts --shm-size=1g \
-            -e DOGHOT_TOKEN_AGENT=image-test-agent-token-0000000000 -e DOGHOT_TOKEN_HUMAN=image-test-human-token-0000000000 -e DOGHOT_REST_DEEP_AFTER=1m -v doghot-smoke-data:/data \
+            -e DOGHOT_TOKEN_AGENT=image-test-agent-token-0000000000 -e DOGHOT_TOKEN_HUMAN=image-test-human-token-0000000000 -e DOGHOT_REST_LIGHT_AFTER=20s -e DOGHOT_REST_DEEP_AFTER=4m -v doghot-smoke-data:/data \
             -p 127.0.0.1:7300:7300 doghot:test
           trap 'docker logs doghot-smoke > artifacts/container.log 2>&1 || true; docker rm -f doghot-smoke >/dev/null 2>&1 || true' EXIT
           sed -i "s/custom seccomp; apparmor confined/$seccomp seccomp; apparmor $apparmor/" bench/image_smoke.py
