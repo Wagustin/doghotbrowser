@@ -193,7 +193,7 @@ function renderApprovals(items) {
     const li = document.createElement("li");
     li.className = "apr-card";
     const title = document.createElement("span");
-    title.textContent = `${item.action}: ${item.detail}`;
+    title.textContent = `${item.action} (${item.origin}): ${item.detail}`;
     const btns = document.createElement("div");
     btns.className = "apr-btns";
     const ok = document.createElement("button");
@@ -264,7 +264,8 @@ async function refreshStatus() {
       );
       if (!data.proposals.length) list.textContent = "Sin propuestas pendientes";
     }
-    renderApprovals(data.approvals);
+    const approvals = await fetch("/approvals", { headers: authHeaders(), cache: "no-store" });
+    if (approvals.ok) renderApprovals(await approvals.json());
   } catch {
     connectionEl.textContent = "Desconectado";
   }
