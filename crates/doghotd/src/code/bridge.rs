@@ -10,7 +10,11 @@ use crate::{
 };
 use doghot_human::Pace;
 use serde_json::{json, Value};
-use std::{process::Stdio, sync::{Arc, OnceLock}, time::Instant};
+use std::{
+    process::Stdio,
+    sync::{Arc, OnceLock},
+    time::Instant,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader},
     process::Command,
