@@ -12,33 +12,33 @@
 <rect x=".5" y=".5" width="1199" height="559" rx="15.5" fill="none" stroke="#DEDBD2"/>
 <text class="mono" x="56" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964">HOW IT FITS</text>
 <text class="serif" x="54" y="112" font-size="38" fill="#1A1A1A">One daemon, one container, one profile.</text>
-<rect x="56" y="152" width="700" height="300" rx="10" fill="none" stroke="#9C998F" stroke-dasharray="5 5"/>
+<rect x="56" y="152" width="704" height="300" rx="10" fill="none" stroke="#9C998F" stroke-dasharray="5 5"/>
 <text class="mono" x="76" y="147" font-size="13" letter-spacing="1.4" fill="#6B6964" style="paint-order:stroke" stroke="#F6F5F1" stroke-width="8">CONTAINER · NON-ROOT UID 10001</text>
-<rect x="82" y="212" width="190" height="130" rx="10" fill="#fff" stroke="#DEDBD2"/>
-<text class="sans" x="104" y="248" font-size="22" font-weight="700" fill="#1A1A1A">Your agent</text>
-<text class="sans" x="104" y="272" font-size="15" fill="#6B6964">Hermes, any MCP client</text>
-<text class="mono" x="104" y="312" font-size="12.5" fill="#6B6964">POST /mcp · bearer token</text>
-<line x1="272" y1="277" x2="338" y2="277" stroke="#1A1A1A" stroke-width="1.5"/>
-<rect x="338" y="182" width="388" height="190" rx="10" fill="#fff" stroke="#B5400F" stroke-width="1.5"/>
-<text class="mono" x="532" y="218" font-size="19" text-anchor="middle" fill="#1A1A1A">doghotd</text>
-<text class="sans" x="532" y="242" font-size="15" text-anchor="middle" fill="#6B6964">Rust daemon + Boa JS Code Mode</text>
-<line x1="362" y1="258" x2="702" y2="258" stroke="#DEDBD2"/>
-<text class="mono" x="532" y="286" font-size="12" text-anchor="middle" fill="#6B6964">view · click · type · key · navigate · tabs</text>
-<text class="mono" x="532" y="310" font-size="13" text-anchor="middle" fill="#6B6964">real X11 input · persistent tabs</text>
-<text class="mono" x="532" y="334" font-size="13" text-anchor="middle" fill="#6B6964">rest: active → light → deep (hibernate)</text>
-<line x1="726" y1="241" x2="792" y2="241" stroke="#1A1A1A" stroke-width="1.5"/>
-<line x1="726" y1="327" x2="792" y2="327" stroke="#1A1A1A" stroke-width="1.5"/>
-<circle cx="726" cy="241" r="4.5" fill="#1A1A1A"/><circle cx="726" cy="327" r="4.5" fill="#1A1A1A"/>
-<text class="mono" x="759" y="226" font-size="12" text-anchor="middle" fill="#6B6964">XTest</text>
-<text class="mono" x="759" y="352" font-size="12" text-anchor="middle" fill="#6B6964">CDP pipe</text>
-<rect x="792" y="152" width="352" height="300" rx="10" fill="#18181A"/>
-<text class="sans" x="820" y="196" font-size="22" font-weight="700" fill="#F2F0EA">Inside the container</text>
-<g class="sans" font-size="17" fill="#F2F0EA">
-<rect x="820" y="224" width="5" height="20" fill="#5A2A12"/><text x="838" y="240">Xvnc: X11 + noVNC for humans</text>
-<rect x="820" y="262" width="5" height="20" fill="#5A2A12"/><text x="838" y="278">Headful Chromium, real window</text>
-<rect x="820" y="300" width="5" height="20" fill="#5A2A12"/><text x="838" y="316">Sandbox on, no --no-sandbox</text>
-<rect x="820" y="338" width="5" height="20" fill="#5A2A12"/><text x="838" y="354">/data/profile survives restarts</text>
-<rect x="820" y="376" width="5" height="20" fill="#5A2A12"/><text x="838" y="392">Humans can take over over VNC</text></g>
-<text class="sans" x="56" y="492" font-size="16" fill="#6B6964">The agent never sees the screen as pixels: it reads a text view of the page and acts through real X11 input.</text>
+<rect x="80" y="237" width="220" height="130" rx="10" fill="#fff" stroke="#DEDBD2"/>
+<text class="sans" x="190" y="282" font-size="22" font-weight="700" text-anchor="middle" fill="#1A1A1A">Your agent</text>
+<text class="sans" x="190" y="308" font-size="15" text-anchor="middle" fill="#6B6964">Hermes, any MCP client</text>
+<text class="mono" x="190" y="340" font-size="12.5" text-anchor="middle" fill="#6B6964">POST /mcp · bearer token</text>
+<line x1="300" y1="302" x2="352" y2="302" stroke="#1A1A1A" stroke-width="1.5"/>
+<rect x="352" y="207" width="384" height="190" rx="10" fill="#fff" stroke="#B5400F" stroke-width="1.5"/>
+<text class="mono" x="544" y="243" font-size="19" text-anchor="middle" fill="#1A1A1A">doghotd</text>
+<text class="sans" x="544" y="267" font-size="15" text-anchor="middle" fill="#6B6964">Rust daemon + Boa JS Code Mode</text>
+<line x1="376" y1="283" x2="712" y2="283" stroke="#DEDBD2"/>
+<text class="mono" x="544" y="311" font-size="12" text-anchor="middle" fill="#6B6964">view · click · type · key · navigate · tabs</text>
+<text class="mono" x="544" y="335" font-size="13" text-anchor="middle" fill="#6B6964">real X11 input · persistent tabs</text>
+<text class="mono" x="544" y="359" font-size="13" text-anchor="middle" fill="#6B6964">rest: active → light → deep (hibernate)</text>
+<line x1="736" y1="266" x2="848" y2="266" stroke="#1A1A1A" stroke-width="1.5"/>
+<line x1="736" y1="352" x2="848" y2="352" stroke="#1A1A1A" stroke-width="1.5"/>
+<circle cx="736" cy="266" r="4.5" fill="#1A1A1A"/><circle cx="736" cy="352" r="4.5" fill="#1A1A1A"/>
+<text class="mono" x="804" y="252" font-size="12" text-anchor="middle" fill="#6B6964">XTest</text>
+<text class="mono" x="804" y="338" font-size="12" text-anchor="middle" fill="#6B6964">CDP pipe</text>
+<rect x="848" y="152" width="296" height="300" rx="10" fill="#18181A"/>
+<text class="sans" x="872" y="198" font-size="22" font-weight="700" fill="#F2F0EA">Inside the container</text>
+<g class="sans" font-size="16" fill="#F2F0EA">
+<rect x="872" y="230" width="5" height="20" fill="#5A2A12"/><text x="890" y="246">Xvnc: X11 + noVNC for humans</text>
+<rect x="872" y="270" width="5" height="20" fill="#5A2A12"/><text x="890" y="286">Headful Chromium, real window</text>
+<rect x="872" y="310" width="5" height="20" fill="#5A2A12"/><text x="890" y="326">Sandbox on, no --no-sandbox</text>
+<rect x="872" y="350" width="5" height="20" fill="#5A2A12"/><text x="890" y="366">/data/profile survives restarts</text>
+<rect x="872" y="390" width="5" height="20" fill="#5A2A12"/><text x="890" y="406">A person can take over via VNC</text></g>
+<text class="sans" x="56" y="492" font-size="16" fill="#6B6964">By default the agent reads a text view of the page (a screenshot is one call away) and acts through real X11 input.</text>
 <text class="sans" x="56" y="516" font-size="16" fill="#6B6964">A person can open the same session over VNC whenever they want to take over.</text>
 </svg>

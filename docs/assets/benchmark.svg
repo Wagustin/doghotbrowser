@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 568" width="1200" height="568" role="img" aria-labelledby="t d">
 <title id="t">Same task, 62% faster and 3.2× less RAM</title>
 <desc id="d">Bars compare a Selkies desktop and doghotbrowser v0.4 on one Hermes task: wall-clock 124.0 s vs 47.2 s, tokens 498.9k vs 209.1k, API calls 15 (did not finish) vs 7, container RAM 535.9 vs 165.6 MiB.</desc>
 <style><![CDATA[
@@ -13,8 +13,8 @@
 .r3a{animation:g 9s linear infinite both;animation-delay:0.36s;transform-origin:0 50%}.r3b{animation:g 9s linear infinite both;animation-delay:0.61s;transform-origin:0 50%}.v3{animation:v 9s linear infinite both;animation-delay:0.86s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 ]]></style>
-<rect width="1200" height="620" rx="16" fill="#F6F5F1"/>
-<rect x=".5" y=".5" width="1199" height="619" rx="15.5" fill="none" stroke="#DEDBD2"/>
+<rect width="1200" height="568" rx="16" fill="#F6F5F1"/>
+<rect x=".5" y=".5" width="1199" height="567" rx="15.5" fill="none" stroke="#DEDBD2"/>
 <text class="mono" x="56" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964">MEASURED, NOT ESTIMATED</text>
 <text class="serif" x="54" y="112" font-size="38" fill="#1A1A1A">Same task, 62% faster and 3.2× less RAM</text>
 <text class="sans" x="56" y="146" font-size="17" fill="#6B6964">Hermes cold-start task on a real site, one run each (2026-12-20). Selkies desktop vs doghotbrowser v0.4.</text>
