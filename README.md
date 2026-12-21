@@ -26,7 +26,7 @@
 - **Real input.** Mouse paths and typing are delivered through X11 (XTest), so pages see trusted events. Chromium runs with its own sandbox and without `--enable-automation`.
 - **A text view first.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads. `view` with `mode: "screenshot"` returns a JPEG when pixels are needed.
 - **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
-- **Rest levels.** After idle time the browser goes `active → light → deep`. In deep mode Chromium and Xvnc are stopped and wake on the next request.
+- **Rest levels.** After idle time the browser goes `active → light → deep`. In deep rest Chromium is stopped (or paused with `DOGHOT_REST_DEEP_MODE=pause`) and is restarted on the next request; the virtual display keeps running.
 - **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
 
 ## Measured
@@ -60,7 +60,7 @@ doghot.click({ role: "option", text: "Result" }, { followTab: true });
 return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
 ```
 
-`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`) remain available.
+`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`, `run`) remain available.
 
 ## Quick start
 
@@ -68,14 +68,14 @@ return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
 docker run -d --name doghot \
   -p 127.0.0.1:7300:7300 -v doghot-data:/data \
   --shm-size=512m \
-  --security-opt seccomp=unconfined \
-  -e DOGHOT_TOKEN_AGENT='replace-with-agent-token' \
-  -e DOGHOT_TOKEN_HUMAN='replace-with-human-token' \
+  --security-opt seccomp=$PWD/docker/seccomp-doghot.json \
+  -e DOGHOT_TOKEN_AGENT='replace-with-a-32-char-agent-token' \
+  -e DOGHOT_TOKEN_HUMAN='replace-with-a-32-char-human-token' \
   ghcr.io/wagustin/doghotbrowser:<tag>
 ```
 
-- **Set both tokens.** Without a human token the viewer and approval endpoints are not protected.
-- **`seccomp=unconfined`** is required today: of six seccomp and AppArmor combinations tested, it is the only one where Chromium starts with its own sandbox ([tests/image/SEGURIDAD.md](tests/image/SEGURIDAD.md)). A narrower profile is on the to-do list.
+- **Set both tokens.** The agent and human tokens must be distinct and at least 32 characters each; startup fails otherwise. `DOGHOT_INSECURE_DEV=1` skips that check but is only honoured when bound to `127.0.0.1`, and empty tokens never authenticate, so the API stays locked until real tokens are set.
+- **Use the bundled seccomp profile.** Pass an absolute path (`$PWD/docker/seccomp-doghot.json`) because the Docker daemon resolves relative seccomp paths against its own working directory. Of the six seccomp/AppArmor combinations tested, the custom profile with AppArmor confinement is the least-privilege one where Chromium starts with its own sandbox; `seccomp=unconfined` also works but disables the seccomp filter entirely ([tests/image/SEGURIDAD.md](tests/image/SEGURIDAD.md)).
 - **Viewer:** `http://127.0.0.1:7300/`. On a remote server, forward the port with `ssh -L 7300:127.0.0.1:7300 user@server`.
 - **MCP:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
 - **Health:** `/healthz` stays `200` even in deep rest; `/status` reports the rest level and memory counters.
@@ -84,15 +84,15 @@ docker run -d --name doghot \
 
 - Navigation guard: blocks non-web schemes and literal private or metadata IP addresses. It does not yet resolve hostnames, so a name that points at a private address is not caught.
 - Audit trail (`/audit`) redacts typed text and query parameters.
-- `secrets.fill` fills a stored credential only on its exact origin and masks `<input type="password">`. If a password is typed into a plain text field or the address bar, the agent can still read it back.
-- Approval gate for sensitive actions through the viewer.
-- Vault providers: `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only), `DOGHOT_VAULT_FILE` (optional age key) and `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`).
+- `secrets.fill` fills a stored credential only on its exact origin, masks `<input type="password">`, refuses targets inside frames, and never returns the secret value or its length. If a password is typed into a plain text field or the address bar, the agent can still read it back.
+- Approval gate, off by default: with `DOGHOT_GUARD_ACTIONS` or `DOGHOT_GUARD_DOMAINS` set, matching clicks and Enter submits wait for a human in the viewer; pending requests expire after `DOGHOT_APPROVAL_TTL_SECS` (60 s default). Hermes vault items of kind `payment` always require approval.
+- Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
 
 This is beta software and has had an internal security review with open findings. Do not expose it to the internet or to untrusted pages with real credentials.
 
 ## Configuration
 
-Core environment variables (also configurable via TOML — see [docs/CONFIG.md](docs/CONFIG.md) and [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)):
+Core environment variables — the service settings are also configurable via TOML, and [docs/CONFIG.md](docs/CONFIG.md) is the full reference for every `DOGHOT_*` variable (see also [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)):
 
 - `DOGHOT_TOKEN_AGENT` / `DOGHOT_TOKEN_HUMAN` (aliases: `DOGHOT_AGENT_TOKEN`, `DOGHOT_HUMAN_TOKEN`)
 - `DOGHOT_HTTP_ADDR` (alias: `DOGHOT_LISTEN`), `DOGHOT_WINDOW_SIZE` (default `1280x800`)
@@ -104,6 +104,11 @@ Core environment variables (also configurable via TOML — see [docs/CONFIG.md](
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
+- Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit `file://`)
+- Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`60`)
+- Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
+- Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)
+- `DOGHOT_EPHEMERAL` (delete the profile's `Default` directory at startup), `DOGHOT_INSECURE_DEV` (skip token validation, localhost only)
 
 ## About
 

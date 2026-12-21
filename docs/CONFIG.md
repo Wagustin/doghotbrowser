@@ -3,14 +3,14 @@
 `doghot serve --config path/to/doghot.toml` loads settings from TOML. If the
 file does not exist, the built-in defaults are used; other file errors fail
 startup. Environment variables override TOML, and TOML overrides defaults.
-Unknown TOML keys are rejected.
+Unknown TOML keys are ignored.
 
 ```toml
 http_addr = "0.0.0.0:7300"
 profile_dir = "/data/profile"
 state_dir = "/data/state"
-agent_token = "replace-me"
-human_token = "replace-me-too"
+agent_token = "replace-me-with-32-plus-characters"
+human_token = "replace-me-with-a-different-token"
 window_size = "1280x800"
 
 [rest]
@@ -18,23 +18,132 @@ light_after = "5m"
 deep_after = "45m"
 ```
 
+Compatibility aliases: `DOGHOT_PROFILE` (`profile_dir`, TOML key `profile`),
+`DOGHOT_LISTEN` (`http_addr`, TOML key `listen`), `DOGHOT_AGENT_TOKEN`
+(`agent_token`) and `DOGHOT_HUMAN_TOKEN` (`human_token`). The canonical name
+wins when both are set. Boolean variables accept `1|true|yes|on` and
+`0|false|no|off`; anything else fails startup.
+
+## Tokens and bind address
+
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |
+| `DOGHOT_TOKEN_AGENT` | `agent_token` | empty | Bearer token for agent requests: `/mcp`, `/catalog`, `/query`, `/execute`, and read access to `/audit` |
+| `DOGHOT_TOKEN_HUMAN` | `human_token` | empty | Bearer token for human endpoints: `/vnc`, `/watch`, `/control`, `/release`, `/approve`, `/deny`, `/approvals`, `/reset`, `/audit` |
 | `DOGHOT_HTTP_ADDR` | `http_addr` | `0.0.0.0:7300` | HTTP bind address |
-| `DOGHOT_TOKEN_AGENT` | `agent_token` | empty | Bearer token for agent requests |
-| `DOGHOT_TOKEN_HUMAN` | `human_token` | empty | Bearer token for human access |
+| `DOGHOT_INSECURE_DEV` | — | unset | `1` skips token validation at startup; only honoured when bound to `127.0.0.1` |
+
+Unless `DOGHOT_INSECURE_DEV=1` is combined with a `127.0.0.1` bind, startup
+fails unless both tokens are set, at least 32 characters each and distinct
+from each other. Empty tokens never authenticate: with no tokens every
+protected endpoint answers `401`, so `DOGHOT_INSECURE_DEV` is for local
+development only and leaves the API locked until real tokens are set.
+
+## Paths and display
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
 | `DOGHOT_PROFILE_DIR` | `profile_dir` | `/data/profile` | Persistent Chromium profile |
 | `DOGHOT_STATE_DIR` | `state_dir` | `/data/state` | Runtime state directory |
+| `DOGHOT_CHROMIUM` | `chromium` | `/usr/lib/chromium/chromium` when present, else `chromium` from `PATH` | Chromium binary |
+| `DOGHOT_DISPLAY` | `display` | `:0` | X display for Xvnc and Chromium |
+| `DOGHOT_RFB_SOCKET` | `socket` | `/run/doghot/rfb.sock` | VNC unix socket |
+| `DOGHOT_WEB_DIR` | — | `/app/web`, then `web` | First root searched for viewer static assets |
+| `DOGHOT_WINDOW_SIZE` | `window_size` (or `width`/`height`) | `1280x800` | X/Chromium dimensions, `WIDTHxHEIGHT` |
+
+## Chromium behaviour
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_LOW_MEMORY` | `browser.low_memory` | `true` | Trims background services and caps heap, cache and renderer count; disables notifications and autoplay |
+| `DOGHOT_DISABLE_GPU` | `browser.disable_gpu` | `false` | Set `true` where WebGL is not needed |
+| `DOGHOT_ULTRA_COMPACT` | `browser.ultra_compact` | `false` | Lowest active RAM: disables site isolation, enables `NetworkServiceInProcess2` and `--in-process-gpu`, `--process-per-site`, caps old space at 128 MB and the renderer limit at 1 |
+| `DOGHOT_MEMORY_MERGE` | `browser.memory_merge` | `false` | Linux `PR_SET_MEMORY_MERGE` opt-in per Chromium process, best-effort |
+| `DOGHOT_CHROMIUM_ARGS` | `browser.extra_args` | none | Extra space-separated flags; `--no-sandbox`, `--enable-automation*`, `--remote-debugging-port*`, `--headless*` and `--disable-blink-features=AutomationControlled` are dropped |
+| `DOGHOT_MAX_OLD_SPACE_MB` | `browser.max_old_space_mb` | `256` | V8 old-space cap in MB; applied only under low memory |
+| `DOGHOT_DISK_CACHE_MB` | `browser.disk_cache_mb` | `32` | Chromium disk cache size in MB; applied only under low memory |
+| `DOGHOT_RENDERER_LIMIT` | `browser.renderer_process_limit` | `2` | Renderer process cap; applied only under low memory |
+| `DOGHOT_EPHEMERAL` | — | unset | `1|true|yes` deletes `profile_dir/Default` at startup |
+
+## Rest
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
 | `DOGHOT_REST_LIGHT_AFTER` | `rest.light_after` | `5m` | Idle time before light rest |
 | `DOGHOT_REST_DEEP_AFTER` | `rest.deep_after` | `45m` | Idle time before deep rest |
-| `DOGHOT_WINDOW_SIZE` | `window_size` | `1280x800` | X/Chromium dimensions, `WIDTHxHEIGHT` |
+| `DOGHOT_REST_PROPOSAL_TTL` | `rest.proposal_ttl` | `60m` | How long a rest proposal stays open |
+| `DOGHOT_REST_DEEP_MODE` | `rest.deep_mode` | `hibernate` | `hibernate` stops Chromium (SIGTERM; the supervisor restarts it on wake), `pause` suspends it (SIGSTOP). Xvnc keeps running in both modes |
 
-Other service options can be set in TOML: `chromium`, `display`, and `socket`.
-The earlier `DOGHOT_PROFILE` and `DOGHOT_LISTEN` variables remain supported as
-compatibility aliases; `DOGHOT_CHROMIUM` and `DOGHOT_DISPLAY` are also retained.
-New variable names take precedence over those aliases. `DOGHOT_RFB_SOCKET`,
-`DOGHOT_AGENT_TOKEN`, and `DOGHOT_HUMAN_TOKEN` also remain compatibility aliases.
+Further `[rest]` options exist only in TOML: `propose_after_tab_idle`
+(`30m`), `default_action` (`discard`), `heavy_bg_mb` (`300`), `heavy_bg_for`
+(`10m`), `kill_tab_mb` (`700`) and `keep_origins`.
 
-Rest options beyond the two environment-overridable durations are configured
-under `[rest]`: `propose_after_tab_idle`, `proposal_ttl`, `default_action`,
-`heavy_bg_mb`, `heavy_bg_for`, `kill_tab_mb`, and `keep_origins`.
+## Human input
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_HUMAN_PACE` | `human.pace` | `fast` | `fast` or `human` typing/mouse pacing; unknown values fall back to `fast` |
+
+## Code Mode
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_MODE` | — | `code-js` | `code-js` (embedded Boa JavaScript engine) or `classic` (one tool per turn); unknown values fall back to the build default |
+| `DOGHOT_MAX_SCRIPT_CALLS` | — | `32` | Tool calls allowed per script, 1–100 |
+| `DOGHOT_SCRIPT_TIMEOUT_SECS` | — | `60` | Wall-clock timeout per script, 1–300 |
+| `DOGHOT_MAX_OUTPUT_BYTES` | — | `262144` | Script output cap in bytes, 4096–1048576 |
+| `DOGHOT_WORKER_CPU_SECS` | — | `60` | CPU-seconds rlimit for the isolated JS worker; doghotd sets it to the script timeout plus one second when it spawns the worker |
+
+Values outside the stated range fall back to the default.
+
+## Navigation guard
+
+Non-web schemes and literal private or metadata IP addresses are blocked by
+default. Hostnames are not resolved, so a name pointing at a private address
+is not caught.
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_ALLOW_LOCAL` | — | unset | `1|true|yes|on` permits `file://` URLs |
+| `DOGHOT_ALLOW_DOMAINS` | — | empty | CSV host allowlist; when set, only these hosts may be navigated to |
+| `DOGHOT_BLOCK_DOMAINS` | — | empty | CSV host blocklist |
+
+## Approvals
+
+The approval gate is off unless `DOGHOT_GUARD_ACTIONS` or
+`DOGHOT_GUARD_DOMAINS` is set. Pending approvals appear in the viewer and
+expire after the TTL. Hermes vault items of kind `payment` always request
+approval on fill regardless of these settings.
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_GUARD_ACTIONS` | — | empty | CSV of action names matched case-insensitively against the accessible name of a click target |
+| `DOGHOT_GUARD_DOMAINS` | — | empty | CSV of domains where every click and Enter submit needs approval |
+| `DOGHOT_APPROVAL_TTL_SECS` | — | `60` | Pending-approval lifetime in seconds, 1–300 |
+
+## Vault
+
+On resolve, the first configured provider that has the credential wins:
+file, then command, then Hermes. The file provider reads JSON of the form
+`{"credentials": [...]}`; it decrypts age-encrypted files when the path ends
+in `.age` or `DOGHOT_VAULT_AGE_KEY` is set (an age identity file, passed to
+the `age` CLI).
+
+| Environment variable | TOML key | Default | Description |
+| --- | --- | --- | --- |
+| `DOGHOT_VAULT_FILE` | `vault.file` | none | Path to the JSON vault file |
+| `DOGHOT_VAULT_AGE_KEY` | `vault.age_key` | none | Age identity file for encrypted vaults |
+| `DOGHOT_VAULT_CMD` | `vault.command` | none | Shell command for an external vault (such as `op`, `bw` or `pass`) |
+| `DOGHOT_VAULT_HERMES_DIR` | `vault.hermes_dir` | none | Hermes Fernet vault directory (`vault.key`, `vault.json.enc`); mount read-only |
+| `DOGHOT_VAULT_HERMES_ITEMS` | — | empty | CSV allowlist of Hermes item ids; `*` allows every item. Origin binding still applies |
+
+## Set by doghotd
+
+These names are not read from the environment by doghotd itself. doghotd sets
+them for the command vault provider's child process (`sh -c "$DOGHOT_VAULT_CMD"`):
+
+| Variable | Value |
+| --- | --- |
+| `DOGHOT_VAULT_OP` | `list` or `get` |
+| `DOGHOT_CREDENTIAL_ID` | id of the credential being resolved (only for `get`) |
+| `DOGHOT_CREDENTIAL_FIELD` | `username`, `password` or `totp` (only for `get`) |
