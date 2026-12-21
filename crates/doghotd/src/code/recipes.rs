@@ -4,8 +4,8 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
 use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 64 * 1024;
@@ -32,11 +32,18 @@ impl FileLock {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("recipes mkdir error: {e}"))?;
         }
-        let lock = fs::OpenOptions::new().read(true).write(true).create(true).open(path.with_extension("json.lock"))
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(path.with_extension("json.lock"))
             .map_err(|e| format!("recipes lock error: {e}"))?;
         // SAFETY: flock operates on this live file descriptor; the descriptor remains owned by FileLock.
         if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-            return Err(format!("recipes lock error: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "recipes lock error: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         Ok(Self(lock))
     }
@@ -138,7 +145,9 @@ fn save_at(path: &Path, name: &str, code: &str, desc: &str) -> Result<Value, Str
         },
     );
     let body = serde_json::to_vec_pretty(&map).map_err(|e| e.to_string())?;
-    if body.len() as u64 > MAX_BYTES { return Err("recipes file exceeds 64 KiB".into()); }
+    if body.len() as u64 > MAX_BYTES {
+        return Err("recipes file exceeds 64 KiB".into());
+    }
     write_unlocked(path, &body)?;
     Ok(json!({"saved": name, "desc": desc, "updated_ts": updated_ts}))
 }
@@ -150,7 +159,9 @@ fn delete_at(path: &Path, name: &str) -> Result<Value, String> {
     let deleted = map.remove(name).is_some();
     if deleted {
         let body = serde_json::to_vec_pretty(&map).map_err(|e| e.to_string())?;
-        if body.len() as u64 > MAX_BYTES { return Err("recipes file exceeds 64 KiB".into()); }
+        if body.len() as u64 > MAX_BYTES {
+            return Err("recipes file exceeds 64 KiB".into());
+        }
         write_unlocked(path, &body)?;
     }
     Ok(json!({"deleted": deleted, "name": name}))

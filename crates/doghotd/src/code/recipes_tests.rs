@@ -1,7 +1,10 @@
 use super::*;
 
 fn path(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("doghot_recipes_{label}_{}.json", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "doghot_recipes_{label}_{}.json",
+        std::process::id()
+    ))
 }
 
 #[test]
@@ -28,11 +31,15 @@ fn recipe_file_size_is_limited() {
 fn concurrent_writes_preserve_all_recipes() {
     let p = path("race");
     let _ = fs::remove_file(&p);
-    let threads: Vec<_> = (0..8).map(|i| {
-        let p = p.clone();
-        std::thread::spawn(move || save_at(&p, &format!("r{i}"), "1", "").unwrap())
-    }).collect();
-    for thread in threads { thread.join().unwrap(); }
+    let threads: Vec<_> = (0..8)
+        .map(|i| {
+            let p = p.clone();
+            std::thread::spawn(move || save_at(&p, &format!("r{i}"), "1", "").unwrap())
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
     assert_eq!(load_at(&p).unwrap().len(), 8);
     let _ = fs::remove_file(&p);
     let _ = fs::remove_file(p.with_extension("json.lock"));
