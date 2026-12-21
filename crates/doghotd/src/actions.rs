@@ -33,11 +33,32 @@ pub struct ActionCtx<'a> {
     pub guard: &'a Arc<crate::guard::Guard>,
 }
 
+/// Serializes actions: X11 pointer/keyboard and the CDP session are global
+/// state, so two actions at once would interleave their input.
+static ACTION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<ActionOutput, String> {
+    // The "run" batch holds this lock once for all its steps: it dispatches
+    // through run_single instead of re-entering run.
+    let _lock = ACTION_LOCK.lock().await;
+    tabs::ensure_active_target(ctx.cdp, ctx.browser).await?;
     if name == "run" {
         return batch::handle_run(ctx, args).await;
     }
-    run_single(ctx, name, args).await
+    // ctx.session was captured before the check above, which may have
+    // reattached to another tab: run with the live session.
+    let session = ctx.browser.read().await.session.clone();
+    let ctx = ActionCtx {
+        cdp: ctx.cdp,
+        session: &session,
+        browser: ctx.browser,
+        display: ctx.display,
+        cache: ctx.cache,
+        pace: ctx.pace,
+        vault: ctx.vault,
+        guard: ctx.guard,
+    };
+    run_single(&ctx, name, args).await
 }
 
 pub async fn reset_session(
