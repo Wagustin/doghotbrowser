@@ -12,8 +12,7 @@ use serde_json::json;
 
 pub async fn run_script(env: BridgeEnv, read_only: bool, code: &str) -> Result<String, String> {
     let limits = ScriptLimits::from_env();
-    run_with_bridge(env, read_only, limits, code.to_owned())
-    .await
+    run_with_bridge(env, read_only, limits, code.to_owned()).await
 }
 
 fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, String> {
