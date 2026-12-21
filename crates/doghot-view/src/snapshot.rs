@@ -99,10 +99,12 @@ fn append_frames(
 }
 
 fn parse_document(doc: &Value, strings: &[Value], geometry: &Geometry) -> ParsedSnapshot {
-    let mut out = ParsedSnapshot::default();
-    out.doc_url = string(strings, &doc["documentURL"]).to_owned();
-    out.doc_title = string(strings, &doc["title"]).to_owned();
-    out.content_height = doc["contentHeight"].as_f64().unwrap_or(0.0).max(0.0) as u32;
+    let mut out = ParsedSnapshot {
+        doc_url: string(strings, &doc["documentURL"]).to_owned(),
+        doc_title: string(strings, &doc["title"]).to_owned(),
+        content_height: doc["contentHeight"].as_f64().unwrap_or(0.0).max(0.0) as u32,
+        ..Default::default()
+    };
     let layout = &doc["layout"];
     let (Some(indices), Some(bounds)) =
         (layout["nodeIndex"].as_array(), layout["bounds"].as_array())
