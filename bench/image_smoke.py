@@ -9,7 +9,7 @@ BASE = "http://127.0.0.1:7300"
 
 
 def request(path, data=None):
-    headers = {"Authorization": "Bearer a"}
+    headers = {"Authorization": "Bearer image-test-agent-token-0000000000"}
     if data:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(BASE + path, data=data, headers=headers)
