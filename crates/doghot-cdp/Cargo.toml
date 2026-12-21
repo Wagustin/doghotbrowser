@@ -7,6 +7,6 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
 serde_json.workspace = true
 thiserror.workspace = true

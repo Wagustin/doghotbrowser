@@ -6,6 +6,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
+    time::Duration,
 };
 use thiserror::Error;
 use tokio::{
@@ -25,9 +26,14 @@ pub enum Error {
     Closed,
     #[error("CDP command failed: {0}")]
     Command(String),
+    #[error("CDP call timed out: {0}")]
+    Timeout(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Upper bound for a single CDP request/response round trip.
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 mod allowlist;
 pub use allowlist::Allowlist;
@@ -91,7 +97,13 @@ impl CdpClient {
             self.0.pending.lock().await.remove(&id);
             return Err(error);
         }
-        rx.await.map_err(|_| Error::Closed)?
+        match tokio::time::timeout(CALL_TIMEOUT, rx).await {
+            Ok(reply) => reply.map_err(|_| Error::Closed),
+            Err(_) => {
+                self.0.pending.lock().await.remove(&id);
+                Err(Error::Timeout(method.to_owned()))
+            }
+        }
     }
 
     pub fn events(&self) -> broadcast::Receiver<CdpEvent> {

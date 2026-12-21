@@ -106,6 +106,38 @@ pub(super) async fn handle_tabs(
     }
 }
 
+/// If the active target died on its own (a popup calling `window.close`), attach
+/// to another page target so actions do not run against a dead session.
+pub(super) async fn ensure_active_target(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+) -> Result<(), String> {
+    let target_id = browser.read().await.target_id.clone();
+    let targets = cdp
+        .call(None, "Target.getTargets", json!({}))
+        .await
+        .map_err(|e| e.to_string())?;
+    let infos = targets["targetInfos"]
+        .as_array()
+        .ok_or("invalid target list")?;
+    if infos.iter().any(|i| i["targetId"] == target_id.as_str()) {
+        return Ok(());
+    }
+    let next = infos
+        .iter()
+        .find(|i| i["type"] == "page")
+        .and_then(|i| i["targetId"].as_str())
+        .ok_or("active tab closed and no page target left")?;
+    attach_target(cdp, browser, next).await;
+    let _ = cdp
+        .call(None, "Target.activateTarget", json!({"targetId": next}))
+        .await;
+    if browser.read().await.target_id != next {
+        return Err(format!("could not reattach to tab {next}"));
+    }
+    Ok(())
+}
+
 async fn reattach_if_closed(
     cdp: &doghot_cdp::CdpClient,
     browser: &crate::service::browser::BrowserHandle,
