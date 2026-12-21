@@ -140,7 +140,7 @@ impl BrowserSupervisor {
     }
 
     /// Stops Chromium cleanly for hibernation without recording a crash exit.
-    pub fn shutdown_graceful(&mut self, timeout: Duration) {
+    pub async fn shutdown_graceful(&mut self, timeout: Duration) {
         self.cdp.take();
         let Some(mut child) = self.child.take() else {
             return;
@@ -156,7 +156,7 @@ impl BrowserSupervisor {
                 if !matches!(child.try_wait(), Ok(None)) {
                     return;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
             let _ = child.kill();
             let _ = child.wait();

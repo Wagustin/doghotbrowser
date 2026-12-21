@@ -26,6 +26,7 @@ pub use hibernate::HibernateCtrl;
 static CHROMIUM_PID: AtomicI32 = AtomicI32::new(0);
 static REST_STATE: AtomicU8 = AtomicU8::new(0);
 static HIBERNATE: OnceLock<Arc<HibernateCtrl>> = OnceLock::new();
+pub use hibernate::InFlight;
 
 pub fn state() -> &'static str {
     match REST_STATE.load(Ordering::Relaxed) {
@@ -158,12 +159,15 @@ pub fn start(
                             0
                         };
                         publish_level(&cdp, level).await;
+                        let (latest_agent, latest_human) = rest::activity();
+                        let still_idle = now.saturating_sub(latest_agent.max(latest_human)) >= deep_after_ms;
                         if wants_pause
                             && use_hibernate
+                            && still_idle
                             && !human_busy
                             && !rfb.has_active_clients()
                             && pid > 0
-                            && hibernate.begin_hibernate()
+                            && hibernate::try_begin_hibernate(&hibernate)
                         {
                             // SAFETY: pid belongs to our Chromium child; SIGTERM is graceful.
                             unsafe {
