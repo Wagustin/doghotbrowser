@@ -81,7 +81,7 @@ jobs:
           trap 'docker logs doghot-smoke > artifacts/container.log 2>&1 || true; docker rm -f doghot-smoke >/dev/null 2>&1 || true' EXIT
           sed -i "s/custom seccomp; apparmor confined/$seccomp seccomp; apparmor $apparmor/" bench/image_smoke.py
           python3 bench/image_smoke.py > artifacts/image-smoke.json
-          python3 bench/ram.py doghot-smoke 7300 a --budget bench/budget.toml > artifacts/ram-results.json
+          python3 bench/ram.py doghot-smoke 7300 image-test-agent-token-0000000000 --budget bench/budget.toml > artifacts/ram-results.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
