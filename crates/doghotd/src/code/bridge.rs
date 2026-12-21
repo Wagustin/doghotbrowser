@@ -10,11 +10,7 @@ use crate::{
 };
 use doghot_human::Pace;
 use serde_json::{json, Value};
-use std::{
-    process::Stdio,
-    sync::OnceLock,
-    time::Instant,
-};
+use std::{process::Stdio, sync::OnceLock, time::Instant};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader},
     process::Command,
@@ -38,9 +34,9 @@ pub const READ_ONLY_TOOLS: &[&str] = &[
     "recipes_get",
 ];
 
-pub use super::mode::ScriptLimits;
 #[cfg(feature = "code-js")]
 pub use super::js_worker::{run_worker, ScriptBridge};
+pub use super::mode::ScriptLimits;
 
 pub struct BridgeEnv {
     pub browser: BrowserHandle,
