@@ -13,8 +13,8 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
 BASE = "http://127.0.0.1:7300"
-AGENT_TOKEN = "wave8-agent"
-HUMAN_TOKEN = "wave8-human"
+AGENT_TOKEN = "wave8-agent-test-token-000000000000"
+HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
