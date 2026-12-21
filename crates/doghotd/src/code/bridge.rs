@@ -191,7 +191,7 @@ pub(super) async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Resul
         vault: &env.vault,
         guard: &env.guard,
     };
-    match crate::actions::run_single(&ctx, tool, args).await? {
+    match crate::actions::run(&ctx, tool, args).await? {
         ActionOutput::Text(t) => Ok(t),
         ActionOutput::Image { summary, .. } => Ok(summary),
     }
