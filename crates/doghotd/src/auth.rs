@@ -20,17 +20,12 @@ impl Tokens {
         }
     }
 
-    pub fn human_open(&self) -> bool {
-        self.human.is_empty()
-    }
-
-    /// Authorizes human UI/VNC endpoints. When `human_token` is unset, local/tunnel
-    /// human access is open; the agent token is always rejected with 403.
+    /// Authorizes human UI/VNC endpoints; the agent token is always rejected with 403.
     pub fn authorize_human(&self, authorization: Option<&str>) -> Result<(), u16> {
         if self.authorize(authorization) == Ok(TokenKind::Agent) {
             return Err(403);
         }
-        if self.human_open() || self.authorize(authorization) == Ok(TokenKind::Human) {
+        if self.authorize(authorization) == Ok(TokenKind::Human) {
             return Ok(());
         }
         Err(401)
@@ -98,12 +93,11 @@ mod tests {
     }
 
     #[test]
-    fn authorize_human_is_open_when_human_token_unset() {
+    fn authorize_human_requires_human_token() {
         let open = Tokens::new("agent-secret", "");
-        assert_eq!(open.authorize_human(None), Ok(()));
+        assert_eq!(open.authorize_human(None), Err(401));
         assert_eq!(open.authorize_human(Some("Bearer agent-secret")), Err(403));
         assert_eq!(open.authorize(None), Err(Unauthorized));
-
         let locked = Tokens::new("agent-secret", "human-secret");
         assert_eq!(locked.authorize_human(None), Err(401));
         assert_eq!(
