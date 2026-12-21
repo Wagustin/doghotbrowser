@@ -24,7 +24,7 @@
 `doghotbrowser` runs one Chromium per container, with a profile that persists under `/data`. Your MCP client talks to it over HTTP; there is no TCP debugging port and no extension.
 
 - **Real input.** Mouse paths and typing are delivered through X11 (XTest), so pages see trusted events. Chromium runs with its own sandbox and without `--enable-automation`.
-- **A text view, not screenshots.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads.
+- **A text view first.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads. `view` with `mode: "screenshot"` returns a JPEG when pixels are needed.
 - **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
 - **Rest levels.** After idle time the browser goes `active → light → deep`. In deep mode Chromium and Xvnc are stopped and wake on the next request.
 - **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
@@ -107,13 +107,13 @@ Core environment variables (also configurable via TOML — see [docs/CONFIG.md](
 
 ## About
 
-<img src="docs/assets/doghot-logo.svg" width="72" align="left" alt="doghot mark">
+<p align="center">
+  <img src="docs/assets/doghot-logo.svg" width="72" alt="doghot mark">
+</p>
 
 doghotbrowser grew out of a practical problem: agents need a browser that keeps its sessions, costs little memory and behaves like a person at the keyboard. It is built and maintained by [Wagustin](https://github.com/Wagustin), in Rust, with AI coding agents doing part of the implementation under human review. The mark is a hot dog turned inside out: the *dog* is the shell and the bun is what it protects, just as the daemon wraps the browser.
 
-Issues and pull requests are welcome once the repository is public.
-
-<br clear="left">
+Issues and pull requests are welcome.
 
 ## License
 
