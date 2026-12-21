@@ -59,7 +59,7 @@ pub(super) fn spawn(
             tokio::time::sleep(Duration::from_secs(1)).await;
             if hibernate.is_sleeping() {
                 clear_display(&display);
-                browser.shutdown_graceful(Duration::from_secs(5));
+                browser.shutdown_graceful(Duration::from_secs(5)).await;
                 health.chromium_running.store(false, Ordering::Relaxed);
                 health.cdp_pipe_connected.store(false, Ordering::Relaxed);
                 health.chromium_pid.store(0, Ordering::Relaxed);

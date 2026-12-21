@@ -1,5 +1,8 @@
 use std::{
-    sync::atomic::{AtomicU8, Ordering},
+    sync::{
+        atomic::{AtomicU8, Ordering},
+        Mutex, OnceLock,
+    },
     time::Duration,
 };
 use tokio::sync::Notify;
@@ -7,6 +10,37 @@ use tokio::sync::Notify;
 const AWAKE: u8 = 0;
 const HIBERNATED: u8 = 1;
 const WAKING: u8 = 2;
+static IN_FLIGHT: OnceLock<Mutex<usize>> = OnceLock::new();
+
+pub struct InFlight;
+
+impl InFlight {
+    pub fn begin() -> Self {
+        *IN_FLIGHT
+            .get_or_init(|| Mutex::new(0))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) += 1;
+        Self
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        let mut count = IN_FLIGHT
+            .get_or_init(|| Mutex::new(0))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *count = count.saturating_sub(1);
+    }
+}
+
+pub fn try_begin_hibernate(ctrl: &HibernateCtrl) -> bool {
+    let count = IN_FLIGHT
+        .get_or_init(|| Mutex::new(0))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *count == 0 && ctrl.begin_hibernate()
+}
 
 pub struct HibernateCtrl {
     state: AtomicU8,
