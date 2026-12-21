@@ -26,6 +26,7 @@ pub(super) async fn handle_secrets(
             }
             let current_url = active_tab_url(cdp).await?;
             let (meta, _secret) = vault.resolve(id, field)?;
+            guard.scrub.register(&_secret);
             if !valid_fill_origins(&meta.origins) {
                 return Err("credential has no allowed origin".into());
             }
@@ -48,7 +49,7 @@ pub(super) async fn handle_secrets(
             }
             // This handler lacks the view map needed to bind a target to a DOM node.
             let _ = target;
-            return Err("credential target cannot be verified".into());
+            Err("credential target cannot be verified".into())
         }
         _ => Err("secrets operation must be list or fill".into()),
     }
@@ -56,19 +57,6 @@ pub(super) async fn handle_secrets(
 
 fn valid_field(field: &str) -> bool {
     matches!(field, "password" | "username" | "totp" | "email" | "phone")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::valid_field;
-
-    #[test]
-    fn accepts_only_credential_fields() {
-        assert!(valid_field("password"));
-        assert!(valid_field("username"));
-        assert!(valid_field("totp"));
-        assert!(!valid_field("text"));
-    }
 }
 
 async fn active_tab_url(cdp: &doghot_cdp::CdpClient) -> Result<String, String> {
@@ -89,4 +77,17 @@ async fn active_tab_url(cdp: &doghot_cdp::CdpClient) -> Result<String, String> {
         .or_else(|| pages.first().copied())
         .ok_or("no active browser tab")?;
     Ok(target["url"].as_str().unwrap_or("").to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_field;
+
+    #[test]
+    fn accepts_only_credential_fields() {
+        assert!(valid_field("password"));
+        assert!(valid_field("username"));
+        assert!(valid_field("totp"));
+        assert!(!valid_field("text"));
+    }
 }
