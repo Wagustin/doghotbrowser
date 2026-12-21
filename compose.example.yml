@@ -1,0 +1,28 @@
+# Example deployment for doghotbrowser.
+#
+# Copy this file to compose.yml next to docker/seccomp-doghot.json (or keep it
+# at the repository root), create a .env with DOGHOT_TOKEN_AGENT and
+# DOGHOT_TOKEN_HUMAN (each at least 32 characters and distinct), then run:
+#
+#   docker compose up -d
+#
+# Compose resolves the seccomp path relative to this file. If you move the
+# file elsewhere, replace it with an absolute path. The port is bound to
+# 127.0.0.1 only; expose it further with a reverse proxy or SSH tunnel.
+services:
+  doghot:
+    image: ghcr.io/wagustin/doghotbrowser:latest
+    ports:
+      - "127.0.0.1:7300:7300"
+    volumes:
+      - doghot-data:/data
+    security_opt:
+      - seccomp=docker/seccomp-doghot.json
+    shm_size: 512m
+    environment:
+      DOGHOT_TOKEN_AGENT: ${DOGHOT_TOKEN_AGENT:?set a token of at least 32 characters in .env}
+      DOGHOT_TOKEN_HUMAN: ${DOGHOT_TOKEN_HUMAN:?set a different token of at least 32 characters in .env}
+    restart: unless-stopped
+
+volumes:
+  doghot-data:
