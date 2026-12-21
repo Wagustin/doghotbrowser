@@ -55,7 +55,9 @@ pub(super) async fn handle_secrets(
             tokio::time::sleep(hold).await;
             display.button(1, false);
             tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-            check_target(cdp, ctx.session, x, y, field).await?;
+            check_target(cdp, ctx.session, x, y, field)
+                .await
+                .map_err(|e| guard.scrub.scrub(&e))?;
             if !origin_allowed(&active_tab_url(cdp).await?, &meta.origins) {
                 return Err("origin changed while filling".into());
             }
