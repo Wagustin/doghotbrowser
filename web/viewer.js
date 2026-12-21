@@ -221,8 +221,8 @@ async function refreshAudit() {
     }
     list.replaceChildren(...rows.map((r) => {
       const li = document.createElement("li");
-      const mark = r.ok ? "✓" : "✗";
-      li.textContent = `${mark} ${r.tool} ${r.target} (${r.ms}ms)`;
+      const state = r.ok ? "ok" : "error";
+      li.textContent = `${state} ${r.tool} ${r.target} (${r.ms}ms)`;
       return li;
     }));
   } catch {
