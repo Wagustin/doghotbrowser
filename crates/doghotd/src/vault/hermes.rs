@@ -34,9 +34,25 @@ struct HermesItem {
 
 pub struct HermesVaultProvider {
     pub dir: PathBuf,
+    /// Explicit allowlist; when `None`, read `DOGHOT_VAULT_HERMES_ITEMS`.
+    pub allow: Option<Vec<String>>,
 }
 
 impl HermesVaultProvider {
+    fn allowed_ids(&self) -> Option<Vec<String>> {
+        if let Some(ids) = &self.allow {
+            return Some(ids.clone());
+        }
+        Some(
+            std::env::var("DOGHOT_VAULT_HERMES_ITEMS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
     fn load_items(&self) -> Result<Vec<HermesItem>, String> {
         let Some(key) = read_optional(&self.dir.join("vault.key"))? else {
             return Ok(Vec::new());
@@ -55,11 +71,24 @@ impl HermesVaultProvider {
 
 impl SecretProvider for HermesVaultProvider {
     fn list(&self) -> Result<Vec<CredentialMeta>, String> {
-        Ok(self.load_items()?.iter().map(to_meta).collect())
+        let allow = self.allowed_ids();
+        Ok(self
+            .load_items()?
+            .iter()
+            .filter(|item| allow.as_ref().is_some_and(|ids| ids.contains(&item.id)))
+            .map(to_meta)
+            .collect())
     }
 
     fn resolve(&self, id: &str, field: &str) -> Result<Option<(CredentialMeta, String)>, String> {
         let items = self.load_items()?;
+        let allow = self.allowed_ids();
+        if allow
+            .as_ref()
+            .is_none_or(|ids| !ids.iter().any(|item| item == id))
+        {
+            return Ok(None);
+        }
         let Some(item) = find_item(&items, id) else {
             return Ok(None);
         };
@@ -117,10 +146,9 @@ fn read_optional(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(
-            "failed to read hermes vault file: PermissionDenied (check group read permissions on vault dir/files)"
-                .to_owned(),
-        ),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            Err("failed to read hermes vault file: PermissionDenied".to_owned())
+        }
         Err(e) => Err(format!("failed to read hermes vault file: {}", e.kind())),
     }
 }
