@@ -136,6 +136,17 @@ fn number(value: &Value, path: &[&str]) -> Option<f64> {
     path.iter().try_fold(value, |v, key| v.get(*key))?.as_f64()
 }
 
+/// Inverse of the view's screen mapping: screen pixels to viewport CSS pixels, which is what
+/// CDP hit testing expects.
+pub fn screen_to_css(window: &Value, metrics: &Value, x: i32, y: i32) -> (i32, i32) {
+    let (off_x, off_y) = screen_origin(window, metrics);
+    let zoom = number(metrics, &["cssVisualViewport", "zoom"])
+        .unwrap_or(1.0)
+        .max(0.1);
+    let css = |v: i32| (f64::from(v) / zoom).round() as i32;
+    (css(x - off_x), css(y - off_y))
+}
+
 fn screen_origin(window: &Value, metrics: &Value) -> (i32, i32) {
     let bounds = &window["bounds"];
     let (Some(left), Some(top), Some(height), Some(viewport_height)) = (

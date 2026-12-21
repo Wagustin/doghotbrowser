@@ -99,6 +99,21 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     health.chromium_running.store(true, Ordering::Relaxed);
     health.cdp_pipe_connected.store(true, Ordering::Relaxed);
     health.chromium_pid.store(pid as i32, Ordering::Relaxed);
+    let term_health = health.clone();
+    tokio::spawn(async move {
+        use tokio::signal::unix::{signal, SignalKind};
+        let Ok(mut term) = signal(SignalKind::terminate()) else {
+            return;
+        };
+        term.recv().await;
+        let pid = term_health.chromium_pid.load(Ordering::Relaxed);
+        if pid > 0 {
+            // SAFETY: pid is our Chromium child; SIGTERM makes it flush cookies to disk.
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+        std::process::exit(0);
+    });
     monitor::spawn(
         Some(xvnc),
         xvnc_cfg,
