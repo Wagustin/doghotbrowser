@@ -52,6 +52,12 @@ def mcp_call(port, token, name, args=None):
     return data, round((time.perf_counter() - start) * 1000, 1)
 
 
+def budget_errors(phase, measured, limits):
+    return [f"{phase}.{key}={measured[key]} > {limit}"
+            for key, limit in limits.items()
+            if key in measured and measured[key] > limit]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("container")
@@ -64,7 +70,25 @@ def main():
     report = {"container": args.container, "status_memory": status.get("memory"),
               "status_rest": status.get("rest")}
     if args.budget:
+        budgets = tomllib.loads(args.budget.read_text())
+        failures = []
+        active = read_cgroup(cid)
+        active["pss_mb"] = (report["status_memory"] or {}).get("pss_mb", 0)
+        report["active"] = active
+        failures.extend(budget_errors("active", active, budgets["active"]))
         rest = report["status_rest"] or {}
+        deadline = time.monotonic() + 90
+        while rest.get("state") != "light" and time.monotonic() < deadline:
+            time.sleep(2)
+            status = read_status(args.port)
+            report["status_rest"] = status.get("rest")
+            rest = report["status_rest"] or {}
+        light = read_cgroup(cid)
+        light["pss_mb"] = (status.get("memory") or {}).get("pss_mb", 0)
+        report["light"] = light
+        if rest.get("state") != "light":
+            failures.append("container did not reach light rest")
+        failures.extend(budget_errors("light", light, budgets["light"]))
         deadline = time.monotonic() + 180
         while not rest.get("hibernated") and time.monotonic() < deadline:
             time.sleep(2)
@@ -74,17 +98,15 @@ def main():
         report["deep_hibernate"] = read_cgroup(cid)
         report["memory_current_mb"] = report["deep_hibernate"]["memory_current_mb"]
         report["hibernated"] = bool(rest.get("hibernated"))
-        limits = tomllib.loads(args.budget.read_text())["deep_hibernate"]
-        failures = [f"{key}={report['deep_hibernate'][key]} > {limit}"
-                    for key, limit in limits.items()
-                    if key in report["deep_hibernate"] and report["deep_hibernate"][key] > limit]
+        failures.extend(budget_errors("deep_hibernate", report["deep_hibernate"],
+                                      budgets["deep_hibernate"]))
         if not report["hibernated"]:
             failures.append("container did not reach full hibernation")
         if args.agent_token and report["hibernated"]:
             _, wake_ms = mcp_call(args.port, args.agent_token, "view", {"mode": "full"})
             report["wake_ms"] = wake_ms
             report["after_wake"] = read_cgroup(cid)
-            wake_limit = tomllib.loads(args.budget.read_text())["wake"]["p95_ms"]
+            wake_limit = budgets["wake"]["p95_ms"]
             if wake_ms > wake_limit:
                 failures.append(f"wake_ms={wake_ms} > {wake_limit}")
         report["budget_failures"] = failures
