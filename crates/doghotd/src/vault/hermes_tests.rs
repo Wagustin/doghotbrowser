@@ -114,8 +114,12 @@ fn hermes_wildcard_allows_all_items_and_keeps_payment_approval() {
         allow: Some(vec!["*".into()]),
     };
     let list = provider.list().expect("list vault");
-    assert!(list.iter().any(|m| m.id == "vault_demo01" && !m.require_approval));
-    assert!(list.iter().any(|m| m.id == "vault_card01" && m.require_approval));
+    assert!(list
+        .iter()
+        .any(|m| m.id == "vault_demo01" && !m.require_approval));
+    assert!(list
+        .iter()
+        .any(|m| m.id == "vault_card01" && m.require_approval));
     assert!(provider
         .resolve("vault_demo01", "password")
         .expect("resolve")
