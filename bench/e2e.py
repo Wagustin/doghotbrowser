@@ -13,8 +13,8 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
 BASE = "http://127.0.0.1:7300"
-AGENT_TOKEN = "wave8-agent"
-HUMAN_TOKEN = "wave8-human"
+AGENT_TOKEN = "wave8-agent-test-token-000000000000"
+HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
@@ -293,11 +293,12 @@ def mcp():
     result["checks"]["mcp_python_client"] = completed.returncode == 0
 
 
-def handshake(token=None):
+def handshake(token=None, origin="http://127.0.0.1:7300"):
     connection = http.client.HTTPConnection("127.0.0.1", 7300, timeout=10)
     headers = {"Connection": "Upgrade", "Upgrade": "websocket",
                "Sec-WebSocket-Version": "13",
-               "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode()}
+               "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode(),
+               "Origin": origin}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
@@ -312,6 +313,7 @@ def vnc():
     checks["vnc_no_token_401"] = handshake() == 401
     checks["vnc_agent_403"] = handshake(AGENT_TOKEN) == 403
     checks["vnc_human_101"] = handshake(HUMAN_TOKEN) == 101
+    checks["vnc_cross_origin_403"] = handshake(HUMAN_TOKEN, "https://evil.test") == 403
     with urllib.request.urlopen(BASE + "/", timeout=10) as response:
         body = response.read().decode(errors="ignore").lower()
         checks["viewer_page"] = response.status == 200 and "<html" in body

@@ -18,6 +18,7 @@ use axum::{
 use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
 use std::{
     error::Error,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{atomic::Ordering, Arc, Mutex},
 };
 
@@ -31,6 +32,10 @@ pub(crate) fn serve(path: &str) -> Result<(), Box<dyn Error>> {
 
 async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let settings = load(path)?;
+    validate_tokens(
+        &settings,
+        std::env::var("DOGHOT_INSECURE_DEV").ok().as_deref() == Some("1"),
+    )?;
     std::fs::create_dir_all(&settings.profile_dir)?;
     std::fs::create_dir_all(&settings.state_dir)?;
     if std::env::var("DOGHOT_EPHEMERAL")
@@ -134,5 +139,26 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
     eprintln!("doghot startup: HTTP listening on {}", settings.http_addr);
     axum::serve(listener, app).await?;
+    Ok(())
+}
+
+pub(super) fn validate_tokens(
+    settings: &super::settings::Settings,
+    insecure_dev: bool,
+) -> Result<(), Box<dyn Error>> {
+    let local_dev = insecure_dev
+        && settings
+            .http_addr
+            .parse::<SocketAddr>()
+            .is_ok_and(|addr| addr.ip() == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    if local_dev {
+        return Ok(());
+    }
+    if settings.agent_token.len() < 32
+        || settings.human_token.len() < 32
+        || settings.agent_token == settings.human_token
+    {
+        return Err("agent and human tokens must be distinct and at least 32 characters".into());
+    }
     Ok(())
 }
