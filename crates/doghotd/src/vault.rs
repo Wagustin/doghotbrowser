@@ -66,6 +66,8 @@ pub struct Vault {
     providers: Vec<Box<dyn SecretProvider>>,
 }
 
+pub fn valid_fill_origins(origins: &[String]) -> bool { !origins.is_empty() }
+
 impl Vault {
     pub fn from_config(cfg: &VaultConfig) -> Self {
         let mut providers: Vec<Box<dyn SecretProvider>> = Vec::new();

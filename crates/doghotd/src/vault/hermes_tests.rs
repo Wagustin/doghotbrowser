@@ -82,6 +82,17 @@ fn hermes_provider_missing_or_empty_returns_empty() {
 }
 
 #[test]
+fn hermes_items_are_hidden_without_allowlist() {
+    let dir = temp_dir("allowlist");
+    std::fs::write(dir.join("vault.key"), TEST_KEY).expect("write key");
+    std::fs::write(dir.join("vault.json.enc"), TEST_TOKEN).expect("write token");
+    let provider = HermesVaultProvider { dir: dir.clone() };
+    assert!(provider.list().expect("list vault").is_empty());
+    assert!(provider.resolve("vault_card01", "card_number").expect("resolve").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn hermes_decrypt_rejects_tampered_token_and_wrong_key() {
     let mut raw = TEST_TOKEN.as_bytes().to_vec();
     raw[40] = if raw[40] == b'a' { b'b' } else { b'a' };
