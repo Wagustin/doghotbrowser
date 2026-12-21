@@ -4,11 +4,13 @@ use std::path::Path;
 pub mod approval;
 pub mod audit;
 pub mod net;
+pub mod scrub;
 
 pub struct Guard {
     pub net: net::NetPolicy,
     pub audit: audit::AuditLog,
     pub approvals: approval::ApprovalGate,
+    pub scrub: scrub::SecretScrubber,
 }
 
 impl Guard {
@@ -17,6 +19,7 @@ impl Guard {
             net: net::NetPolicy::from_env(),
             audit: audit::AuditLog::new(state_dir.join("audit.jsonl")),
             approvals: approval::ApprovalGate::from_env(),
+            scrub: scrub::SecretScrubber::default(),
         }
     }
 }

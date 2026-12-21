@@ -47,14 +47,14 @@ pub(super) async fn type_text(
     // Sort by time; if a release and press share the exact tick, emit release first.
     timeline.sort_by_key(|&(t, _, _, down)| (t, down));
     let start = tokio::time::Instant::now();
-    for (t_ms, ch, sym, down) in timeline {
+    for (t_ms, _ch, sym, down) in timeline {
         let target = start + Duration::from_millis(t_ms as u64);
         if tokio::time::Instant::now() < target {
             tokio::time::sleep_until(target).await;
         }
         display
             .key(sym, down)
-            .map_err(|e| format!("cannot type U+{:04X}: {e:?}", ch as u32))?;
+            .map_err(|e| format!("cannot type character: {e:?}"))?;
     }
     Ok(plan.len())
 }

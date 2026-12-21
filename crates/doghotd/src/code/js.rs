@@ -57,14 +57,15 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
                     .and_then(JsValue::as_string)
                     .map(|s| s.to_std_string_escaped())
                     .unwrap_or_else(|| "password".into());
+                let target = a.get(2).and_then(JsValue::as_string).map(|s| s.to_std_string_escaped()).unwrap_or_default();
                 Ok(js_string!(call_raw(
                     "secrets",
-                    json!({"operation":"fill","id":arg_str(a.get_or_undefined(0)),"field":field})
+                    json!({"operation":"fill","id":arg_str(a.get_or_undefined(0)),"field":field,"target":target})
                 )?)
                 .into())
             }),
             js_string!("fill"),
-            2,
+            3,
         )
         .build();
     let rest = ObjectInitializer::new(ctx)

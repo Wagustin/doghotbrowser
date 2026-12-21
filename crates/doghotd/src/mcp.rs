@@ -68,7 +68,7 @@ pub fn tools() -> Vec<Value> {
         ),
         (
             "secrets",
-            json!({"operation":{"type":"string","enum":["list","fill"]},"id":{"type":"string"},"field":{"type":"string","enum":["username","password","totp"]}}),
+            json!({"operation":{"type":"string","enum":["list","fill"]},"id":{"type":"string"},"field":{"type":"string","enum":["username","password","totp"]},"target":{"type":"string","description":"View element id to fill"}}),
             &["operation"][..],
         ),
         (

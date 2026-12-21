@@ -27,7 +27,10 @@ fn hermes_provider_lists_metadata_and_resolves_fields() {
     let dir = temp_dir("ok");
     std::fs::write(dir.join("vault.key"), TEST_KEY).expect("write key");
     std::fs::write(dir.join("vault.json.enc"), TEST_TOKEN).expect("write token");
-    let provider = HermesVaultProvider { dir: dir.clone() };
+    let provider = HermesVaultProvider {
+        dir: dir.clone(),
+        allow: Some(vec!["vault_demo01".into(), "vault_card01".into()]),
+    };
 
     let list = provider.list().expect("list vault");
     assert_eq!(list.len(), 2);
@@ -71,13 +74,33 @@ fn hermes_provider_lists_metadata_and_resolves_fields() {
 #[test]
 fn hermes_provider_missing_or_empty_returns_empty() {
     let dir = temp_dir("empty");
-    let provider = HermesVaultProvider { dir: dir.clone() };
+    let provider = HermesVaultProvider {
+        dir: dir.clone(),
+        allow: Some(Vec::new()),
+    };
     assert!(provider.list().expect("missing files").is_empty());
 
     std::fs::write(dir.join("vault.key"), TEST_KEY).expect("write key");
     std::fs::write(dir.join("vault.json.enc"), "  \n").expect("write empty");
     assert!(provider.list().expect("empty vault").is_empty());
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hermes_items_are_hidden_without_allowlist() {
+    let dir = temp_dir("allowlist");
+    std::fs::write(dir.join("vault.key"), TEST_KEY).expect("write key");
+    std::fs::write(dir.join("vault.json.enc"), TEST_TOKEN).expect("write token");
+    let provider = HermesVaultProvider {
+        dir: dir.clone(),
+        allow: Some(Vec::new()),
+    };
+    assert!(provider.list().expect("list vault").is_empty());
+    assert!(provider
+        .resolve("vault_card01", "card_number")
+        .expect("resolve")
+        .is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
