@@ -29,6 +29,8 @@
       }
       .wire { stroke-dasharray: 7 5; animation: dashFlow 1.6s linear infinite; }
       .hubStroke { animation: softPulse 3s ease-in-out infinite; }
+    
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .bar { transform: none; } }
     </style>
   </defs>
 

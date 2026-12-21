@@ -31,6 +31,8 @@
       .t2 { animation-delay: 1s; }
       .t3 { animation-delay: 2s; }
       .t4 { animation-delay: 3s; }
+    
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .bar { transform: none; } }
     </style>
   </defs>
 
