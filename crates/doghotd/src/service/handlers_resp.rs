@@ -35,18 +35,18 @@ pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
         return false;
     };
-    origin
-        .split_once("://")
-        .is_some_and(|(scheme, authority)| {
-            matches!(scheme, "http" | "https")
-                && !authority.is_empty()
-                && !authority.contains('/')
-                && authority.eq_ignore_ascii_case(host)
-        })
+    origin.split_once("://").is_some_and(|(scheme, authority)| {
+        matches!(scheme, "http" | "https")
+            && !authority.is_empty()
+            && !authority.contains('/')
+            && authority.eq_ignore_ascii_case(host)
+    })
 }
 
 fn origin_status(headers: &HeaderMap) -> Result<(), StatusCode> {
-    origin_allowed(headers).then_some(()).ok_or(StatusCode::FORBIDDEN)
+    origin_allowed(headers)
+        .then_some(())
+        .ok_or(StatusCode::FORBIDDEN)
 }
 
 pub(super) fn human_cookie_response(headers: &HeaderMap, tokens: &Tokens, body: Value) -> Response {
@@ -177,7 +177,10 @@ mod tests {
     fn rejects_cross_origin_requests() {
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:7300"));
-        headers.insert(header::ORIGIN, HeaderValue::from_static("https://evil.test"));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.test"),
+        );
         assert_eq!(origin_status(&headers), Err(StatusCode::FORBIDDEN));
     }
 }

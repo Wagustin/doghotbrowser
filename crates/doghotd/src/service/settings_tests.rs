@@ -1,5 +1,5 @@
-use super::*;
 use super::super::startup::validate_tokens;
+use super::*;
 
 #[test]
 fn defaults_match_service_configuration() {
