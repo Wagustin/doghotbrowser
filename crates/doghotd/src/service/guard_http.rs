@@ -145,4 +145,6 @@ pub(super) async fn run_code_tool(
 
 #[path = "guard_http_admin.rs"]
 mod admin;
-pub(super) use admin::{approve_handler, audit_handler, deny_handler, reset_handler};
+pub(super) use admin::{
+    approvals_handler, approve_handler, audit_handler, deny_handler, reset_handler,
+};

@@ -40,9 +40,9 @@ impl ApprovalGate {
 
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
         let lower_label = label.to_ascii_lowercase();
-        let host = url::Url::parse(origin)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned));
+        let host = crate::vault::canonical_origin(origin)
+            .and_then(|origin| origin.split_once("://").map(|(_, authority)| authority))
+            .map(|authority| authority.split(':').next().unwrap_or("").to_owned());
         let action_hit = self
             .guard_actions
             .iter()
