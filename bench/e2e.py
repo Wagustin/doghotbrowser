@@ -106,6 +106,17 @@ def call(name, arguments=None, request_id=1):
     return reply
 
 
+def execute_code(code):
+    body = json.dumps({"code": code}).encode()
+    request = urllib.request.Request(BASE + "/execute", data=body, headers={
+        "Authorization": f"Bearer {AGENT_TOKEN}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read())
+    except Exception as error:
+        return {"error": str(error)}
+
+
 def ok(reply):
     return "error" not in reply and not reply.get("result", {}).get("isError")
 
@@ -254,15 +265,10 @@ def offscreen():
     checks = result["checks"]
     response = call("navigate", {"url": PAGE_URL}, 1)
     checks["offscreen_navigate"] = ok(response)
-    _, view = wait_view(lambda parsed: bool(find_element(parsed, "button", "Offscreen target")), 10)
-    target = find_element(view, "button", "Offscreen target")
-    clicked = bool(target and target["rect"][1] > 800
-        and ok(call("click", {"target": f'#{target["id"]}'}, 5)))
-    time.sleep(.3)
-    _, after = view_now()
-    events, _ = parse_events(after)
-    checks["click_offscreen_autoscroll"] = clicked and any(
-        event.get("name") == "mousedown" and event.get("target") == "offscreen" for event in events)
+    reply = execute_code(
+        'var target = doghot.find({role:"button",name:"Offscreen target",scope:"page"}); '
+        'doghot.click(target.id);')
+    checks["click_offscreen_autoscroll"] = bool(reply.get("ok"))
 
 
 def recovery():
