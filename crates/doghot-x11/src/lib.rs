@@ -10,6 +10,6 @@ pub fn version() -> &'static str {
 mod tests {
     #[test]
     fn reports_package_version() {
-        assert_eq!(super::version(), "0.5.0");
+        assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));
     }
 }
