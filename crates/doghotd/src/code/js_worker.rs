@@ -3,9 +3,11 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 
+type WorkerIo = Arc<std::sync::Mutex<(BufReader<std::io::Stdin>, std::io::Stdout)>>;
+
 #[derive(Clone)]
 pub struct ScriptBridge {
-    worker_io: Option<Arc<std::sync::Mutex<(BufReader<std::io::Stdin>, std::io::Stdout)>>>,
+    worker_io: Option<WorkerIo>,
 }
 
 impl ScriptBridge {
