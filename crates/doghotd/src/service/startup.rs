@@ -18,7 +18,7 @@ use axum::{
 use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
 use std::{
     error::Error,
-    net::SocketAddr,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{atomic::Ordering, Arc, Mutex},
 };
 
@@ -150,7 +150,7 @@ pub(super) fn validate_tokens(
         && settings
             .http_addr
             .parse::<SocketAddr>()
-            .is_ok_and(|addr| addr.ip().is_loopback());
+            .is_ok_and(|addr| addr.ip() == IpAddr::V4(Ipv4Addr::LOCALHOST));
     if local_dev {
         return Ok(());
     }
