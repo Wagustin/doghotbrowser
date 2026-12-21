@@ -160,7 +160,8 @@ pub fn start(
                         };
                         publish_level(&cdp, level).await;
                         let (latest_agent, latest_human) = rest::activity();
-                        let still_idle = now.saturating_sub(latest_agent.max(latest_human)) >= deep_after_ms;
+                        let still_idle =
+                            now.saturating_sub(latest_agent.max(latest_human)) >= deep_after_ms;
                         if wants_pause
                             && use_hibernate
                             && still_idle
