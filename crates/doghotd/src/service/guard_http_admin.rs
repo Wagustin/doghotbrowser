@@ -32,6 +32,18 @@ pub(in crate::service) async fn deny_handler(
     resolve_approval(state, headers, body, false)
 }
 
+pub(in crate::service) async fn approvals_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let auth = resp::human_auth_header(&headers);
+    match state.tokens.authorize_human(auth.as_deref()) {
+        Ok(()) => Json(state.guard.approvals.pending()).into_response(),
+        Err(403) => StatusCode::FORBIDDEN.into_response(),
+        Err(_) => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
 fn resolve_approval(
     state: AppState,
     headers: HeaderMap,

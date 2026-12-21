@@ -138,6 +138,7 @@ pub(crate) async fn run_single(
             .map(ActionOutput::Text),
         "key" => {
             let combo = args["combo"].as_str().ok_or("combo is required")?;
+            input::approve_enter(cdp, ctx.browser, ctx.guard, combo).await?;
             let symbols = doghot_x11::keys::parse_combo(combo)?;
             let hold = Duration::from_millis(pace.key_hold_ms());
             for symbol in &symbols {

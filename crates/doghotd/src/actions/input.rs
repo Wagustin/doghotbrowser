@@ -6,7 +6,6 @@ use super::{
 use doghot_human::{mouse_path_with_pace, scroll_plan_with_pace, Pace, Point};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
-
 pub(super) async fn resolve_target(
     target: &str,
     cdp: &doghot_cdp::CdpClient,
@@ -26,7 +25,6 @@ pub(super) async fn resolve_target(
     cache.store(view.clone()).await;
     lookup_element(&view, id).ok_or_else(|| "element not found in current view".into())
 }
-
 pub(super) async fn move_pointer(
     display: &Arc<doghot_x11::input::Display>,
     x: i32,
@@ -57,7 +55,6 @@ pub(super) async fn move_pointer(
         display.move_to(p.x as i32, p.y as i32);
     }
 }
-
 pub(super) async fn click_or_drag(
     ctx: &super::ActionCtx<'_>,
     name: &str,
@@ -71,13 +68,17 @@ pub(super) async fn click_or_drag(
         ctx.guard,
         ctx.pace,
     );
+    let origin = active_origin(cdp, ctx.browser).await;
     let key = if name == "drag" { "from" } else { "target" };
     let target = args[key]
         .as_str()
         .ok_or("target must be a view id or x,y")?;
-    let (x, y, target_w, label) = resolve_target(target, cdp, session, cache).await?;
-    if name == "click" && guard.approvals.needs_click_approval("", &label) {
-        guard.approvals.request("click", "page", &label).await?;
+    let (x, y, target_w, mut label) = resolve_target(target, cdp, session, cache).await?;
+    if parse_xy(target)?.is_some() {
+        label = node_label(cdp, session, x, y).await.unwrap_or(label);
+    }
+    if name == "click" && guard.approvals.needs_click_approval(&origin, &label) {
+        guard.approvals.request("click", &origin, &label).await?;
     }
     move_pointer(display, x, y, target_w, pace).await;
     if name == "move" {
@@ -109,7 +110,43 @@ pub(super) async fn click_or_drag(
         Ok(format!("dragged ({x},{y}) -> ({tx},{ty})"))
     }
 }
-
+async fn active_origin(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+) -> String {
+    let target_id = browser.read().await.target_id.clone();
+    cdp.call(None, "Target.getTargets", serde_json::json!({}))
+        .await
+        .ok()
+        .and_then(|targets| {
+            targets["targetInfos"]
+                .as_array()?
+                .iter()
+                .find(|target| target["targetId"] == target_id)?
+                .get("url")?
+                .as_str()
+                .map(str::to_owned)
+        })
+        .and_then(|url| crate::vault::canonical_origin(&url))
+        .unwrap_or_else(|| "unknown".into())
+}
+async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
+    let params = serde_json::json!({"x":x,"y":y,"includeUserAgentShadowDOM":false});
+    let node = cdp
+        .call(Some(session), "DOM.getNodeForLocation", params)
+        .await
+        .ok()?;
+    let id = node["nodeId"].as_i64()?;
+    let node = cdp
+        .call(
+            Some(session),
+            "DOM.describeNode",
+            serde_json::json!({"nodeId":id}),
+        )
+        .await
+        .ok()?;
+    Some(node["node"]["nodeName"].as_str()?.to_ascii_lowercase())
+}
 pub(super) async fn scroll_and_type(
     display: &Arc<doghot_x11::input::Display>,
     pace: Pace,
@@ -139,4 +176,21 @@ pub(super) async fn scroll_and_type(
     let count = type_text(display, text, pace, args["wpm"].as_u64().map(|w| w as u32)).await?;
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
+}
+pub(super) async fn approve_enter(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+    guard: &Arc<crate::guard::Guard>,
+    combo: &str,
+) -> Result<(), String> {
+    if combo.eq_ignore_ascii_case("enter") {
+        let origin = active_origin(cdp, browser).await;
+        if guard
+            .approvals
+            .needs_click_approval(&origin, "submit Enter")
+        {
+            guard.approvals.request("key", &origin, "Enter").await?;
+        }
+    }
+    Ok(())
 }
