@@ -114,23 +114,33 @@ pub(super) async fn click_or_drag(
     }
 }
 
-async fn active_origin(cdp: &doghot_cdp::CdpClient, browser: &crate::service::browser::BrowserHandle) -> String {
+async fn active_origin(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+) -> String {
     let target_id = browser.read().await.target_id.clone();
-    cdp.call(None, "Target.getTargets", serde_json::json!({})).await.ok()
-        .and_then(|targets| targets["targetInfos"].as_array()?.iter()
-            .find(|target| target["targetId"] == target_id)?.get("url")?.as_str().map(str::to_owned))
+    cdp.call(None, "Target.getTargets", serde_json::json!({}))
+        .await
+        .ok()
+        .and_then(|targets| {
+            targets["targetInfos"]
+                .as_array()?
+                .iter()
+                .find(|target| target["targetId"] == target_id)?
+                .get("url")?
+                .as_str()
+                .map(str::to_owned)
+        })
         .and_then(|url| crate::vault::canonical_origin(&url))
         .unwrap_or_else(|| "unknown".into())
 }
 
 async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
-    let node = cdp.call(Some(session), "DOM.getNodeForLocation", serde_json::json!({"x":x,"y":y,"includeUserAgentShadowDOM":false})).await.ok()?;
+    let params = serde_json::json!({"x":x,"y":y,"includeUserAgentShadowDOM":false});
+    let node = cdp.call(Some(session), "DOM.getNodeForLocation", params).await.ok()?;
     let id = node["nodeId"].as_i64()?;
-    let description = cdp.call(Some(session), "DOM.describeNode", serde_json::json!({"nodeId":id})).await.ok()?;
-    let node = &description["node"];
-    let name = node["nodeName"].as_str()?.to_ascii_lowercase();
-    let attrs = node["attributes"].as_array().map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default();
-    Some(format!("{name} {attrs}").trim().to_owned())
+    let node = cdp.call(Some(session), "DOM.describeNode", serde_json::json!({"nodeId":id})).await.ok()?;
+    Some(node["node"]["nodeName"].as_str()?.to_ascii_lowercase())
 }
 
 pub(super) async fn scroll_and_type(
@@ -172,7 +182,10 @@ pub(super) async fn approve_enter(
 ) -> Result<(), String> {
     if combo.eq_ignore_ascii_case("enter") {
         let origin = active_origin(cdp, browser).await;
-        if guard.approvals.needs_click_approval(&origin, "submit Enter") {
+        if guard
+            .approvals
+            .needs_click_approval(&origin, "submit Enter")
+        {
             guard.approvals.request("key", &origin, "Enter").await?;
         }
     }

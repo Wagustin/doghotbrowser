@@ -2,9 +2,7 @@
 use serde::Serialize;
 use std::{
     collections::HashMap,
-    sync::{
-        Mutex,
-    },
+    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::oneshot;
@@ -42,14 +40,18 @@ impl ApprovalGate {
 
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
         let lower_label = label.to_ascii_lowercase();
-        let host = url::Url::parse(origin).ok().and_then(|url| url.host_str().map(str::to_owned));
+        let host = url::Url::parse(origin)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
         let action_hit = self
             .guard_actions
             .iter()
             .any(|kw| lower_label.contains(kw.as_str()));
-        let domain_hit = host.is_some_and(|host| self.guard_domains.iter().any(|domain| {
-            super::net::host_matches(&host.to_ascii_lowercase(), domain)
-        }));
+        let domain_hit = host.is_some_and(|host| {
+            self.guard_domains
+                .iter()
+                .any(|domain| super::net::host_matches(&host.to_ascii_lowercase(), domain))
+        });
         action_hit || domain_hit
     }
 
