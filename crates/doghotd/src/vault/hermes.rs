@@ -39,19 +39,17 @@ pub struct HermesVaultProvider {
 }
 
 impl HermesVaultProvider {
-    fn allowed_ids(&self) -> Option<Vec<String>> {
-        if let Some(ids) = &self.allow {
-            return Some(ids.clone());
-        }
-        Some(
-            std::env::var("DOGHOT_VAULT_HERMES_ITEMS")
-                .unwrap_or_default()
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        )
+    /// Allowlist check; `*` allows every item. Origin binding still applies.
+    fn allows(&self, id: &str) -> bool {
+        let env;
+        let ids: Vec<&str> = match &self.allow {
+            Some(ids) => ids.iter().map(String::as_str).collect(),
+            None => {
+                env = std::env::var("DOGHOT_VAULT_HERMES_ITEMS").unwrap_or_default();
+                env.split(',').map(str::trim).collect()
+            }
+        };
+        ids.iter().any(|&a| a == "*" || (!a.is_empty() && a == id))
     }
     fn load_items(&self) -> Result<Vec<HermesItem>, String> {
         let Some(key) = read_optional(&self.dir.join("vault.key"))? else {
@@ -71,24 +69,19 @@ impl HermesVaultProvider {
 
 impl SecretProvider for HermesVaultProvider {
     fn list(&self) -> Result<Vec<CredentialMeta>, String> {
-        let allow = self.allowed_ids();
         Ok(self
             .load_items()?
             .iter()
-            .filter(|item| allow.as_ref().is_some_and(|ids| ids.contains(&item.id)))
+            .filter(|item| self.allows(&item.id))
             .map(to_meta)
             .collect())
     }
 
     fn resolve(&self, id: &str, field: &str) -> Result<Option<(CredentialMeta, String)>, String> {
-        let items = self.load_items()?;
-        let allow = self.allowed_ids();
-        if allow
-            .as_ref()
-            .is_none_or(|ids| !ids.iter().any(|item| item == id))
-        {
+        if !self.allows(id) {
             return Ok(None);
         }
+        let items = self.load_items()?;
         let Some(item) = find_item(&items, id) else {
             return Ok(None);
         };

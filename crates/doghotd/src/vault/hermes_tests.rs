@@ -105,6 +105,31 @@ fn hermes_items_are_hidden_without_allowlist() {
 }
 
 #[test]
+fn hermes_wildcard_allows_all_items_and_keeps_payment_approval() {
+    let dir = temp_dir("wildcard");
+    std::fs::write(dir.join("vault.key"), TEST_KEY).expect("write key");
+    std::fs::write(dir.join("vault.json.enc"), TEST_TOKEN).expect("write token");
+    let provider = HermesVaultProvider {
+        dir: dir.clone(),
+        allow: Some(vec!["*".into()]),
+    };
+    let list = provider.list().expect("list vault");
+    assert!(list.iter().any(|m| m.id == "vault_demo01" && !m.require_approval));
+    assert!(list.iter().any(|m| m.id == "vault_card01" && m.require_approval));
+    assert!(provider
+        .resolve("vault_demo01", "password")
+        .expect("resolve")
+        .is_some());
+
+    let empty_entry = HermesVaultProvider {
+        dir: dir.clone(),
+        allow: Some(vec![String::new()]),
+    };
+    assert!(empty_entry.list().expect("list vault").is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn hermes_decrypt_rejects_tampered_token_and_wrong_key() {
     let mut raw = TEST_TOKEN.as_bytes().to_vec();
     raw[40] = if raw[40] == b'a' { b'b' } else { b'a' };
