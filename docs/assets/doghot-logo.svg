@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" width="360" height="360" role="img" aria-label="doghot mascot: inverted hotdog where grilled sausages form the bun around a toasted sesame bread roll">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="44%" r="60%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="65%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#090D14"/>
+    </radialGradient>
+    <radialGradient id="aura" cx="50%" cy="52%" r="44%">
+      <stop offset="0%" stop-color="#F06A52" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#F8C96B" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#F06A52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sausageTop" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FF9A84"/>
+      <stop offset="28%" stop-color="#EF604B"/>
+      <stop offset="72%" stop-color="#C8382F"/>
+      <stop offset="100%" stop-color="#8A1E1A"/>
+    </linearGradient>
+    <linearGradient id="sausageBot" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E35542"/>
+      <stop offset="48%" stop-color="#B93028"/>
+      <stop offset="100%" stop-color="#741714"/>
+    </linearGradient>
+    <linearGradient id="breadLog" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFEAAD"/>
+      <stop offset="32%" stop-color="#F4B949"/>
+      <stop offset="78%" stop-color="#CB7E20"/>
+      <stop offset="100%" stop-color="#9A5310"/>
+    </linearGradient>
+    <linearGradient id="breadInner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6DC"/>
+      <stop offset="100%" stop-color="#F7D27C"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F06A52" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#F8C96B" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.6"/>
+    </linearGradient>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#020617" flood-opacity="0.65"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      @keyframes bob {
+        0%, 100% { transform: translateY(0px) rotate(-10deg); }
+        50% { transform: translateY(-7px) rotate(-8deg); }
+      }
+      @keyframes spinSlow {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes steam {
+        0% { transform: translateY(6px); opacity: 0; }
+        30% { opacity: 0.6; }
+        80% { opacity: 0.25; }
+        100% { transform: translateY(-28px); opacity: 0; }
+      }
+      @keyframes ripple {
+        0% { r: 4; opacity: 0.9; stroke-width: 2.5; }
+        100% { r: 22; opacity: 0; stroke-width: 0.8; }
+      }
+      @keyframes cursorBob {
+        0%, 100% { transform: translate(0px, 0px); }
+        45% { transform: translate(-18px, -16px); }
+        55% { transform: translate(-18px, -16px) scale(0.9); }
+        65% { transform: translate(-18px, -16px); }
+      }
+      .mascot { transform-origin: 180px 186px; animation: bob 3.8s ease-in-out infinite; }
+      .orbit { transform-origin: 180px 180px; animation: spinSlow 24s linear infinite; }
+      .s1 { animation: steam 2.8s ease-in-out infinite; }
+      .s2 { animation: steam 2.8s ease-in-out 0.9s infinite; }
+      .s3 { animation: steam 2.8s ease-in-out 1.8s infinite; }
+      .ring { animation: ripple 2.6s ease-out infinite; }
+      .cursor { transform-origin: 274px 258px; animation: cursorBob 2.6s ease-in-out infinite; }
+      .label { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-weight: 700; letter-spacing: 0.14em; }
+    </style>
+  </defs>
+
+  <rect x="4" y="4" width="352" height="352" rx="44" fill="url(#bg)" stroke="url(#borderGrad)" stroke-width="2"/>
+  <circle cx="180" cy="180" r="140" fill="url(#aura)"/>
+
+  <g class="orbit" opacity="0.45">
+    <circle cx="180" cy="180" r="134" fill="none" stroke="#F8C96B" stroke-width="1.2" stroke-dasharray="6 10"/>
+    <circle cx="180" cy="46" r="4" fill="#F06A52"/>
+    <circle cx="314" cy="180" r="3.5" fill="#34D399"/>
+    <circle cx="46" cy="180" r="3" fill="#F8C96B"/>
+  </g>
+
+  <g fill="none" stroke="#FFD7CC" stroke-width="3.2" stroke-linecap="round">
+    <path class="s1" d="M 134 118 C 126 104, 142 94, 134 78"/>
+    <path class="s2" d="M 178 106 C 170 90, 188 80, 180 62"/>
+    <path class="s3" d="M 222 114 C 214 99, 230 89, 222 74"/>
+  </g>
+
+  <g class="mascot" filter="url(#softShadow)">
+    <!-- Bottom OUTER sausage bun half -->
+    <path d="M 68 188 C 66 232, 108 256, 180 256 C 252 256, 294 232, 292 188 C 280 202, 236 208, 180 208 C 124 208, 80 202, 68 188 Z"
+          fill="url(#sausageBot)" stroke="#5C1310" stroke-width="2.5"/>
+    <!-- Pinched sausage end creases (bottom) -->
+    <path d="M 74 204 C 82 214, 92 222, 96 226" fill="none" stroke="#5C1310" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+    <path d="M 286 204 C 278 214, 268 222, 264 226" fill="none" stroke="#5C1310" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+    <!-- Char grill marks on bottom sausage bun -->
+    <path d="M 122 224 L 136 248 M 162 226 L 176 251 M 204 225 L 218 250 M 242 222 L 254 242"
+          stroke="#4F0E0C" stroke-width="6.5" stroke-linecap="round" opacity="0.42"/>
+    <path d="M 102 238 C 145 251, 215 251, 258 238" fill="none" stroke="#FF9B86" stroke-width="2.5" stroke-linecap="round" opacity="0.28"/>
+
+    <!-- Top OUTER sausage bun half (behind bread front edge for snug cradle) -->
+    <path d="M 72 186 C 68 134, 110 108, 180 108 C 250 108, 292 134, 288 186 C 276 168, 234 156, 180 156 C 126 156, 84 168, 72 186 Z"
+          fill="url(#sausageTop)" stroke="#5C1310" stroke-width="2.5"/>
+    <!-- Pinched sausage casing tips -->
+    <ellipse cx="77" cy="176" rx="5" ry="9" fill="#9E251F" stroke="#5C1310" stroke-width="1.6" transform="rotate(-12 77 176)"/>
+    <ellipse cx="283" cy="176" rx="5" ry="9" fill="#9E251F" stroke="#5C1310" stroke-width="1.6" transform="rotate(12 283 176)"/>
+    <!-- Char grill marks on top sausage bun -->
+    <path d="M 118 122 L 132 152 M 158 112 L 172 146 M 202 112 L 216 146 M 240 122 L 252 150"
+          stroke="#530F0C" stroke-width="7" stroke-linecap="round" opacity="0.42"/>
+    <!-- Glossy sausage casing highlight -->
+    <path d="M 104 134 C 134 118, 200 116, 236 125" fill="none" stroke="#FFD6CB" stroke-width="5.5" stroke-linecap="round" opacity="0.58"/>
+    <ellipse cx="250" cy="133" rx="6" ry="3" fill="#FFE8E2" opacity="0.6" transform="rotate(16 250 133)"/>
+
+    <!-- CENTER "SAUSAGE" = GOLDEN TOASTED ARTISAN BREAD ROLL (sticks out both ends!) -->
+    <rect x="40" y="156" width="280" height="58" rx="29" fill="url(#breadLog)" stroke="#7B400B" stroke-width="2.6"/>
+    <!-- Inner golden crust highlight -->
+    <path d="M 68 166 C 120 160, 240 160, 292 166" fill="none" stroke="#FFF4CE" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/>
+    <!-- Subtle underside toast shadow inside sausage bun -->
+    <path d="M 62 204 C 120 212, 240 212, 298 204" fill="none" stroke="#7A3C08" stroke-width="4" stroke-linecap="round" opacity="0.38"/>
+    <!-- Bakery diagonal score slashes showing fluffy bread interior! -->
+    <path d="M 96 160 C 102 174, 114 188, 118 202" fill="none" stroke="url(#breadInner)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 98 163 C 104 176, 114 188, 117 199" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 152 159 C 158 174, 170 188, 174 203" fill="none" stroke="url(#breadInner)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 154 162 C 160 176, 170 188, 173 200" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 208 159 C 214 174, 226 188, 230 203" fill="none" stroke="url(#breadInner)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 210 162 C 216 176, 226 188, 229 200" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 260 161 C 266 174, 276 186, 280 200" fill="none" stroke="url(#breadInner)" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M 262 164 C 267 175, 276 186, 279 197" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+
+    <!-- Sesame seeds on the bread-sausage -->
+    <g fill="#FFF9E6" stroke="#B77B2C" stroke-width="0.7">
+      <ellipse cx="76" cy="176" rx="4.2" ry="2" transform="rotate(-24 76 176)"/>
+      <ellipse cx="128" cy="170" rx="4" ry="1.9" transform="rotate(18 128 170)"/>
+      <ellipse cx="136" cy="196" rx="4.1" ry="1.9" transform="rotate(-14 136 196)"/>
+      <ellipse cx="186" cy="168" rx="4.2" ry="2" transform="rotate(-22 186 168)"/>
+      <ellipse cx="192" cy="199" rx="4" ry="1.9" transform="rotate(20 192 199)"/>
+      <ellipse cx="242" cy="170" rx="4" ry="1.9" transform="rotate(12 242 170)"/>
+      <ellipse cx="248" cy="196" rx="4.2" ry="2" transform="rotate(-18 248 196)"/>
+      <ellipse cx="294" cy="182" rx="4" ry="1.9" transform="rotate(24 294 182)"/>
+      <ellipse cx="62" cy="193" rx="3.8" ry="1.8" transform="rotate(15 62 193)"/>
+    </g>
+
+    <!-- Mustard squiggle shadow + ribbon -->
+    <path d="M 60 189 C 78 174, 96 202, 116 187 C 136 172, 154 202, 174 187 C 194 172, 212 202, 232 187 C 252 172, 270 201, 292 185"
+          fill="none" stroke="#B77500" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+    <path d="M 60 186 C 78 171, 96 199, 116 184 C 136 169, 154 199, 174 184 C 194 169, 212 199, 232 184 C 252 169, 270 198, 292 182"
+          fill="none" stroke="#FFE34D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 60 184.5 C 78 169.5, 96 197.5, 116 182.5 C 136 167.5, 154 197.5, 174 182.5 C 194 167.5, 212 197.5, 232 182.5 C 252 167.5, 270 196.5, 292 180.5"
+          fill="none" stroke="#FFF7B3" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+
+    <!-- Bottom sausage bun front lip hug (gives true 3D wrap) -->
+    <path d="M 88 206 C 122 216, 238 216, 272 206 C 268 217, 236 225, 180 225 C 124 225, 92 217, 88 206 Z"
+          fill="#CC3B31" opacity="0.45"/>
+  </g>
+
+  <!-- Live X11 click ripple + cursor -->
+  <circle class="ring" cx="256" cy="242" r="6" fill="none" stroke="#34D399" filter="url(#glow)"/>
+  <g class="cursor" filter="url(#glow)">
+    <path d="M 274 258 L 274 282 L 281 275 L 287 286 L 292 283 L 286 272 L 295 272 Z"
+          fill="#F8FAFC" stroke="#0F172A" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Bottom crisp pill badge -->
+  <rect x="78" y="302" width="204" height="30" rx="15" fill="#111827" stroke="#2D3B55" stroke-width="1.2"/>
+  <text x="180" y="321" text-anchor="middle" font-size="11" class="label" fill="#F8C96B">
+    <tspan fill="#F06A52">DOG</tspan><tspan fill="#F8C96B">HOT</tspan><tspan fill="#64748B"> · </tspan><tspan fill="#CBD5E1">INVERTED</tspan>
+  </text>
+</svg>

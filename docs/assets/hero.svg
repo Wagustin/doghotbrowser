@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="doghotbrowser animated hero banner featuring the inverted hotdog mascot and Code Mode JS terminal">
+  <defs>
+    <linearGradient id="hBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D15"/>
+      <stop offset="52%" stop-color="#0F1727"/>
+      <stop offset="100%" stop-color="#0A121E"/>
+    </linearGradient>
+    <radialGradient id="hGlowL" cx="18%" cy="48%" r="36%">
+      <stop offset="0%" stop-color="#F06A52" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#F8C96B" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#F06A52" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="hGlowR" cx="82%" cy="55%" r="38%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.16"/>
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="topSweep" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F06A52" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#F06A52"/>
+      <stop offset="55%" stop-color="#F8C96B"/>
+      <stop offset="80%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FF9A84"/>
+      <stop offset="30%" stop-color="#EF604B"/>
+      <stop offset="75%" stop-color="#C8382F"/>
+      <stop offset="100%" stop-color="#8A1E1A"/>
+    </linearGradient>
+    <linearGradient id="sBot" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E35542"/>
+      <stop offset="50%" stop-color="#B93028"/>
+      <stop offset="100%" stop-color="#741714"/>
+    </linearGradient>
+    <linearGradient id="bLog" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFEAAD"/>
+      <stop offset="34%" stop-color="#F4B949"/>
+      <stop offset="80%" stop-color="#CB7E20"/>
+      <stop offset="100%" stop-color="#9A5310"/>
+    </linearGradient>
+    <linearGradient id="bIn" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6DC"/>
+      <stop offset="100%" stop-color="#F7D27C"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#334155" opacity="0.38"/>
+    </pattern>
+    <clipPath id="heroClip">
+      <rect x="1" y="1" width="1198" height="418" rx="22"/>
+    </clipPath>
+    <filter id="hShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#020617" flood-opacity="0.68"/>
+    </filter>
+    <filter id="hGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+      .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+      @keyframes bob {
+        0%, 100% { transform: translateY(0px) rotate(-11deg); }
+        50% { transform: translateY(-9px) rotate(-8deg); }
+      }
+      @keyframes orbitSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes steam {
+        0% { transform: translateY(8px); opacity: 0; }
+        35% { opacity: 0.65; }
+        85% { opacity: 0.2; }
+        100% { transform: translateY(-30px); opacity: 0; }
+      }
+      @keyframes lineCycle {
+        0%   { transform: translateY(0px); }
+        18%  { transform: translateY(0px); }
+        22%  { transform: translateY(23px); }
+        38%  { transform: translateY(23px); }
+        42%  { transform: translateY(46px); }
+        58%  { transform: translateY(46px); }
+        62%  { transform: translateY(69px); }
+        78%  { transform: translateY(69px); }
+        82%  { transform: translateY(92px); }
+        96%  { transform: translateY(92px); }
+        100% { transform: translateY(0px); }
+      }
+      @keyframes blink {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.85); }
+      }
+      @keyframes sweepX {
+        0% { transform: translateX(-600px); }
+        100% { transform: translateX(600px); }
+      }
+      @keyframes rippleClick {
+        0%, 45% { r: 3; opacity: 0; }
+        50% { r: 4; opacity: 0.9; stroke-width: 2.2; }
+        75% { r: 22; opacity: 0; stroke-width: 0.6; }
+        100% { r: 22; opacity: 0; }
+      }
+      .mascot { transform-origin: 212px 204px; animation: bob 4s ease-in-out infinite; }
+      .orbit { transform-origin: 212px 204px; animation: orbitSpin 30s linear infinite; }
+      .st1 { animation: steam 3s ease-in-out infinite; }
+      .st2 { animation: steam 3s ease-in-out 1s infinite; }
+      .st3 { animation: steam 3s ease-in-out 2s infinite; }
+      .activeLine { animation: lineCycle 7.5s ease-in-out infinite; }
+      .caret { animation: blink 1s steps(1) infinite; }
+      .dotPulse { transform-origin: 1126px 180px; animation: pulseDot 2s ease-in-out infinite; }
+      .sweep { animation: sweepX 5.5s ease-in-out infinite; }
+      .clickRing { animation: rippleClick 4.5s ease-out infinite; }
+    </style>
+  </defs>
+
+  <g clip-path="url(#heroClip)">
+    <rect x="0" y="0" width="1200" height="420" fill="url(#hBg)"/>
+    <rect x="0" y="0" width="1200" height="420" fill="url(#dotGrid)"/>
+    <rect x="0" y="0" width="1200" height="420" fill="url(#hGlowL)"/>
+    <rect x="0" y="0" width="1200" height="420" fill="url(#hGlowR)"/>
+    <!-- Animated top accent sweep -->
+    <rect class="sweep" x="0" y="0" width="1200" height="3" fill="url(#topSweep)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="418" rx="22" fill="none" stroke="#223047" stroke-width="1.5"/>
+
+  <!-- Subtle divider between mascot showcase and copy -->
+  <line x1="400" y1="48" x2="400" y2="372" stroke="#1E293B" stroke-width="1" stroke-dasharray="4 6"/>
+
+  <!-- LEFT: Inverted hotdog mascot + orbit + steam + gliding X11 cursor -->
+  <g class="orbit" opacity="0.45">
+    <circle cx="212" cy="204" r="144" fill="none" stroke="#F8C96B" stroke-width="1.2" stroke-dasharray="7 11"/>
+    <circle cx="212" cy="60" r="4.5" fill="#F06A52"/>
+    <circle cx="356" cy="204" r="3.5" fill="#34D399"/>
+    <circle cx="68" cy="204" r="3.5" fill="#F8C96B"/>
+    <circle cx="212" cy="348" r="3" fill="#38BDF8"/>
+  </g>
+  <circle cx="212" cy="204" r="118" fill="#0B111E" opacity="0.45" stroke="#28354C" stroke-width="1"/>
+
+  <g fill="none" stroke="#FFD7CC" stroke-width="3.2" stroke-linecap="round">
+    <path class="st1" d="M 162 126 C 154 110, 170 98, 162 82"/>
+    <path class="st2" d="M 210 112 C 202 96, 220 84, 212 66"/>
+    <path class="st3" d="M 258 122 C 250 107, 266 96, 258 80"/>
+  </g>
+
+  <g class="mascot" filter="url(#hShadow)">
+    <!-- Bottom OUTER grilled sausage half -->
+    <path d="M 96 206 C 94 252, 138 278, 212 278 C 286 278, 330 252, 328 206 C 315 220, 270 227, 212 227 C 154 227, 109 220, 96 206 Z"
+          fill="url(#sBot)" stroke="#5C1310" stroke-width="2.6"/>
+    <path d="M 150 244 L 165 269 M 192 246 L 207 272 M 235 245 L 250 271 M 274 242 L 287 263"
+          stroke="#4F0E0C" stroke-width="7" stroke-linecap="round" opacity="0.44"/>
+    <path d="M 130 258 C 175 272, 249 272, 294 258" fill="none" stroke="#FF9B86" stroke-width="2.6" stroke-linecap="round" opacity="0.28"/>
+
+    <!-- Top OUTER grilled sausage half -->
+    <path d="M 100 204 C 96 150, 140 123, 212 123 C 284 123, 328 150, 324 204 C 311 185, 268 172, 212 172 C 156 172, 113 185, 100 204 Z"
+          fill="url(#sTop)" stroke="#5C1310" stroke-width="2.6"/>
+    <ellipse cx="105" cy="193" rx="5.5" ry="9.5" fill="#9E251F" stroke="#5C1310" stroke-width="1.6" transform="rotate(-12 105 193)"/>
+    <ellipse cx="319" cy="193" rx="5.5" ry="9.5" fill="#9E251F" stroke="#5C1310" stroke-width="1.6" transform="rotate(12 319 193)"/>
+    <path d="M 148 138 L 162 169 M 189 127 L 203 162 M 234 127 L 248 162 M 273 137 L 286 167"
+          stroke="#530F0C" stroke-width="7.2" stroke-linecap="round" opacity="0.44"/>
+    <path d="M 133 150 C 165 133, 232 131, 270 140" fill="none" stroke="#FFD6CB" stroke-width="5.8" stroke-linecap="round" opacity="0.58"/>
+    <ellipse cx="284" cy="148" rx="6" ry="3.2" fill="#FFE8E2" opacity="0.62" transform="rotate(16 284 148)"/>
+
+    <!-- CENTER "SAUSAGE" = TOASTED GOLDEN BREAD ROLL -->
+    <rect x="66" y="172" width="292" height="60" rx="30" fill="url(#bLog)" stroke="#7B400B" stroke-width="2.6"/>
+    <path d="M 96 182 C 150 176, 274 176, 328 182" fill="none" stroke="#FFF4CE" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/>
+    <path d="M 88 222 C 148 230, 276 230, 336 222" fill="none" stroke="#7A3C08" stroke-width="4" stroke-linecap="round" opacity="0.38"/>
+    <!-- Bread score slashes -->
+    <path d="M 124 177 C 130 191, 142 205, 146 219" fill="none" stroke="url(#bIn)" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M 126 180 C 132 193, 142 205, 145 216" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 182 176 C 188 191, 200 205, 204 220" fill="none" stroke="url(#bIn)" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M 184 179 C 190 193, 200 205, 203 217" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 240 176 C 246 191, 258 205, 262 220" fill="none" stroke="url(#bIn)" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M 242 179 C 248 193, 258 205, 261 217" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 294 178 C 300 191, 310 204, 314 218" fill="none" stroke="url(#bIn)" stroke-width="6.8" stroke-linecap="round"/>
+    <path d="M 296 181 C 301 192, 310 204, 313 215" fill="none" stroke="#9B5611" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+    <!-- Sesame seeds -->
+    <g fill="#FFF9E6" stroke="#B77B2C" stroke-width="0.7">
+      <ellipse cx="104" cy="192" rx="4.4" ry="2.1" transform="rotate(-24 104 192)"/>
+      <ellipse cx="158" cy="186" rx="4.1" ry="2" transform="rotate(18 158 186)"/>
+      <ellipse cx="166" cy="214" rx="4.2" ry="2" transform="rotate(-14 166 214)"/>
+      <ellipse cx="218" cy="184" rx="4.3" ry="2" transform="rotate(-22 218 184)"/>
+      <ellipse cx="224" cy="216" rx="4.1" ry="1.9" transform="rotate(20 224 216)"/>
+      <ellipse cx="276" cy="186" rx="4.1" ry="1.9" transform="rotate(12 276 186)"/>
+      <ellipse cx="282" cy="214" rx="4.3" ry="2" transform="rotate(-18 282 214)"/>
+      <ellipse cx="328" cy="199" rx="4" ry="1.9" transform="rotate(24 328 199)"/>
+      <ellipse cx="89" cy="210" rx="3.9" ry="1.8" transform="rotate(15 89 210)"/>
+    </g>
+    <!-- Mustard zigzag ribbon -->
+    <path d="M 86 206 C 105 190, 124 219, 145 204 C 166 189, 185 219, 206 204 C 227 189, 246 219, 267 204 C 288 189, 307 218, 329 202"
+          fill="none" stroke="#B77500" stroke-width="8.2" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 86 203 C 105 187, 124 216, 145 201 C 166 186, 185 216, 206 201 C 227 186, 246 216, 267 201 C 288 186, 307 215, 329 199"
+          fill="none" stroke="#FFE34D" stroke-width="6.2" stroke-linecap="round"/>
+    <path d="M 86 201.5 C 105 185.5, 124 214.5, 145 199.5 C 166 184.5, 185 214.5, 206 199.5 C 227 184.5, 246 214.5, 267 199.5 C 288 184.5, 307 213.5, 329 197.5"
+          fill="none" stroke="#FFF7B3" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+    <path d="M 118 225 C 154 235, 270 235, 306 225 C 302 236, 268 245, 212 245 C 156 245, 122 236, 118 225 Z"
+          fill="#CC3B31" opacity="0.45"/>
+  </g>
+
+  <!-- Pill badge under mascot + animated Fitts cursor clicking it -->
+  <rect x="96" y="346" width="232" height="30" rx="15" fill="#111827" stroke="#2D3B55" stroke-width="1.2"/>
+  <text x="212" y="365" text-anchor="middle" font-size="11.5" font-weight="600" class="mono" fill="#CBD5E1">
+    <tspan fill="#F06A52">sausage-bun</tspan> · <tspan fill="#F8C96B">bread-dog</tspan>
+  </text>
+  <circle class="clickRing" cx="308" cy="360" r="4" fill="none" stroke="#34D399" filter="url(#hGlow)"/>
+  <g filter="url(#hGlow)">
+    <path d="M 0 0 L 0 21 L 6 15 L 11 24 L 15 22 L 10 13 L 18 13 Z" fill="#F8FAFC" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round">
+      <animateMotion dur="4.5s" repeatCount="indefinite"
+        path="M 358 310 C 345 335, 328 345, 308 360 C 308 360, 308 360, 308 360 C 325 320, 350 285, 358 310"/>
+    </path>
+  </g>
+
+  <!-- RIGHT: Wordmark + tagline + animated Code Mode JS terminal + feature pills -->
+  <text x="434" y="96" font-size="56" font-weight="800" letter-spacing="-1.6" class="sans">
+    <tspan fill="#F06A52">dog</tspan><tspan fill="#F8C96B">hot</tspan><tspan fill="#F8FAFC">browser</tspan>
+  </text>
+  <!-- Version badge -->
+  <rect x="852" y="60" width="76" height="28" rx="14" fill="#172033" stroke="#34D399" stroke-width="1.2"/>
+  <text x="890" y="79" text-anchor="middle" font-size="13" font-weight="700" class="mono" fill="#34D399">v0.4.3</text>
+
+  <text x="436" y="132" font-size="18.5" fill="#94A3B8" font-weight="500" class="sans">
+    Lightweight persistent Chromium desktop for AI agents — flipped inside out.
+  </text>
+
+  <!-- Animated Code Mode JS terminal card -->
+  <rect x="434" y="158" width="722" height="174" rx="14" fill="#080C14" stroke="#223047" stroke-width="1.4"/>
+  <!-- Title bar -->
+  <path d="M 434 172 A 14 14 0 0 1 448 158 L 1142 158 A 14 14 0 0 1 1156 172 L 1156 196 L 434 196 Z" fill="#111827"/>
+  <circle cx="456" cy="177" r="5" fill="#EF4444"/>
+  <circle cx="474" cy="177" r="5" fill="#F59E0B"/>
+  <circle cx="492" cy="177" r="5" fill="#22C55E"/>
+  <text x="514" y="181" font-size="12" fill="#94A3B8" class="mono">doghot-run -  ·  Code Mode JS (1 turn)</text>
+  <!-- Live green status pill -->
+  <rect x="938" y="166" width="204" height="22" rx="11" fill="#0A2922" stroke="#10B981" stroke-width="1"/>
+  <circle class="dotPulse" cx="1126" cy="177" r="3.5" fill="#34D399"/>
+  <text x="952" y="181" font-size="11" font-weight="700" class="mono" fill="#6EE7B7">209k tok · 0 waits · X11</text>
+
+  <!-- Animated active-line highlight -->
+  <rect class="activeLine" x="444" y="206" width="702" height="22" rx="6" fill="#1D2B44" opacity="0.7"/>
+
+  <!-- Code lines -->
+  <g font-size="13.5" class="mono">
+    <text x="458" y="222"><tspan fill="#475569">1  </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">navigate</tspan><tspan fill="#CBD5E1">(</tspan><tspan fill="#86EFAC">"https://example.com"</tspan><tspan fill="#CBD5E1">);</tspan></text>
+    <text x="458" y="245"><tspan fill="#475569">2  </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">dismissPopups</tspan><tspan fill="#CBD5E1">();</tspan><tspan fill="#475569">  // multi-pass + Escape</tspan></text>
+    <text x="458" y="268"><tspan fill="#475569">3  </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">fill</tspan><tspan fill="#CBD5E1">({ role: </tspan><tspan fill="#86EFAC">"combobox"</tspan><tspan fill="#CBD5E1">, name: </tspan><tspan fill="#86EFAC">"Search"</tspan><tspan fill="#CBD5E1"> }, </tspan><tspan fill="#86EFAC">"query"</tspan><tspan fill="#CBD5E1">);</tspan></text>
+    <text x="458" y="291"><tspan fill="#475569">4  </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">click</tspan><tspan fill="#CBD5E1">({ role: </tspan><tspan fill="#86EFAC">"option"</tspan><tspan fill="#CBD5E1">, text: </tspan><tspan fill="#86EFAC">"Result"</tspan><tspan fill="#CBD5E1"> }, { followTab: </tspan><tspan fill="#F06A52">true</tspan><tspan fill="#CBD5E1"> });</tspan></text>
+    <text x="458" y="314"><tspan fill="#475569">5  </tspan><tspan fill="#C084FC">return</tspan><tspan fill="#CBD5E1"> { url: </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">url</tspan><tspan fill="#CBD5E1">(), md: </tspan><tspan fill="#F8C96B">doghot</tspan><tspan fill="#94A3B8">.</tspan><tspan fill="#7DD3FC">read</tspan><tspan fill="#CBD5E1">() };</tspan></text>
+    <rect class="caret" x="880" y="301" width="8" height="15" rx="1.5" fill="#34D399"/>
+  </g>
+
+  <!-- Feature pills row -->
+  <g class="sans" font-size="13" font-weight="600">
+    <rect x="434" y="352" width="156" height="32" rx="16" fill="#131C2E" stroke="#F06A52" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="452" cy="368" r="4" fill="#F06A52"/>
+    <text x="464" y="373" fill="#F1F5F9">Rust + Boa JS</text>
+
+    <rect x="606" y="352" width="174" height="32" rx="16" fill="#131C2E" stroke="#F8C96B" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="624" cy="368" r="4" fill="#F8C96B"/>
+    <text x="636" y="373" fill="#F1F5F9">Real X11 isTrusted</text>
+
+    <rect x="796" y="352" width="172" height="32" rx="16" fill="#131C2E" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="814" cy="368" r="4" fill="#34D399"/>
+    <text x="826" y="373" fill="#F1F5F9">~4 MiB Hibernated</text>
+
+    <rect x="984" y="352" width="172" height="32" rx="16" fill="#131C2E" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2"/>
+    <circle cx="1002" cy="368" r="4" fill="#38BDF8"/>
+    <text x="1014" y="373" fill="#F1F5F9">Blind Fernet Vault</text>
+  </g>
+</svg>
