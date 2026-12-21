@@ -25,6 +25,30 @@ pub(crate) fn human_auth_header(headers: &HeaderMap) -> Option<String> {
         })
 }
 
+pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
+        return headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("Bearer "));
+    };
+    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    origin
+        .split_once("://")
+        .is_some_and(|(scheme, authority)| {
+            matches!(scheme, "http" | "https")
+                && !authority.is_empty()
+                && !authority.contains('/')
+                && authority.eq_ignore_ascii_case(host)
+        })
+}
+
+fn origin_status(headers: &HeaderMap) -> Result<(), StatusCode> {
+    origin_allowed(headers).then_some(()).ok_or(StatusCode::FORBIDDEN)
+}
+
 pub(super) fn human_cookie_response(headers: &HeaderMap, tokens: &Tokens, body: Value) -> Response {
     let auth = human_auth_header(headers);
     match tokens.authorize_human(auth.as_deref()) {
@@ -33,17 +57,15 @@ pub(super) fn human_cookie_response(headers: &HeaderMap, tokens: &Tokens, body: 
         Err(_) => return StatusCode::UNAUTHORIZED.into_response(),
     }
     let mut response = Json(body).into_response();
-    if !tokens.human_open() {
-        let token = auth
-            .as_deref()
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .unwrap_or("");
-        if !token.is_empty() {
-            if let Ok(cookie) =
-                format!("doghot_human={token}; HttpOnly; SameSite=Strict; Path=/").parse()
-            {
-                response.headers_mut().insert(header::SET_COOKIE, cookie);
-            }
+    let token = auth
+        .as_deref()
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if !token.is_empty() {
+        if let Ok(cookie) =
+            format!("doghot_human={token}; HttpOnly; SameSite=Strict; Path=/").parse()
+        {
+            response.headers_mut().insert(header::SET_COOKIE, cookie);
         }
     }
     response
@@ -54,6 +76,9 @@ pub(in crate::service) async fn vnc_handler(
     headers: HeaderMap,
     websocket: WebSocketUpgrade,
 ) -> impl IntoResponse {
+    if let Err(status) = origin_status(&headers) {
+        return status.into_response();
+    }
     let auth = human_auth_header(&headers);
     match state.tokens.authorize_human(auth.as_deref()) {
         Ok(()) => {
@@ -78,6 +103,9 @@ pub(in crate::service) async fn watch_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    if let Err(status) = origin_status(&headers) {
+        return status.into_response();
+    }
     human_cookie_response(&headers, &state.tokens, json!({"watching": true}))
 }
 
@@ -85,6 +113,9 @@ pub(in crate::service) async fn control_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    if let Err(status) = origin_status(&headers) {
+        return status.into_response();
+    }
     let auth = human_auth_header(&headers);
     match state.tokens.authorize_human(auth.as_deref()) {
         Ok(()) => {}
@@ -103,6 +134,9 @@ pub(in crate::service) async fn release_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    if let Err(status) = origin_status(&headers) {
+        return status.into_response();
+    }
     let auth = human_auth_header(&headers);
     match state.tokens.authorize_human(auth.as_deref()) {
         Ok(()) => {}
@@ -127,7 +161,8 @@ pub(super) fn tool_error_result(id: Value, error: String) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::tool_error_result;
+    use super::{origin_status, tool_error_result};
+    use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
     use serde_json::json;
 
     #[test]
@@ -136,5 +171,13 @@ mod tests {
         assert_eq!(response["id"], 7);
         assert_eq!(response["result"]["isError"], true);
         assert_eq!(response["result"]["content"][0]["text"], "failed");
+    }
+
+    #[test]
+    fn rejects_cross_origin_requests() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("127.0.0.1:7300"));
+        headers.insert(header::ORIGIN, HeaderValue::from_static("https://evil.test"));
+        assert_eq!(origin_status(&headers), Err(StatusCode::FORBIDDEN));
     }
 }
