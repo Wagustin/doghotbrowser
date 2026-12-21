@@ -113,6 +113,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         .route("/query", post(guard_http::query_handler))
         .route("/execute", post(guard_http::execute_handler))
         .route("/approve", post(guard_http::approve_handler))
+        .route("/approvals", get(guard_http::approvals_handler))
         .route("/deny", post(guard_http::deny_handler))
         .route("/audit", get(guard_http::audit_handler))
         .route("/reset", post(guard_http::reset_handler))

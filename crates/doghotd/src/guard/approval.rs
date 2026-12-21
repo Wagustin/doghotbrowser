@@ -3,7 +3,6 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicU64, Ordering},
         Mutex,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -23,7 +22,6 @@ pub struct ApprovalGate {
     guard_actions: Vec<String>,
     guard_domains: Vec<String>,
     ttl: Duration,
-    next_id: AtomicU64,
     pending: Mutex<HashMap<String, (PendingApproval, oneshot::Sender<bool>)>>,
 }
 
@@ -38,27 +36,25 @@ impl ApprovalGate {
             guard_actions: parse_csv("DOGHOT_GUARD_ACTIONS"),
             guard_domains: parse_csv("DOGHOT_GUARD_DOMAINS"),
             ttl: Duration::from_secs(ttl_secs),
-            next_id: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
         let lower_label = label.to_ascii_lowercase();
-        let lower_origin = origin.to_ascii_lowercase();
+        let host = url::Url::parse(origin).ok().and_then(|url| url.host_str().map(str::to_owned));
         let action_hit = self
             .guard_actions
             .iter()
             .any(|kw| lower_label.contains(kw.as_str()));
-        let domain_hit = self
-            .guard_domains
-            .iter()
-            .any(|d| lower_origin.contains(d.as_str()));
+        let domain_hit = host.is_some_and(|host| self.guard_domains.iter().any(|domain| {
+            super::net::host_matches(&host.to_ascii_lowercase(), domain)
+        }));
         action_hit || domain_hit
     }
 
     pub async fn request(&self, action: &str, origin: &str, detail: &str) -> Result<(), String> {
-        let id = format!("apr-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        let id = random_id()?;
         let (tx, rx) = oneshot::channel();
         let entry = PendingApproval {
             id: id.clone(),
@@ -115,6 +111,19 @@ fn parse_csv(name: &str) -> Vec<String> {
         .collect()
 }
 
+fn random_id() -> Result<String, String> {
+    let mut bytes = [0_u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut bytes))
+        .map_err(|_| "approval_id_generation_failed".to_owned())?;
+    let mut id = String::with_capacity(32);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        write!(&mut id, "{byte:02x}").map_err(|_| "approval_id_generation_failed")?;
+    }
+    Ok(id)
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -133,7 +142,6 @@ mod tests {
             guard_actions: vec!["eliminar".into()],
             guard_domains: vec!["banco.test".into()],
             ttl: Duration::from_millis(80),
-            next_id: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
         });
         assert!(gate.needs_click_approval("https://example.com", "Eliminar cuenta"));
@@ -158,5 +166,27 @@ mod tests {
 
         let timed = gate.request("click", "https://x.test", "Eliminar").await;
         assert_eq!(timed.unwrap_err(), "approval_timed_out");
+    }
+
+    #[test]
+    fn domain_matching_uses_host_boundaries() {
+        let gate = ApprovalGate {
+            guard_actions: vec![],
+            guard_domains: vec!["example.com".into()],
+            ttl: Duration::from_secs(1),
+            pending: Mutex::new(HashMap::new()),
+        };
+        assert!(gate.needs_click_approval("https://shop.example.com/path", "Search"));
+        assert!(!gate.needs_click_approval("https://notexample.com", "Search"));
+        assert!(!gate.needs_click_approval("https://example.com.evil.test", "Search"));
+    }
+
+    #[test]
+    fn approval_ids_are_random_128_bit_hex() {
+        let first = random_id().unwrap();
+        let second = random_id().unwrap();
+        assert_eq!(first.len(), 32);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, second);
     }
 }

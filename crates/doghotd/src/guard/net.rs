@@ -114,7 +114,7 @@ fn is_restricted_host(host: &str) -> bool {
     }
 }
 
-fn host_matches(host: &str, domain: &str) -> bool {
+pub(super) fn host_matches(host: &str, domain: &str) -> bool {
     host == domain
         || host
             .strip_suffix(domain)
