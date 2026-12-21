@@ -1,7 +1,6 @@
 use crate::{random::random, KeyEvent, Pace};
 
 /// Plans text at the requested words-per-minute; non-ASCII characters are preserved.
-/// Key onsets follow the requested cadence, so holds may overlap at high speeds.
 pub fn typing_plan(text: &str, wpm: u32, seed: u64) -> Vec<KeyEvent> {
     let mut rng = seed.max(1);
     let median = 60_000.0 / (wpm.max(1) as f32 * 5.0);
@@ -16,12 +15,13 @@ pub fn typing_plan(text: &str, wpm: u32, seed: u64) -> Vec<KeyEvent> {
             } else {
                 1.0
             };
+            now += (median * jitter * punctuation).round() as u32;
             let event = KeyEvent {
                 ch,
                 down_ms: now,
                 hold_ms: 70 + (random(&mut rng) * 51.0) as u32,
             };
-            now += (median * jitter * punctuation).round() as u32;
+            now += event.hold_ms;
             event
         })
         .collect()
