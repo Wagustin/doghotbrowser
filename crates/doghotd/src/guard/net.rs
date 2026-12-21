@@ -1,5 +1,5 @@
 //! Network destination policy (Anti-SSRF + optional domain allow/block lists).
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 #[derive(Clone, Debug, Default)]
 pub struct NetPolicy {
@@ -84,6 +84,50 @@ fn extract_host(after_scheme: &str) -> Option<String> {
     (!lower.is_empty()).then_some(lower)
 }
 
+/// Reads IPv4 the way browsers do (`inet_aton`): one to four parts, decimal, octal or hex,
+/// where the last part fills every remaining byte, so `127.1` is `127.0.0.1`.
+fn parse_loose_ipv4(host: &str) -> Option<Ipv4Addr> {
+    let parts: Vec<&str> = host.strip_suffix('.').unwrap_or(host).split('.').collect();
+    if parts.len() > 4 {
+        return None;
+    }
+    let numbers = parts
+        .iter()
+        .map(|part| {
+            let (digits, radix) = if let Some(hex) = part.strip_prefix("0x") {
+                (hex, 16)
+            } else if part.len() > 1 && part.starts_with('0') {
+                (&part[1..], 8)
+            } else {
+                (*part, 10)
+            };
+            u32::from_str_radix(digits, radix).ok()
+        })
+        .collect::<Option<Vec<u32>>>()?;
+    let (last, head) = numbers.split_last()?;
+    let last_bits = 8 * (4 - head.len() as u32);
+    if head.iter().any(|&n| n > 255) || u64::from(*last) >= 1_u64 << last_bits {
+        return None;
+    }
+    let mut value = *last;
+    for (index, &n) in head.iter().enumerate() {
+        value |= n << (24 - 8 * index);
+    }
+    Some(Ipv4Addr::from(value))
+}
+
+fn is_restricted_ipv4(v4: Ipv4Addr) -> bool {
+    let [first, second, ..] = v4.octets();
+    v4.is_loopback()
+        || v4.is_private()
+        || v4.is_link_local()
+        || v4.is_unspecified()
+        || v4.is_broadcast()
+        || v4.is_documentation()
+        // Carrier-grade NAT, also used by VPN overlays.
+        || (first == 100 && (64..128).contains(&second))
+}
+
 fn is_restricted_host(host: &str) -> bool {
     if host == "localhost"
         || host.ends_with(".localhost")
@@ -92,25 +136,22 @@ fn is_restricted_host(host: &str) -> bool {
     {
         return true;
     }
-    let Ok(ip) = host.parse::<IpAddr>() else {
-        return false;
-    };
-    match ip {
-        IpAddr::V4(v4) => {
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_documentation()
-        }
-        IpAddr::V6(v6) => {
+    if let Some(v4) = parse_loose_ipv4(host) {
+        return is_restricted_ipv4(v4);
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => is_restricted_ipv4(v4),
+        Ok(IpAddr::V6(v6)) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_restricted_ipv4(v4);
+            }
             let seg0 = v6.segments()[0];
             v6.is_loopback()
                 || v6.is_unspecified()
                 || (seg0 & 0xfe00) == 0xfc00
                 || (seg0 & 0xffc0) == 0xfe80
         }
+        Err(_) => false,
     }
 }
 
@@ -138,10 +179,18 @@ mod tests {
             "http://[::1]:7300/",
             "javascript:alert(1)",
             "chrome://settings",
+            "http://127.1/",
+            "http://0x7f.1/",
+            "http://0177.0.0.1/",
+            "http://2130706433/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://100.100.1.1/",
         ] {
             assert!(p.check_url(bad).is_err(), "expected block for {bad}");
         }
         assert!(p.check_url("https://perdata.site").is_ok());
+        assert!(p.check_url("http://8.8.8.8/").is_ok());
+        assert!(p.check_url("http://100.200.1.1/").is_ok());
         assert!(p.check_url("about:blank").is_ok());
         assert!(p.check_url("data:text/html,<h1>ok</h1>").is_ok());
     }

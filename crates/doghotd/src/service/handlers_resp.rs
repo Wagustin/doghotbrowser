@@ -43,7 +43,7 @@ pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {
     })
 }
 
-fn origin_status(headers: &HeaderMap) -> Result<(), StatusCode> {
+pub(crate) fn origin_status(headers: &HeaderMap) -> Result<(), StatusCode> {
     origin_allowed(headers)
         .then_some(())
         .ok_or(StatusCode::FORBIDDEN)

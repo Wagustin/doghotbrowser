@@ -16,6 +16,7 @@ use axum::{
     Router,
 };
 use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
+use serde_json::json;
 use std::{
     error::Error,
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -100,6 +101,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     health.cdp_pipe_connected.store(true, Ordering::Relaxed);
     health.chromium_pid.store(pid as i32, Ordering::Relaxed);
     let term_health = health.clone();
+    let handle_clone = handle.clone();
     tokio::spawn(async move {
         use tokio::signal::unix::{signal, SignalKind};
         let Ok(mut term) = signal(SignalKind::terminate()) else {
@@ -108,9 +110,14 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         term.recv().await;
         let pid = term_health.chromium_pid.load(Ordering::Relaxed);
         if pid > 0 {
-            // SAFETY: pid is our Chromium child; SIGTERM makes it flush cookies to disk.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            // A regular quit writes cookies and session data to disk; a signal may not.
+            let cdp = handle_clone.read().await.cdp.clone();
+            let _ = cdp.call(None, "Browser.close", json!({})).await;
+            if !exited_within(pid, 50).await {
+                // SAFETY: pid is our Chromium child.
+                unsafe { libc::kill(pid, libc::SIGTERM) };
+                exited_within(pid, 20).await;
+            }
         }
         std::process::exit(0);
     });
@@ -177,4 +184,19 @@ pub(super) fn validate_tokens(
         return Err("agent and human tokens must be distinct and at least 32 characters".into());
     }
     Ok(())
+}
+
+/// Polls every 100 ms until the process is gone or a zombie.
+async fn exited_within(pid: i32, polls: u32) -> bool {
+    for _ in 0..polls {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        let running = stat
+            .rsplit_once(')')
+            .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'));
+        if !running {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    false
 }

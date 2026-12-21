@@ -12,6 +12,7 @@
   "AIModeSettings": 1,
   "BuiltInAIAPIsEnabled": false,
   "URLBlocklist": [
+    "169.254.169.254",
     "doubleclick.net",
     "googlesyndication.com",
     "googleadservices.com",
