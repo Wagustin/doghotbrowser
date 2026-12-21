@@ -30,16 +30,36 @@ impl ScriptBridge {
 pub fn run_worker() -> Result<(), String> {
     // SAFETY: this runs before Boa is initialized in the isolated child process.
     unsafe {
-        let mem = libc::rlimit { rlim_cur: 256 * 1024 * 1024, rlim_max: 256 * 1024 * 1024 };
-        if libc::setrlimit(libc::RLIMIT_AS, &mem) != 0 { return Err("cannot set JS memory limit".into()); }
-        let secs = std::env::var("DOGHOT_WORKER_CPU_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
-        let cpu = libc::rlimit { rlim_cur: secs, rlim_max: secs.saturating_add(1) };
-        if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 { return Err("cannot set JS CPU limit".into()); }
+        let mem = libc::rlimit {
+            rlim_cur: 256 * 1024 * 1024,
+            rlim_max: 256 * 1024 * 1024,
+        };
+        if libc::setrlimit(libc::RLIMIT_AS, &mem) != 0 {
+            return Err("cannot set JS memory limit".into());
+        }
+        let secs = std::env::var("DOGHOT_WORKER_CPU_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60);
+        let cpu = libc::rlimit {
+            rlim_cur: secs,
+            rlim_max: secs.saturating_add(1),
+        };
+        if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 {
+            return Err("cannot set JS CPU limit".into());
+        }
     }
     let mut input = String::new();
-    BufReader::new(std::io::stdin()).read_line(&mut input).map_err(|e| e.to_string())?;
+    BufReader::new(std::io::stdin())
+        .read_line(&mut input)
+        .map_err(|e| e.to_string())?;
     let req: Value = serde_json::from_str(&input).map_err(|e| e.to_string())?;
-    let bridge = ScriptBridge { worker_io: Some(Arc::new(std::sync::Mutex::new((BufReader::new(std::io::stdin()), std::io::stdout())))) };
+    let bridge = ScriptBridge {
+        worker_io: Some(Arc::new(std::sync::Mutex::new((
+            BufReader::new(std::io::stdin()),
+            std::io::stdout(),
+        )))),
+    };
     let result = super::js::eval_sync(bridge, req["code"].as_str().unwrap_or(""));
     serde_json::to_writer(std::io::stdout(), &result).map_err(|e| e.to_string())?;
     println!();
