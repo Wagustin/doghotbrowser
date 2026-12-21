@@ -10,8 +10,8 @@ use crate::{
 };
 use doghot_human::Pace;
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Instant};
-use tokio::sync::{mpsc, oneshot};
+use std::{io::{BufRead, BufReader, Write}, process::Stdio, sync::{Arc, OnceLock}, time::Instant};
+use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader}, process::Command, sync::Semaphore};
 
 pub const READ_ONLY_TOOLS: &[&str] = &[
     "view",
@@ -42,84 +42,89 @@ pub struct BridgeEnv {
     pub rfb: RfbHub,
 }
 
-struct ToolReq {
-    tool: String,
-    args: Value,
-    reply: oneshot::Sender<Result<String, String>>,
-}
-
 #[derive(Clone)]
 pub struct ScriptBridge {
-    tx: mpsc::Sender<ToolReq>,
+    worker_io: Option<Arc<std::sync::Mutex<(BufReader<std::io::Stdin>, std::io::Stdout)>>>,
 }
 
 impl ScriptBridge {
     #[cfg(test)]
     pub fn noop() -> Self {
-        let (tx, _rx) = mpsc::channel(1);
-        Self { tx }
+        Self { worker_io: None }
     }
 
     pub fn call(&self, tool: &str, args: Value) -> Result<String, String> {
-        let (reply_tx, reply_rx) = oneshot::channel();
-        self.tx
-            .blocking_send(ToolReq {
-                tool: tool.to_owned(),
-                args,
-                reply: reply_tx,
-            })
-            .map_err(|_| "script aborted or timed out".to_owned())?;
-        reply_rx
-            .blocking_recv()
-            .map_err(|_| "script aborted or timed out".to_owned())?
+        if let Some(io) = &self.worker_io {
+            let mut io = io.lock().map_err(|_| "worker bridge unavailable")?;
+            serde_json::to_writer(&mut io.1, &json!({"tool":tool,"args":args})).map_err(|e| e.to_string())?;
+            io.1.write_all(b"\n").map_err(|e| e.to_string())?;
+            io.1.flush().map_err(|e| e.to_string())?;
+            let mut line = String::new();
+            io.0.read_line(&mut line).map_err(|e| e.to_string())?;
+            return serde_json::from_str::<Result<String, String>>(&line).map_err(|e| e.to_string())?;
+        }
+        Err("bridge unavailable".to_owned())
     }
+}
+
+pub fn run_worker() -> Result<(), String> {
+    // SAFETY: this runs before Boa is initialized in the isolated child process.
+    unsafe {
+        let mem = libc::rlimit { rlim_cur: 256 * 1024 * 1024, rlim_max: 256 * 1024 * 1024 };
+        if libc::setrlimit(libc::RLIMIT_AS, &mem) != 0 { return Err("cannot set JS memory limit".into()); }
+        let secs = std::env::var("DOGHOT_WORKER_CPU_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+        let cpu = libc::rlimit { rlim_cur: secs, rlim_max: secs.saturating_add(1) };
+        if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 { return Err("cannot set JS CPU limit".into()); }
+    }
+    let mut input = String::new();
+    BufReader::new(std::io::stdin()).read_line(&mut input).map_err(|e| e.to_string())?;
+    let req: Value = serde_json::from_str(&input).map_err(|e| e.to_string())?;
+    let bridge = ScriptBridge { worker_io: Some(Arc::new(std::sync::Mutex::new((BufReader::new(std::io::stdin()), std::io::stdout())))) };
+    let result = super::js::eval_sync(bridge, req["code"].as_str().unwrap_or(""));
+    serde_json::to_writer(std::io::stdout(), &result).map_err(|e| e.to_string())?;
+    println!();
+    Ok(())
 }
 
 pub async fn run_with_bridge(
     env: BridgeEnv,
     read_only_only: bool,
     limits: ScriptLimits,
-    runner: impl FnOnce(ScriptBridge, usize) -> Result<String, String> + Send + 'static,
+    code: String,
 ) -> Result<String, String> {
-    let (tx, mut rx) = mpsc::channel::<ToolReq>(8);
-    let bridge = ScriptBridge { tx };
-    let max_out = limits.max_output_bytes;
-    let handle = tokio::task::spawn_blocking(move || runner(bridge, max_out));
-    let serve = async move {
-        let mut count = 0usize;
-        while let Some(req) = rx.recv().await {
-            count += 1;
-            let res = if env.rfb.is_human_active() {
-                Err("human_in_control".to_owned())
-            } else if count > limits.max_calls {
-                Err(format!("exceeded max {} tool calls", limits.max_calls))
-            } else if read_only_only && !READ_ONLY_TOOLS.contains(&req.tool.as_str()) {
-                Err(format!(
-                    "tool '{}' is not read-only; use execute instead",
-                    req.tool
-                ))
-            } else {
-                dispatch_internal(&env, &req.tool, &req.args).await
-            };
-            let _ = req.reply.send(res);
-        }
-    };
-    tokio::pin!(handle);
-    tokio::pin!(serve);
+    static SLOT: OnceLock<Arc<Semaphore>> = OnceLock::new();
+    let _permit = SLOT.get_or_init(|| Arc::new(Semaphore::new(1))).clone().acquire_owned().await.map_err(|e| e.to_string())?;
+    let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
+        .arg("js-worker").env("DOGHOT_WORKER_CPU_SECS", limits.timeout.as_secs().saturating_add(1).to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn().map_err(|e| e.to_string())?;
+    let mut stdin = child.stdin.take().ok_or("worker stdin unavailable")?;
+    let stdout = child.stdout.take().ok_or("worker stdout unavailable")?;
+    stdin.write_all(serde_json::to_string(&json!({"code": code})).map_err(|e| e.to_string())?.as_bytes()).await.map_err(|e| e.to_string())?;
+    stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
+    let mut stdout = AsyncBufReader::new(stdout);
+    let mut count = 0usize;
     let result = tokio::time::timeout(limits.timeout, async {
-        tokio::select! {
-            () = &mut serve => handle.await,
-            out = &mut handle => out,
+        loop {
+            let mut line = String::new();
+            stdout.read_line(&mut line).await.map_err(|e| e.to_string())?;
+            if line.is_empty() { return Err("JS worker exited".to_owned()); }
+            let msg: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            if let Some(tool) = msg["tool"].as_str() {
+                count += 1;
+                let args = msg.get("args").cloned().unwrap_or(Value::Null);
+                let res = if count > limits.max_calls { Err(format!("exceeded max {} tool calls", limits.max_calls)) } else if env.rfb.is_human_active() { Err("human_in_control".into()) } else if read_only_only && !READ_ONLY_TOOLS.contains(&tool) { Err("tool is not read-only".into()) } else { dispatch_internal(&env, tool, &args).await };
+                stdin.write_all(serde_json::to_string(&res).map_err(|e| e.to_string())?.as_bytes()).await.map_err(|e| e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
+            } else {
+                let result: Result<String, String> = serde_json::from_value(msg).map_err(|e| e.to_string())?;
+                let _ = child.wait().await;
+                return result;
+            }
         }
-    })
-    .await;
+    }).await;
     match result {
         Ok(Ok(inner)) => inner.map(|s| cap_bytes(s, limits.max_output_bytes)),
-        Ok(Err(e)) => Err(format!("script thread failed: {e}")),
-        Err(_) => Err(format!(
-            "script timed out after {}s",
-            limits.timeout.as_secs()
-        )),
+        Ok(Err(e)) => Err(format!("script worker failed: {e}")),
+        Err(_) => { let _ = child.kill().await; let _ = child.wait().await; Err(format!("script timed out after {}s", limits.timeout.as_secs())) },
     }
 }
 

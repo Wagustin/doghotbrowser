@@ -47,6 +47,12 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("js-worker") => {
+            if let Err(error) = code::bridge::run_worker() {
+                eprintln!("doghot js-worker: {error}");
+                std::process::exit(1);
+            }
+        }
         Some("--version") => println!("doghot {}", env!("CARGO_PKG_VERSION")),
         _ => {
             eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot healthz | doghot --version");
