@@ -176,7 +176,11 @@ async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) 
         )
         .await
         .ok()
-        .and_then(|tree| tree["nodes"][0]["name"]["value"].as_str().map(str::to_owned))
+        .and_then(|tree| {
+            tree["nodes"][0]["name"]["value"]
+                .as_str()
+                .map(str::to_owned)
+        })
         .unwrap_or_default();
     Some(format!("{tag} {name:?}"))
 }

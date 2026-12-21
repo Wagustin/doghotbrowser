@@ -135,7 +135,10 @@ pub(crate) async fn run_single(
             .map(ActionOutput::Text),
         "scroll" | "type" => {
             // A newline in typed text submits forms exactly like the Enter key.
-            if args["text"].as_str().is_some_and(|t| t.contains(['\n', '\r'])) {
+            if args["text"]
+                .as_str()
+                .is_some_and(|t| t.contains(['\n', '\r']))
+            {
                 input::approve_enter(cdp, ctx.browser, ctx.guard, "Return").await?;
             }
             input::scroll_and_type(display, pace, name, args)

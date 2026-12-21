@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: Comma-separated e2e phases (core, recovery, mcp, vnc)
+        description: Comma-separated e2e phases (core, recovery, mcp, vnc, offscreen, vault, popup, frames)
         required: false
-        default: core,recovery,mcp,vnc
+        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames
   push:
     branches: [main]
 permissions:
