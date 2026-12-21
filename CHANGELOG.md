@@ -1,0 +1,51 @@
+# Changelog
+
+## 0.5.3 — 2026-12-21
+
+- The view now includes same-process frames; coordinate clicks are labelled with the accessible name.
+- Activating a popup no longer closes the tab that opened it.
+- Enter approval covers Return, keypad Enter and typed newlines.
+- Credential fill refuses targets inside frames.
+- New end-to-end phases (vault, popup, frames) run by default.
+
+## 0.5.2 — 2026-12-21
+
+- `DOGHOT_VAULT_HERMES_ITEMS=*` allows every item in a Hermes vault.
+- New `scripts/doghot-guardar`: store a login in the Hermes vault from stdin.
+
+## 0.5.1 — 2026-12-21
+
+- Secrets fill fixed: the named target is clicked and verified under the pointer before any key is sent.
+- Credential error messages stay scrubbed in fill results.
+- Coordinate hit testing fixed; Chromium flushes on SIGTERM.
+
+## 0.5.0 — 2026-12-21
+
+Covers all work since v0.1.0; the 0.2–0.4.3 iterations were not tagged separately.
+
+Security:
+
+- Origin-locked secrets vault (`secrets` tool) with TOTP and password masking; fill boundaries hardened and credential errors scrubbed.
+- Tokens are required: agent and human tokens must be distinct and at least 32 characters; admin endpoints check request origins.
+- Approval gate for guarded actions and domains, visible to the human only.
+- JavaScript execution isolated in a worker process with CPU and memory rlimits.
+- Navigation guard fixes: approval domain parsing, coordinate approval labels.
+- Secret scanning in CI.
+
+Code Mode:
+
+- JavaScript Code Mode on an embedded Boa engine (`searchTools`, `query`, `execute`) alongside the classic tools.
+- Recipes (`doghot.recipes.save`/`run`), semantic locators, auto-wait, action effects and `read()` as Markdown.
+- Offscreen scrolling for clicks outside the viewport.
+
+Browser, view and runtime:
+
+- View upgrades: article read, grouped multi-tables, vignette recovery, multi-pass popup dismissal, page-scope find, auto-hydration.
+- Hibernation is blocked while requests are active; RAM budgets enforced across rest phases.
+- Custom seccomp profile validated by the CI image test matrix.
+- Native Hermes Fernet vault reader.
+- `doghot-run` CLI for the Code Mode HTTP endpoints.
+
+Docs and identity:
+
+- README and SVGs rewritten in a plain editorial style with corrected claims; new mark and benchmark results.
