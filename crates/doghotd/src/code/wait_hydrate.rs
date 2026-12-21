@@ -20,6 +20,14 @@ pub(crate) fn is_hydrated(view: &View) -> bool {
     text_chars >= 60
 }
 
+/// Two consecutive captures that do not change on a real page mean the DOM has settled.
+fn is_stable(prev: &View, cur: &View) -> bool {
+    if cur.url.is_empty() || cur.url == "about:blank" {
+        return false;
+    }
+    prev.url == cur.url && prev.elements.len() == cur.elements.len() && prev.text == cur.text
+}
+
 pub(crate) async fn capture_hydrated(
     cache: &ViewCache,
     cdp: &CdpClient,
@@ -34,6 +42,7 @@ pub(crate) async fn capture_hydrated(
     }
     let cap_ms = timeout_ms.clamp(500, 3_500);
     let deadline = Instant::now() + Duration::from_millis(cap_ms);
+    let mut prev = view.clone();
     loop {
         let rem = deadline.saturating_duration_since(Instant::now());
         if rem.is_zero() {
@@ -48,6 +57,10 @@ pub(crate) async fn capture_hydrated(
             }
             break;
         }
+        if is_stable(&prev, &view) {
+            break;
+        }
+        prev = view.clone();
     }
     cache.store(view.clone()).await;
     Ok(view)
@@ -154,5 +167,20 @@ mod tests {
             0,
             "Texto principal suficientemente largo para considerarse ya hidratado."
         )));
+    }
+
+    #[test]
+    fn matching_captures_settle_small_pages() {
+        let a = mk_view("https://example.com/login", "Login", 2, "User");
+        let b = mk_view("https://example.com/login", "Login", 2, "User");
+        assert!(is_stable(&a, &b));
+        let grown = mk_view("https://example.com/login", "Login", 3, "User");
+        assert!(!is_stable(&a, &grown));
+        let retyped = mk_view("https://example.com/login", "Login", 2, "Pass");
+        assert!(!is_stable(&a, &retyped));
+        let moved = mk_view("https://example.com/404", "Login", 2, "User");
+        assert!(!is_stable(&a, &moved));
+        let blank = mk_view("about:blank", "", 0, "");
+        assert!(!is_stable(&blank, &blank));
     }
 }
