@@ -21,7 +21,7 @@ pub(super) async fn handle_secrets(
             if !valid_field(field) {
                 return Err("unsupported credential field".into());
             }
-            let current_url = active_tab_url(cdp).await?;
+            let current_url = active_tab_url(ctx).await?;
             let (meta, secret) = vault.resolve(id, field)?;
             guard.scrub.register(&secret);
             if !valid_fill_origins(&meta.origins) {
@@ -40,7 +40,7 @@ pub(super) async fn handle_secrets(
                     .request("secrets.fill", &origin, &format!("Fill {field} for '{id}'"))
                     .await?;
             }
-            let after_approval = active_tab_url(cdp).await?;
+            let after_approval = active_tab_url(ctx).await?;
             if !origin_allowed(&after_approval, &meta.origins) {
                 return Err("origin changed while approval was pending".into());
             }
@@ -58,7 +58,7 @@ pub(super) async fn handle_secrets(
             check_target(cdp, ctx.session, x, y, field)
                 .await
                 .map_err(|e| guard.scrub.scrub(&e))?;
-            if !origin_allowed(&active_tab_url(cdp).await?, &meta.origins) {
+            if !origin_allowed(&active_tab_url(ctx).await?, &meta.origins) {
                 return Err("origin changed while filling".into());
             }
             super::keyboard::clear_focused(display, ctx.pace).await?;
@@ -82,24 +82,26 @@ async fn check_target(
     field: &str,
 ) -> Result<(), String> {
     let err = || "credential target cannot be verified".to_owned();
-    let hit = cdp
+    let (backend, node) = super::input::hit_node(cdp, session, x, y)
+        .await
+        .ok_or_else(err)?;
+    // The keys go to the focused element, so the checked node must be the one holding focus.
+    let tree = cdp
         .call(
             Some(session),
-            "DOM.getNodeForLocation",
-            json!({"x": x, "y": y, "includeUserAgentShadowDOM": false}),
+            "Accessibility.getPartialAXTree",
+            json!({"backendNodeId": backend, "fetchRelatives": false}),
         )
         .await
         .map_err(|_| err())?;
-    let params = match (hit["backendNodeId"].as_i64(), hit["nodeId"].as_i64()) {
-        (Some(b), _) => json!({"backendNodeId": b}),
-        (None, Some(n)) => json!({"nodeId": n}),
-        _ => return Err(err()),
-    };
-    let node = cdp
-        .call(Some(session), "DOM.describeNode", params)
-        .await
-        .map_err(|_| err())?;
-    let node = &node["node"];
+    let focused = tree["nodes"][0]["properties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|p| p["name"] == "focused" && p["value"]["value"] == true);
+    if !focused {
+        return Err(err());
+    }
     let tag = node["nodeName"].as_str().unwrap_or("").to_ascii_lowercase();
     let attrs: Vec<&str> = node["attributes"]
         .as_array()
@@ -134,22 +136,18 @@ fn valid_field(field: &str) -> bool {
     matches!(field, "password" | "username" | "totp" | "email" | "phone")
 }
 
-async fn active_tab_url(cdp: &doghot_cdp::CdpClient) -> Result<String, String> {
-    let result = cdp
+async fn active_tab_url(ctx: &super::ActionCtx<'_>) -> Result<String, String> {
+    let target_id = ctx.browser.read().await.target_id.clone();
+    let result = ctx
+        .cdp
         .call(None, "Target.getTargets", json!({}))
         .await
         .map_err(|e| e.to_string())?;
-    let pages: Vec<&Value> = result["targetInfos"]
+    let target = result["targetInfos"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|t| t["type"] == "page")
-        .collect();
-    let target = pages
-        .iter()
-        .copied()
-        .find(|t| t["attached"].as_bool() == Some(true))
-        .or_else(|| pages.first().copied())
+        .find(|t| t["targetId"] == target_id)
         .ok_or("no active browser tab")?;
     Ok(target["url"].as_str().unwrap_or("").to_owned())
 }

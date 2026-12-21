@@ -89,7 +89,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "secrets.fill",
-        "// [write] Origin-locked blind fill (may trigger human approval)\ndoghot.secrets.fill(id: string, field?: \"username\" | \"password\" | \"totp\"): string;",
+        "// [write] Origin-locked blind fill (may trigger human approval)\ndoghot.secrets.fill(id: string, field: \"username\" | \"password\" | \"totp\", target: string): string; // target is the #id of the input in the current view",
     ),
     (
         "rest.answer",

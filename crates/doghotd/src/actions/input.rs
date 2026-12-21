@@ -130,22 +130,42 @@ async fn active_origin(
         .and_then(|url| crate::vault::canonical_origin(&url))
         .unwrap_or_else(|| "unknown".into())
 }
-async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
-    let params = serde_json::json!({"x":x,"y":y,"includeUserAgentShadowDOM":false});
-    let node = cdp
+/// Describes the DOM node under a screen point. CDP takes viewport CSS pixels, not screen pixels.
+pub(super) async fn hit_node(
+    cdp: &doghot_cdp::CdpClient,
+    session: &str,
+    x: i32,
+    y: i32,
+) -> Option<(i64, Value)> {
+    let empty = serde_json::json!({});
+    let window = cdp
+        .call(Some(session), "Browser.getWindowForTarget", empty.clone())
+        .await
+        .ok()?;
+    let metrics = cdp
+        .call(Some(session), "Page.getLayoutMetrics", empty)
+        .await
+        .ok()?;
+    let (cx, cy) = doghot_view::screen_to_css(&window, &metrics, x, y);
+    let params = serde_json::json!({"x":cx,"y":cy,"includeUserAgentShadowDOM":false});
+    let hit = cdp
         .call(Some(session), "DOM.getNodeForLocation", params)
         .await
         .ok()?;
-    let id = node["nodeId"].as_i64()?;
-    let node = cdp
+    let backend = hit["backendNodeId"].as_i64()?;
+    let mut node = cdp
         .call(
             Some(session),
             "DOM.describeNode",
-            serde_json::json!({"nodeId":id}),
+            serde_json::json!({"backendNodeId":backend}),
         )
         .await
         .ok()?;
-    Some(node["node"]["nodeName"].as_str()?.to_ascii_lowercase())
+    Some((backend, node["node"].take()))
+}
+async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
+    let (_, node) = hit_node(cdp, session, x, y).await?;
+    Some(node["nodeName"].as_str()?.to_ascii_lowercase())
 }
 pub(super) async fn scroll_and_type(
     display: &Arc<doghot_x11::input::Display>,
