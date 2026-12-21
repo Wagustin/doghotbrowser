@@ -115,5 +115,8 @@ fn pre_text_block_preserves_500_chars_while_p_caps_at_320() {
 fn screen_to_css_removes_browser_chrome() {
     let window = serde_json::json!({"bounds": {"left": 0, "top": 0, "height": 800}});
     let metrics = serde_json::json!({"cssLayoutViewport": {"clientHeight": 713}});
-    assert_eq!(super::screen_to_css(&window, &metrics, 100, 295), (100, 208));
+    assert_eq!(
+        super::screen_to_css(&window, &metrics, 100, 295),
+        (100, 208)
+    );
 }
