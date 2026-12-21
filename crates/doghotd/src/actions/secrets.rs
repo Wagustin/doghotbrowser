@@ -49,7 +49,7 @@ pub(super) async fn handle_secrets(
             }
             // This handler lacks the view map needed to bind a target to a DOM node.
             let _ = target;
-            Err("credential target cannot be verified".into())
+            Err(guard.scrub.scrub("credential target cannot be verified"))
         }
         _ => Err("secrets operation must be list or fill".into()),
     }
