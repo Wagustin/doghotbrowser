@@ -98,7 +98,7 @@ impl CdpClient {
             return Err(error);
         }
         match tokio::time::timeout(CALL_TIMEOUT, rx).await {
-            Ok(reply) => reply.map_err(|_| Error::Closed),
+            Ok(reply) => reply.map_err(|_| Error::Closed)?,
             Err(_) => {
                 self.0.pending.lock().await.remove(&id);
                 Err(Error::Timeout(method.to_owned()))
