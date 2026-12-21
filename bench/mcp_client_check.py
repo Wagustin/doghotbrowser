@@ -6,7 +6,7 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-AGENT_TOKEN = "wave8-agent"
+AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 EXPECTED_TOOLS = ["searchTools", "query", "execute"]
 
 
