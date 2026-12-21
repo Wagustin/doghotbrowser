@@ -36,6 +36,7 @@ impl FileLock {
             .read(true)
             .write(true)
             .create(true)
+            .truncate(false)
             .open(path.with_extension("json.lock"))
             .map_err(|e| format!("recipes lock error: {e}"))?;
         // SAFETY: flock operates on this live file descriptor; the descriptor remains owned by FileLock.
@@ -85,15 +86,6 @@ fn load_unlocked(path: &Path) -> Result<BTreeMap<String, Entry>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
         Err(e) => Err(format!("recipes io error: {e}")),
     }
-}
-
-fn write_at(path: &Path, map: &BTreeMap<String, Entry>) -> Result<(), String> {
-    let body = serde_json::to_vec_pretty(map).map_err(|e| e.to_string())?;
-    if body.len() as u64 > MAX_BYTES {
-        return Err("recipes file exceeds 64 KiB".into());
-    }
-    let _lock = FileLock::acquire(path)?;
-    write_unlocked(path, &body)
 }
 
 fn write_unlocked(path: &Path, body: &[u8]) -> Result<(), String> {
