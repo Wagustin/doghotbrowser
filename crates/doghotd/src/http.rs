@@ -70,7 +70,6 @@ impl HealthState {
             "profile_writable": writable,
             "human_in_control": self.rfb.as_ref().is_some_and(|r| r.is_human_active()),
             "controller_active": self.rfb.as_ref().is_some_and(|r| r.active_controller().is_some()),
-            "approvals": self.guard.as_ref().map(|g| g.approvals.pending()).unwrap_or_default(),
             "healthy": is_healthy(writable, hibernated, xvnc, chromium, cdp_pipe)
         })
     }
