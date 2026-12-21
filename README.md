@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="Animated example: an agent runs one Code Mode turn in doghotbrowser. It opens quotes.example, types Acme Industries into the search field, clicks the ACME.LM option and reads US$ 141.44.">
+  <img src="docs/assets/doghot-logo.svg" width="112" alt="doghot mark: an inside-out hot dog printed like a two-colour riso sticker, sausage outside and bun inside">
 </p>
 
 <p align="center">
-  <img src="docs/assets/doghot-logo.svg" width="64" alt="doghot mark: an inside-out hot dog, sausage outside and bun inside">
+  <img src="docs/assets/hero.svg" width="100%" alt="Animated example: an agent runs one Code Mode turn in doghotbrowser. It opens quotes.example, types Acme Industries into the search field, clicks the ACME.LM option and reads US$ 141.44.">
 </p>
 
 <p align="center">
@@ -104,6 +104,16 @@ Core environment variables (also configurable via TOML — see [docs/CONFIG.md](
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
+
+## About
+
+<img src="docs/assets/doghot-logo.svg" width="72" align="left" alt="doghot mark">
+
+doghotbrowser grew out of a practical problem: agents need a browser that keeps its sessions, costs little memory and behaves like a person at the keyboard. It is built and maintained by [Wagustin](https://github.com/Wagustin), in Rust, with AI coding agents doing part of the implementation under human review. The mark is a hot dog turned inside out: the *dog* is the shell and the bun is what it protects, just as the daemon wraps the browser.
+
+Issues and pull requests are welcome once the repository is public.
+
+<br clear="left">
 
 ## License
 

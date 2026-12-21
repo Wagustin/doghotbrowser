@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+<defs>
+  <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(22)"><circle cx="4" cy="4" r="1.7" fill="#1A1A1A" fill-opacity=".28"/></pattern>
+  <clipPath id="top"><path d="M44 100 C44 72 62 60 84 60 L156 60 C178 60 196 72 196 100 Z"/></clipPath>
+  <clipPath id="bot"><path d="M44 140 C44 168 62 180 84 180 L156 180 C178 180 196 168 196 140 Z"/></clipPath>
+</defs>
+<rect width="1280" height="640" fill="#F6F5F1"/>
+<rect x="24" y="24" width="1232" height="592" rx="20" fill="none" stroke="#DEDBD2" stroke-width="2"/>
+<g transform="translate(110 150) scale(1.45)"><rect x=".5" y=".5" width="239" height="239" rx="44" fill="#F6F5F1" stroke="#DEDBD2"/>
+<!-- tiny print marks, like a registration corner -->
+<g stroke="#1A1A1A" stroke-opacity=".35" stroke-width="1.5" stroke-linecap="round"><path d="M26 34 h14 M33 27 v14"/><path d="M200 206 h14 M207 199 v14"/></g>
+<g transform="rotate(-16 120 120)">
+  <!-- colour layer, deliberately printed 5px off the ink layer -->
+  <g transform="translate(5 6)" class="ink">
+    <rect x="30" y="100" width="180" height="40" rx="20" fill="#D9B77A"/>
+    <path d="M44 140 C44 168 62 180 84 180 L156 180 C178 180 196 168 196 140 Z" fill="#B5400F"/>
+    <path d="M44 100 C44 72 62 60 84 60 L156 60 C178 60 196 72 196 100 Z" fill="#B5400F"/>
+  </g>
+  <!-- ink layer -->
+  <g fill="none" stroke="#1A1A1A" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="30" y="100" width="180" height="40" rx="20"/>
+    <g class="base">
+      <path d="M44 140 C44 168 62 180 84 180 L156 180 C178 180 196 168 196 140 Z"/>
+      <g clip-path="url(#bot)"><rect x="44" y="140" width="152" height="44" fill="url(#dots)" stroke="none"/></g>
+      <path d="M84 174 l9 -24 M120 176 l9 -26 M156 174 l9 -24" stroke-width="4.5" stroke-opacity=".45"/>
+    </g>
+    <g class="lid">
+      <path d="M44 100 C44 72 62 60 84 60 L156 60 C178 60 196 72 196 100 Z"/>
+      <g clip-path="url(#top)"><rect x="44" y="56" width="152" height="46" fill="url(#dots)" stroke="none"/></g>
+      <path d="M84 96 l9 -24 M120 96 l9 -24 M156 96 l9 -24" stroke-width="4.5" stroke-opacity=".45"/>
+    </g>
+  </g>
+  <g fill="#F6F5F1" stroke="#1A1A1A" stroke-width="1.5"><ellipse cx="84" cy="112" rx="5.5" ry="3" transform="rotate(-12 84 112)"/><ellipse cx="122" cy="110" rx="5.5" ry="3" transform="rotate(8 122 110)"/><ellipse cx="160" cy="113" rx="5.5" ry="3" transform="rotate(-6 160 113)"/></g>
+  <!-- steam as three confident strokes, not a glow -->
+  <g fill="none" stroke="#1A1A1A" stroke-width="3" stroke-linecap="round" opacity=".85"><path d="M92 46 q-6 -8 0 -16"/><path d="M122 42 q-6 -8 0 -16"/><path d="M152 46 q-6 -8 0 -16"/></g>
+</g>
+</g>
+<text x="520" y="290" font-family="Iowan Old Style,Palatino Linotype,Palatino,Georgia,serif" font-size="108" fill="#1A1A1A">doghot<tspan font-family="IBM Plex Mono,ui-monospace,Menlo,monospace" font-size="84" fill="#B5400F">browser</tspan></text>
+<text x="524" y="360" font-family="ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="29" fill="#6B6964">A persistent, low-memory Chromium for AI agents.</text>
+<text x="524" y="560" font-family="IBM Plex Mono,ui-monospace,Menlo,monospace" font-size="24" letter-spacing="3" fill="#6B6964">RUST / CHROMIUM / MCP</text>
+</svg>
