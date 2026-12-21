@@ -34,10 +34,15 @@ struct HermesItem {
 
 pub struct HermesVaultProvider {
     pub dir: PathBuf,
+    /// Explicit allowlist; when `None`, read `DOGHOT_VAULT_HERMES_ITEMS`.
+    pub allow: Option<Vec<String>>,
 }
 
 impl HermesVaultProvider {
     fn allowed_ids(&self) -> Option<Vec<String>> {
+        if let Some(ids) = &self.allow {
+            return Some(ids.clone());
+        }
         Some(
             std::env::var("DOGHOT_VAULT_HERMES_ITEMS")
                 .unwrap_or_default()

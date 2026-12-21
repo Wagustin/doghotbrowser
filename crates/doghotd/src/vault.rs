@@ -91,6 +91,7 @@ impl Vault {
         if let Some(dir) = cfg.hermes_dir.as_ref().filter(|s| !s.is_empty()) {
             providers.push(Box::new(HermesVaultProvider {
                 dir: PathBuf::from(dir),
+                allow: None,
             }));
         }
         Self { providers }
