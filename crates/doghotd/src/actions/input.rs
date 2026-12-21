@@ -6,7 +6,6 @@ use super::{
 use doghot_human::{mouse_path_with_pace, scroll_plan_with_pace, Pace, Point};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
-
 pub(super) async fn resolve_target(
     target: &str,
     cdp: &doghot_cdp::CdpClient,
@@ -26,7 +25,6 @@ pub(super) async fn resolve_target(
     cache.store(view.clone()).await;
     lookup_element(&view, id).ok_or_else(|| "element not found in current view".into())
 }
-
 pub(super) async fn move_pointer(
     display: &Arc<doghot_x11::input::Display>,
     x: i32,
@@ -57,7 +55,6 @@ pub(super) async fn move_pointer(
         display.move_to(p.x as i32, p.y as i32);
     }
 }
-
 pub(super) async fn click_or_drag(
     ctx: &super::ActionCtx<'_>,
     name: &str,
@@ -113,7 +110,6 @@ pub(super) async fn click_or_drag(
         Ok(format!("dragged ({x},{y}) -> ({tx},{ty})"))
     }
 }
-
 async fn active_origin(
     cdp: &doghot_cdp::CdpClient,
     browser: &crate::service::browser::BrowserHandle,
@@ -134,15 +130,23 @@ async fn active_origin(
         .and_then(|url| crate::vault::canonical_origin(&url))
         .unwrap_or_else(|| "unknown".into())
 }
-
 async fn node_label(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> Option<String> {
     let params = serde_json::json!({"x":x,"y":y,"includeUserAgentShadowDOM":false});
-    let node = cdp.call(Some(session), "DOM.getNodeForLocation", params).await.ok()?;
+    let node = cdp
+        .call(Some(session), "DOM.getNodeForLocation", params)
+        .await
+        .ok()?;
     let id = node["nodeId"].as_i64()?;
-    let node = cdp.call(Some(session), "DOM.describeNode", serde_json::json!({"nodeId":id})).await.ok()?;
+    let node = cdp
+        .call(
+            Some(session),
+            "DOM.describeNode",
+            serde_json::json!({"nodeId":id}),
+        )
+        .await
+        .ok()?;
     Some(node["node"]["nodeName"].as_str()?.to_ascii_lowercase())
 }
-
 pub(super) async fn scroll_and_type(
     display: &Arc<doghot_x11::input::Display>,
     pace: Pace,
@@ -173,7 +177,6 @@ pub(super) async fn scroll_and_type(
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
 }
-
 pub(super) async fn approve_enter(
     cdp: &doghot_cdp::CdpClient,
     browser: &crate::service::browser::BrowserHandle,
