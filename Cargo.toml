@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/doghot-proto", "crates/doghot-cdp", "crates/doghot-x11", "crates/doghot-human", "crates/doghot-view", "crates/doghot-rest", "crates/doghotd"]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
