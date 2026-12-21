@@ -1,5 +1,5 @@
 //! Network destination policy (Anti-SSRF + optional domain allow/block lists).
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 #[derive(Clone, Debug, Default)]
 pub struct NetPolicy {
@@ -84,6 +84,47 @@ fn extract_host(after_scheme: &str) -> Option<String> {
     (!lower.is_empty()).then_some(lower)
 }
 
+fn normalize_ipv4(host: &str) -> Option<IpAddr> {
+    // Try decimal integer form (32-bit number representing IPv4, e.g., 2130706433 = 127.0.0.1)
+    if let Ok(val) = host.trim().parse::<u32>() {
+        return Some(IpAddr::V4(Ipv4Addr::from(val)));
+    }
+    // Try short IPv4 form: "127.1" -> "127.0.0.1" or "0x7f.1" -> "127.0.0.1"
+    // Only normalize if host contains dots and parts look like IP octets (numeric or 0x hex, no alpha)
+    if host.contains('.') {
+        let parts: Vec<&str> = host.split('.').collect();
+        // Check if all parts are purely numeric or hex (no alphabetic chars = not a domain name)
+        let all_ip_parts = parts.iter().all(|p| {
+            p.chars().all(|c| c.is_ascii_digit()) || p.starts_with("0x") || p.starts_with("0X")
+        });
+        if all_ip_parts && !parts.is_empty() && parts.len() <= 4 {
+            let mut padded = [0u16; 4];
+            let len = parts.len().min(4);
+            // Fill from the right: last part -> last octet, etc.
+            for (i, part) in parts.iter().enumerate() {
+                let idx = 4 - len + i;
+                if idx < 4 {
+                    let val = if part.starts_with("0x") || part.starts_with("0X") {
+                        u16::from_str_radix(&part[2..], 16).unwrap_or(0)
+                    } else {
+                        part.parse::<u16>().unwrap_or(0)
+                    };
+                    padded[idx] = val;
+                }
+            }
+            return Some(IpAddr::V4(Ipv4Addr::new(
+                padded[0] as u8,
+                padded[1] as u8,
+                padded[2] as u8,
+                padded[3] as u8,
+            )));
+        }
+    }
+    // Try IPv4-mapped IPv6 form: "[::ffff:127.0.0.1]"
+    // (handled by the IpAddr parse below for full [::ffff:127.0.0.1] addresses)
+    None
+}
+
 fn is_restricted_host(host: &str) -> bool {
     if host == "localhost"
         || host.ends_with(".localhost")
@@ -92,6 +133,27 @@ fn is_restricted_host(host: &str) -> bool {
     {
         return true;
     }
+    // First try normalizing short/hex IPv4 forms
+    if let Some(ip) = normalize_ipv4(host) {
+        match ip {
+            IpAddr::V4(v4) => {
+                return v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
+                    || v4.is_documentation();
+            }
+            IpAddr::V6(v6) => {
+                let seg0 = v6.segments()[0];
+                return v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (seg0 & 0xfe00) == 0xfc00
+                    || (seg0 & 0xffc0) == 0xfe80;
+            }
+        }
+    }
+    // Fall back to direct parse (handles full IPv6, [::ffff:127.0.0.1] etc.)
     let Ok(ip) = host.parse::<IpAddr>() else {
         return false;
     };

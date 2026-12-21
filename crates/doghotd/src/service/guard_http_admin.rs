@@ -96,6 +96,9 @@ pub(in crate::service) async fn reset_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
+    if let Err(status) = crate::service::handlers::resp::origin_status(&headers) {
+        return status.into_response();
+    }
     let auth = resp::human_auth_header(&headers);
     match state.tokens.authorize_human(auth.as_deref()) {
         Ok(()) => {}

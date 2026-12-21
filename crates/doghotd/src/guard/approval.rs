@@ -71,12 +71,12 @@ impl ApprovalGate {
         };
         self.pending
             .lock()
-            .expect("approval lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
             .insert(id.clone(), (entry, tx));
         let outcome = tokio::time::timeout(self.ttl, rx).await;
         self.pending
             .lock()
-            .expect("approval lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
         match outcome {
             Ok(Ok(true)) => Ok(()),
@@ -89,7 +89,7 @@ impl ApprovalGate {
         let entry = self
             .pending
             .lock()
-            .expect("approval lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
             .remove(id);
         if let Some((_, tx)) = entry {
             tx.send(approved).is_ok()
@@ -101,7 +101,7 @@ impl ApprovalGate {
     pub fn pending(&self) -> Vec<PendingApproval> {
         self.pending
             .lock()
-            .expect("approval lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
             .values()
             .map(|(p, _)| p.clone())
             .collect()
