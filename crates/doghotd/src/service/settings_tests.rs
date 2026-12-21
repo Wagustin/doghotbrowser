@@ -74,9 +74,11 @@ fn rejects_invalid_boolean_env() {
 
 #[test]
 fn requires_distinct_long_tokens_except_for_loopback_dev() {
-    let mut settings = Settings::default();
-    settings.agent_token = "a".repeat(32);
-    settings.human_token = "b".repeat(32);
+    let mut settings = Settings {
+        agent_token: "a".repeat(32),
+        human_token: "b".repeat(32),
+        ..Settings::default()
+    };
     assert!(validate_tokens(&settings, false).is_ok());
     settings.human_token = settings.agent_token.clone();
     assert!(validate_tokens(&settings, false).is_err());
