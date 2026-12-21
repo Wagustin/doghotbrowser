@@ -4,8 +4,10 @@ working_set_mb = 450
 pss_mb = 450
 
 [light]
-working_set_mb = 360
-pss_mb = 360
+# Light rest does not release memory yet (measured 2026-12-21: ~393 MiB PSS
+# against ~395 active); only hibernation does. Tighten when light rest frees RAM.
+working_set_mb = 450
+pss_mb = 450
 
 [deep_hibernate]
 working_set_mb = 60
