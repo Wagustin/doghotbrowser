@@ -5,7 +5,7 @@
 .sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 .serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}
 .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@keyframes g{0%{transform:scaleX(0)}6%{transform:scaleX(0);animation-timing-function:cubic-bezier(.22,1,.36,1)}16%{transform:scaleX(1)}92%{transform:scaleX(1)}97%,100%{transform:scaleX(1);opacity:0}}
+@keyframes g{0%{transform:scaleX(0);opacity:1}6%{transform:scaleX(0);opacity:1;animation-timing-function:cubic-bezier(.22,1,.36,1)}16%{transform:scaleX(1);opacity:1}92%{transform:scaleX(1);opacity:1}97%,100%{transform:scaleX(1);opacity:0}}
 @keyframes v{0%,12%{opacity:0}16%{opacity:1}92%{opacity:1}97%,100%{opacity:0}}
 .r0a{animation:g 9s linear infinite both;animation-delay:0.00s;transform-origin:0 50%}.r0b{animation:g 9s linear infinite both;animation-delay:0.25s;transform-origin:0 50%}.v0{animation:v 9s linear infinite both;animation-delay:0.50s}
 .r1a{animation:g 9s linear infinite both;animation-delay:0.12s;transform-origin:0 50%}.r1b{animation:g 9s linear infinite both;animation-delay:0.37s;transform-origin:0 50%}.v1{animation:v 9s linear infinite both;animation-delay:0.62s}
