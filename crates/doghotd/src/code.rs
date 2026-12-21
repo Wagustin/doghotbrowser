@@ -1,5 +1,7 @@
 //! Embedded pure-Rust Code Mode (`searchTools`, `query`, `execute`).
 pub mod bridge;
+#[cfg(feature = "code-js")]
+pub(crate) mod js_worker;
 pub mod catalog;
 pub(crate) mod effect;
 #[cfg(feature = "code-js")]

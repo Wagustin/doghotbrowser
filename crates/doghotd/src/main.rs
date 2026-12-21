@@ -47,6 +47,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        #[cfg(feature = "code-js")]
         Some("js-worker") => {
             if let Err(error) = code::bridge::run_worker() {
                 eprintln!("doghot js-worker: {error}");
