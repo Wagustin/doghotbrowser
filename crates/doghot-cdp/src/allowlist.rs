@@ -18,7 +18,6 @@ impl Allowlist {
             "Page.getLayoutMetrics",
             "Page.navigate",
             "Page.bringToFront",
-            "Page.createIsolatedWorld",
             "Page.setWebLifecycleState",
             "Target.setDiscoverTargets",
             "Target.createTarget",
@@ -43,6 +42,7 @@ mod tests {
         let allow = Allowlist;
         for method in [
             "Runtime.enable",
+            "Page.createIsolatedWorld",
             "Console.enable",
             "Page.addScriptToEvaluateOnNewDocument",
             "Emulation.setDeviceMetricsOverride",
