@@ -15,7 +15,7 @@ PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent"
 HUMAN_TOKEN = "wave8-human"
-PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc").split(",")
+PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
 VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
@@ -250,6 +250,21 @@ def core():
         result["events_raw"] = raw_events
 
 
+def offscreen():
+    checks = result["checks"]
+    response = call("navigate", {"url": PAGE_URL}, 1)
+    checks["offscreen_navigate"] = ok(response)
+    _, view = wait_view(lambda parsed: bool(find_element(parsed, "button", "Offscreen target")), 10)
+    target = find_element(view, "button", "Offscreen target")
+    clicked = bool(target and target["rect"][1] > 800
+        and ok(call("click", {"target": f'#{target["id"]}'}, 5)))
+    time.sleep(.3)
+    _, after = view_now()
+    events, _ = parse_events(after)
+    checks["click_offscreen_autoscroll"] = clicked and any(
+        event.get("name") == "mousedown" and event.get("target") == "offscreen" for event in events)
+
+
 def recovery():
     checks = result["checks"]
     result["pss_kb"] = {str(p): kb for p, kb in pss_tree(SERVER.pid).items()}
@@ -362,7 +377,7 @@ def main():
     try:
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
-            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc}
+            phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
