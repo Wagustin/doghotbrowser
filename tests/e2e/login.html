@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>e2e login</title>
+<form id="f">
+  <p><label>User <input id="user"></label></p>
+  <p><label>Password <input id="pass" type="password"></label></p>
+  <button type="submit">Sign in</button>
+</form>
+<h1 id="status">not logged in</h1>
+<iframe width="420" height="80" srcdoc="<label>Framed password <input type=password></label>"></iframe>
+<script>
+document.querySelector("#f").addEventListener("submit", event => {
+  event.preventDefault();
+  const ok = document.querySelector("#user").value === "tester"
+    && document.querySelector("#pass").value === "e2e-not-a-real-secret";
+  document.querySelector("#status").textContent = ok ? "LOGIN_OK" : "LOGIN_FAIL";
+});
+</script>

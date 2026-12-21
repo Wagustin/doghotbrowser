@@ -133,9 +133,15 @@ pub(crate) async fn run_single(
         "move" | "click" | "drag" => input::click_or_drag(ctx, name, args)
             .await
             .map(ActionOutput::Text),
-        "scroll" | "type" => input::scroll_and_type(display, pace, name, args)
-            .await
-            .map(ActionOutput::Text),
+        "scroll" | "type" => {
+            // A newline in typed text submits forms exactly like the Enter key.
+            if args["text"].as_str().is_some_and(|t| t.contains(['\n', '\r'])) {
+                input::approve_enter(cdp, ctx.browser, ctx.guard, "Return").await?;
+            }
+            input::scroll_and_type(display, pace, name, args)
+                .await
+                .map(ActionOutput::Text)
+        }
         "key" => {
             let combo = args["combo"].as_str().ok_or("combo is required")?;
             input::approve_enter(cdp, ctx.browser, ctx.guard, combo).await?;

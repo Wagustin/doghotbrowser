@@ -28,7 +28,7 @@ jobs:
       - run: python3 bench/e2e.py
         env:
           CARGO_TARGET_DIR: target
-          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc' }}
+          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -10,6 +10,7 @@ use doghot_proto::{Element, Rect, TextBlock};
 use serde_json::Value;
 use std::collections::HashSet;
 
+#[derive(Clone, Copy)]
 pub(super) struct Geometry {
     pub width: f64,
     pub height: f64,
@@ -31,12 +32,76 @@ pub(super) struct ParsedSnapshot {
     pub content_height: u32,
 }
 
+/// Parses the main document and every same-process frame inside it.
 pub(super) fn parse_snapshot(value: &Value, geometry: &Geometry) -> ParsedSnapshot {
-    let mut out = ParsedSnapshot::default();
-    let Some(doc) = value["documents"].as_array().and_then(|d| d.first()) else {
-        return out;
-    };
+    let docs = slice(&value["documents"]);
     let strings = slice(&value["strings"]);
+    let Some(doc) = docs.first() else {
+        return ParsedSnapshot::default();
+    };
+    let mut out = parse_document(doc, strings, geometry);
+    append_frames(&mut out, docs, strings, 0, geometry);
+    out
+}
+
+/// Adds the content of the frames owned by `docs[parent]`, shifted to where each frame sits.
+fn append_frames(
+    out: &mut ParsedSnapshot,
+    docs: &[Value],
+    strings: &[Value],
+    parent: usize,
+    geometry: &Geometry,
+) {
+    let doc = &docs[parent];
+    let owners = slice(&doc["nodes"]["contentDocumentIndex"]["index"]);
+    let children = slice(&doc["nodes"]["contentDocumentIndex"]["value"]);
+    let indices = slice(&doc["layout"]["nodeIndex"]);
+    let bounds = slice(&doc["layout"]["bounds"]);
+    for (owner, child) in owners.iter().zip(children) {
+        let Some(child) = child.as_u64().map(|n| n as usize) else {
+            continue;
+        };
+        // Children always come after their parent, which also rules out cycles.
+        if child <= parent || child >= docs.len() {
+            continue;
+        }
+        let Some(b) = indices
+            .iter()
+            .position(|i| i == owner)
+            .and_then(|at| bounds.get(at))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        let part = |k: usize| b.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let (x, y) = (part(0) - geometry.scroll_x, part(1) - geometry.scroll_y);
+        let (width, height) = (part(2), part(3));
+        let outside = x + width <= 0.0
+            || y + height <= 0.0
+            || x >= geometry.width
+            || y >= geometry.height;
+        if width <= 2.0 || height <= 2.0 || (outside && !geometry.full_page) {
+            continue;
+        }
+        let inner = Geometry {
+            width,
+            height,
+            scroll_x: docs[child]["scrollOffsetX"].as_f64().unwrap_or(0.0),
+            scroll_y: docs[child]["scrollOffsetY"].as_f64().unwrap_or(0.0),
+            off_x: geometry.off_x + (x * geometry.zoom).round() as i32,
+            off_y: geometry.off_y + (y * geometry.zoom).round() as i32,
+            ..*geometry
+        };
+        let frame = parse_document(&docs[child], strings, &inner);
+        out.elements.extend(frame.elements);
+        out.text.extend(frame.text);
+        out.dialog = out.dialog.take().or(frame.dialog);
+        append_frames(out, docs, strings, child, &inner);
+    }
+}
+
+fn parse_document(doc: &Value, strings: &[Value], geometry: &Geometry) -> ParsedSnapshot {
+    let mut out = ParsedSnapshot::default();
     out.doc_url = string(strings, &doc["documentURL"]).to_owned();
     out.doc_title = string(strings, &doc["title"]).to_owned();
     out.content_height = doc["contentHeight"].as_f64().unwrap_or(0.0).max(0.0) as u32;

@@ -55,7 +55,7 @@ pub(super) async fn handle_secrets(
             tokio::time::sleep(hold).await;
             display.button(1, false);
             tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-            check_target(cdp, ctx.session, x, y, field)
+            check_target(ctx, x, y, field)
                 .await
                 .map_err(|e| guard.scrub.scrub(&e))?;
             if !origin_allowed(&active_tab_url(ctx).await?, &meta.origins) {
@@ -75,16 +75,20 @@ const TEXT_KINDS: [&str; 7] = ["text", "email", "tel", "search", "number", "url"
 
 /// The node under (x, y) must be an enabled, writable input whose type fits the credential field.
 async fn check_target(
-    cdp: &doghot_cdp::CdpClient,
-    session: &str,
+    ctx: &super::ActionCtx<'_>,
     x: i32,
     y: i32,
     field: &str,
 ) -> Result<(), String> {
     let err = || "credential target cannot be verified".to_owned();
-    let (backend, node) = super::input::hit_node(cdp, session, x, y)
+    let (cdp, session) = (ctx.cdp, ctx.session);
+    let (backend, frame, node) = super::input::hit_node(cdp, session, x, y)
         .await
         .ok_or_else(err)?;
+    // The origin check covers the top page only, so never fill inside a frame.
+    if frame != ctx.browser.read().await.target_id {
+        return Err(err());
+    }
     // The keys go to the focused element, so the checked node must be the one holding focus.
     let tree = cdp
         .call(
