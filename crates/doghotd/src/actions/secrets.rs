@@ -17,11 +17,18 @@ pub(super) async fn handle_secrets(
         "fill" => {
             let id = args["id"].as_str().ok_or("credential id is required")?;
             let field = args["field"].as_str().unwrap_or("password");
-            let target = args["target"].as_str().filter(|s| !s.trim().is_empty()).ok_or("target element is required")?;
-            if !valid_field(field) { return Err("unsupported credential field".into()); }
+            let target = args["target"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .ok_or("target element is required")?;
+            if !valid_field(field) {
+                return Err("unsupported credential field".into());
+            }
             let current_url = active_tab_url(cdp).await?;
             let (meta, _secret) = vault.resolve(id, field)?;
-            if !valid_fill_origins(&meta.origins) { return Err("credential has no allowed origin".into()); }
+            if !valid_fill_origins(&meta.origins) {
+                return Err("credential has no allowed origin".into());
+            }
             let allowed = origin_allowed(&current_url, &meta.origins);
             if !allowed {
                 return Err(format!(
@@ -36,7 +43,9 @@ pub(super) async fn handle_secrets(
                     .await?;
             }
             let after_approval = active_tab_url(cdp).await?;
-            if !origin_allowed(&after_approval, &meta.origins) { return Err("origin changed while approval was pending".into()); }
+            if !origin_allowed(&after_approval, &meta.origins) {
+                return Err("origin changed while approval was pending".into());
+            }
             // This handler lacks the view map needed to bind a target to a DOM node.
             let _ = target;
             return Err("credential target cannot be verified".into());
@@ -45,7 +54,9 @@ pub(super) async fn handle_secrets(
     }
 }
 
-fn valid_field(field: &str) -> bool { matches!(field, "password" | "username" | "totp" | "email" | "phone") }
+fn valid_field(field: &str) -> bool {
+    matches!(field, "password" | "username" | "totp" | "email" | "phone")
+}
 
 #[cfg(test)]
 mod tests {

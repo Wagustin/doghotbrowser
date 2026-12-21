@@ -88,7 +88,10 @@ fn hermes_items_are_hidden_without_allowlist() {
     std::fs::write(dir.join("vault.json.enc"), TEST_TOKEN).expect("write token");
     let provider = HermesVaultProvider { dir: dir.clone() };
     assert!(provider.list().expect("list vault").is_empty());
-    assert!(provider.resolve("vault_card01", "card_number").expect("resolve").is_none());
+    assert!(provider
+        .resolve("vault_card01", "card_number")
+        .expect("resolve")
+        .is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
