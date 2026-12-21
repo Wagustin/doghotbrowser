@@ -1,8 +1,8 @@
-# doghotbrowser — Benchmark Results (Hermes on `server`)
+# doghotbrowser — Benchmark Results (Hermes on a single Linux host)
 
 Task: open `https://quotes.example`, dismiss cookie banner, search `"Acme Industries"`, open `ACME.LM`, extract company/ticker, price, daily variation, annual range, and final URL. Model: `muse-ember-1.1` (same task & prompt structure, cold start, no pre-saved recipe).
 
-| Metric | Selkies (`desktop-agent`) | `doghotbrowser` v0.3 Code Mode | `doghotbrowser` v0.4 Ergonomics |
+| Metric | Selkies | `doghotbrowser` v0.3 Code Mode | `doghotbrowser` v0.4 Ergonomics |
 |---|---:|---:|---:|
 | Status | `rc=1` (`max_iterations_reached(15/15)`) | `rc=0` (`completed=true`) | `rc=0` (`completed=true`) |
 | Wall-clock | `124.02 s` | `67.37 s` (`-45.7%` vs Selkies) | **`47.19 s`** (`-61.9%` vs Selkies, `-30.0%` vs v0.3) |
