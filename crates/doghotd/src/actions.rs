@@ -219,8 +219,8 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
         .map_err(|_| "upload dir missing or unreadable".to_owned())?;
     // Relative paths are names inside the upload dir, not the daemon's cwd.
     // canonicalize resolves symlinks, so a link pointing outside is refused.
-    let file = std::fs::canonicalize(root.join(path))
-        .map_err(|e| format!("cannot open {path}: {e}"))?;
+    let file =
+        std::fs::canonicalize(root.join(path)).map_err(|e| format!("cannot open {path}: {e}"))?;
     if !file.starts_with(&root) || !file.is_file() {
         return Err("file must be a regular file inside the upload dir".into());
     }
