@@ -21,16 +21,28 @@ pub(super) fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, Stri
     ctx.runtime_limits_mut().set_loop_iteration_limit(100_000);
     ctx.runtime_limits_mut().set_recursion_limit(128);
     install_doghot_api(&mut ctx).map_err(|e| format!("init js api: {e}"))?;
+    // Keep the caller's first line on line 1 so error positions match the script.
     let wrapped = format!(
-        "(function() {{\n  var __r = (function() {{\n{code}\n  }})();\n  if (__r === undefined) return \"ok\";\n  if (typeof __r === \"string\") return __r;\n  var __s = JSON.stringify(__r);\n  return __s === undefined ? \"ok\" : __s;\n}})()"
+        "(function() {{ var __r = (function() {{ {code}\n  }})();\n  if (__r === undefined) return \"ok\";\n  if (typeof __r === \"string\") return __r;\n  var __s = JSON.stringify(__r);\n  return __s === undefined ? \"ok\" : __s;\n}})()"
     );
     let value = ctx
         .eval(Source::from_bytes(wrapped.as_bytes()))
-        .map_err(|e| format!("JS error: {e}"))?;
+        .map_err(|e| explain(&format!("JS error: {e}"), code))?;
     if let Some(s) = value.as_string() {
         return Ok(s.to_std_string_escaped());
     }
     Ok("ok".into())
+}
+
+/// Adds what an agent needs to fix the two mistakes Boa reports too tersely.
+fn explain(error: &str, code: &str) -> String {
+    if error.contains("SyntaxError") && (code.contains("await") || code.contains("async")) {
+        format!("{error} (the doghot API is synchronous: remove await and async)")
+    } else if error.contains("not a callable function") {
+        format!("{error} (check the method name with searchTools)")
+    } else {
+        error.to_owned()
+    }
 }
 
 fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
@@ -150,6 +162,16 @@ mod tests {
         assert_eq!(out.unwrap(), r#"{"sum":5,"ok":true}"#);
         let looped = eval_sync(ScriptBridge::noop(), "while (true) {}");
         assert!(looped.is_err());
+    }
+
+    #[test]
+    fn errors_carry_a_hint() {
+        let call = eval_sync(ScriptBridge::noop(), "return doghot.nope();").unwrap_err();
+        assert!(call.contains("searchTools"), "got: {call}");
+        let wait = eval_sync(ScriptBridge::noop(), "return await doghot.url();").unwrap_err();
+        assert!(wait.contains("synchronous"), "got: {wait}");
+        let comment = eval_sync(ScriptBridge::noop(), "return 1; // done").unwrap();
+        assert_eq!(comment, "1");
     }
 
     #[test]

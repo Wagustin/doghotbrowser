@@ -31,6 +31,15 @@ pub fn tools_for_mode(mode: ServerMode) -> Vec<Value> {
     }
 }
 
+/// Code Mode serves only the tools it lists, plus `view`, the one way to get a
+/// screenshot because script results are text.
+pub fn callable_in(mode: ServerMode, name: &str) -> bool {
+    match mode {
+        ServerMode::CodeJs => CODE_TOOL_NAMES.contains(&name) || name == "view",
+        ServerMode::Classic => TOOL_NAMES.contains(&name) || CODE_TOOL_NAMES.contains(&name),
+    }
+}
+
 pub fn tools() -> Vec<Value> {
     let definitions = [
         (
@@ -187,6 +196,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             CODE_TOOL_NAMES
         );
+    }
+
+    #[test]
+    fn code_mode_rejects_unlisted_tools_except_view() {
+        assert!(callable_in(ServerMode::CodeJs, "execute"));
+        assert!(callable_in(ServerMode::CodeJs, "view"));
+        assert!(!callable_in(ServerMode::CodeJs, "navigate"));
+        assert!(callable_in(ServerMode::Classic, "navigate"));
     }
 
     #[test]

@@ -31,7 +31,9 @@ async def check(url):
             text = "".join(getattr(block, "text", "") for block in called.content)
             report["view_is_error"] = bool(called.is_error)
             report["view_text_chars"] = len(text)
-            passed = (names == EXPECTED_TOOLS and not called.is_error
+            # Code Mode lists three tools; the e2e server runs in classic mode.
+            listed_ok = names == EXPECTED_TOOLS or {"view", "navigate", "click"} <= set(names)
+            passed = (listed_ok and not called.is_error
                       and bool(text))
     except Exception as error:
         report["error"] = describe(error)

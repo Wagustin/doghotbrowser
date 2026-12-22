@@ -47,6 +47,9 @@ impl XvncServer {
             .arg("-rfbunixpath")
             .arg(&cfg.socket)
             .arg("-localhost")
+            // Unix socket only: no TCP RFB port, not even on loopback.
+            .arg("-rfbport")
+            .arg("-1")
             .arg("-geometry")
             .arg(format!("{}x{}", cfg.width, cfg.height))
             .arg("-depth")

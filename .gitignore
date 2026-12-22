@@ -5,3 +5,4 @@ node_modules/
 /bench-out.json
 __pycache__/
 docker-bin/
+tests/e2e/HALLAZGOS*.md

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Guarda un login en la boveda de Hermes. Ejecutar con el python de Hermes.
+"""Save a login in the Hermes vault. Run it with the Python that has Hermes installed.
 
-JSON por STDIN: {"nombre", "origin", "username", "password"[, "otp_secret"]}. Imprime solo el id.
---permisos: solo reajusta permisos tras `hermes vault add/rm`.
+JSON on STDIN: {"name", "origin", "username", "password"[, "otp_secret"]}. Prints only the id.
+--permissions: only restores file permissions after `hermes vault add/rm`.
 """
 import json
 import os
@@ -11,43 +11,44 @@ import sys
 from agent.vault_store import VaultError, get_vault_store, normalize_origin
 
 
-def permisos(carpeta):
-    info = os.stat(carpeta)
+def fix_permissions(folder):
+    info = os.stat(folder)
     if not info.st_mode & 0o040:
-        return  # carpeta privada: el navegador corre con el mismo uid
-    for nombre in ("vault.key", "vault.json.enc"):
-        ruta = os.path.join(carpeta, nombre)
-        if os.path.exists(ruta):
-            os.chown(ruta, -1, info.st_gid)
-            os.chmod(ruta, 0o640)
+        return  # private folder: the browser runs with the same uid
+    for name in ("vault.key", "vault.json.enc"):
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            os.chown(path, -1, info.st_gid)
+            os.chmod(path, 0o640)
 
 
 def main():
     store = get_vault_store()
-    carpeta = str(store._base)
-    if sys.argv[1:] == ["--permisos"]:
-        permisos(carpeta)
+    folder = str(store._base)
+    if sys.argv[1:] in (["--permissions"], ["--permisos"]):
+        fix_permissions(folder)
         return 0
     try:
-        datos = json.load(sys.stdin)
-        origin = normalize_origin(datos["origin"])
-        usuario = datos["username"].strip()
-        secreto = {"identifier_type": "email" if "@" in usuario else "username",
-                   "identifier": usuario, "password": datos["password"]}
-        if datos.get("otp_secret"):
-            secreto["otp_secret"] = datos["otp_secret"]
-        viejos = [m.id for m in store.list_items()
-                  if m.kind == "login" and m.origin == origin and m.identifier == usuario]
-        meta = store.add_item("login", datos.get("nombre") or origin, secreto, origin=origin)
-        for item in viejos:
+        data = json.load(sys.stdin)
+        origin = normalize_origin(data["origin"])
+        username = data["username"].strip()
+        secret = {"identifier_type": "email" if "@" in username else "username",
+                  "identifier": username, "password": data["password"]}
+        if data.get("otp_secret"):
+            secret["otp_secret"] = data["otp_secret"]
+        old = [m.id for m in store.list_items()
+               if m.kind == "login" and m.origin == origin and m.identifier == username]
+        label = data.get("name") or data.get("nombre") or origin
+        meta = store.add_item("login", label, secret, origin=origin)
+        for item in old:
             store.remove_item(item)
     except json.JSONDecodeError:
-        print("error: JSON invalido", file=sys.stderr)
+        print("error: invalid JSON", file=sys.stderr)
         return 1
     except (KeyError, ValueError, AttributeError, VaultError) as error:
         print("error:", type(error).__name__, error, file=sys.stderr)
         return 1
-    permisos(carpeta)
+    fix_permissions(folder)
     print(meta.id)
     return 0
 

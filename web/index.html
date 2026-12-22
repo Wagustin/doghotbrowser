@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,18 +7,18 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <aside aria-label="Panel de control">
-    <header><strong>doghot</strong><span id="connection">Desconectado</span></header>
-    <section><h2>Estado</h2><p id="status">Esperando conexión</p></section>
-    <section><h2>Reposo</h2><p id="rest">—</p></section>
-    <section><h2>Propuestas</h2><ul id="proposals"><li>Sin propuestas pendientes</li></ul></section>
-    <section><h2>Aprobaciones</h2><ul id="approvals"><li>Sin aprobaciones pendientes</li></ul></section>
-    <section><h2>Actividad</h2><ul id="audit-list"><li>—</li></ul></section>
-    <button id="watch" type="button">Ver en vivo</button>
-    <button id="control" type="button">Tomar control</button>
-    <button id="release" type="button" hidden>Soltar control</button>
-    <button id="reset" type="button">Reiniciar sesión</button>
-    <label for="os-mode">Teclado</label>
+  <aside aria-label="Control panel">
+    <header><strong>doghot</strong><span id="connection">Disconnected</span></header>
+    <section><h2>Status</h2><p id="status">Waiting for connection</p></section>
+    <section><h2>Rest</h2><p id="rest">—</p></section>
+    <section><h2>Proposals</h2><ul id="proposals"><li>No pending proposals</li></ul></section>
+    <section><h2>Approvals</h2><ul id="approvals"><li>No pending approvals</li></ul></section>
+    <section><h2>Activity</h2><ul id="audit-list"><li>—</li></ul></section>
+    <button id="watch" type="button">Watch live</button>
+    <button id="control" type="button">Take control</button>
+    <button id="release" type="button" hidden>Release control</button>
+    <button id="reset" type="button">Reset session</button>
+    <label for="os-mode">Keyboard</label>
     <select id="os-mode">
       <option value="auto">Auto</option>
       <option value="mac">macOS</option>
@@ -26,19 +26,19 @@
       <option value="linux">Linux</option>
     </select>
     <div id="auth-box">
-      <label for="token">Token humano</label>
+      <label for="token">Human token</label>
       <input id="token" type="password" autocomplete="current-password">
     </div>
   </aside>
   <main>
     <div id="hud">
-      <span id="mode-pill">Modo espectador</span>
-      <span id="os-badge">Teclado: —</span>
-      <span id="release-hint">Soltar teclado: —</span>
-      <button id="hud-release" type="button" hidden>Soltar control</button>
+      <span id="mode-pill">Viewer mode</span>
+      <span id="os-badge">Keyboard: —</span>
+      <span id="release-hint">Release keyboard: —</span>
+      <button id="hud-release" type="button" hidden>Release control</button>
     </div>
-    <div id="desktop" tabindex="0" aria-label="Escritorio Chromium" data-controlled="false" src="/vendor/novnc/vnc.html?autoconnect=false&path=vnc">
-      <div id="desktop-hint">Clic en la pantalla para tomar control</div>
+    <div id="desktop" tabindex="0" aria-label="Chromium desktop" data-controlled="false" src="/vendor/novnc/vnc.html?autoconnect=false&path=vnc">
+      <div id="desktop-hint">Click the screen to take control</div>
     </div>
   </main>
   <script type="module" src="/viewer.js"></script>
