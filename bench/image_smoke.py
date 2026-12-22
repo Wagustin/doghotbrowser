@@ -40,6 +40,30 @@ view = mcp("tools/call", {"name": "query", "arguments": {"code": "return doghot.
 view_text = view.get("result", {}).get("content", [{}])[0].get("text", "")
 result["view_ok"] = view_text.startswith("@view")
 result["view_elements"] = len(view_text.splitlines())
+# The agent's keyboard reaches the browser's own UI: none of these may work.
+def execute(code, ident):
+    reply = mcp("tools/call", {"name": "execute", "arguments": {"code": code}}, ident)
+    return reply.get("result", {}).get("content", [{}])[0].get("text", "")
+
+
+hostname = subprocess.check_output(["docker", "exec", "doghot-smoke", "cat", "/etc/hostname"],
+                                   text=True).strip()
+start = "doghot.navigate('data:text/html,<title>t</title>'); doghot.wait(500);"
+file_text = execute(start + """
+    doghot.try(() => { doghot.key('ctrl+l'); doghot.type('file:///etc/hostname'); doghot.key('Return'); });
+    doghot.wait(1500);
+    const read = doghot.try(() => doghot.read()); return read.ok ? read.value : '';""", 20)
+result["file_url_blocked"] = hostname not in file_text
+title = execute(start + """
+    doghot.try(() => { doghot.key('ctrl+shift+j'); doghot.wait(2000);
+                       doghot.type("document.title='DEVTOOLS'"); doghot.key('Return'); });
+    doghot.wait(1000); const t = doghot.try(() => doghot.title()); return t.ok ? t.value : '';""", 21)
+result["devtools_blocked"] = "DEVTOOLS" not in title
+title = execute(start + """
+    doghot.try(() => { doghot.key('ctrl+l'); doghot.type("javascript:document.title='JSURL'"); doghot.key('Return'); });
+    doghot.wait(1000); const t = doghot.try(() => doghot.title()); return t.ok ? t.value : '';""", 22)
+result["javascript_url_blocked"] = "JSURL" not in title
+
 ps = subprocess.check_output(["docker", "exec", "doghot-smoke", "ps", "-eo", "uid=,args="], text=True)
 result["root_processes"] = sum(line.lstrip().startswith("0 ") for line in ps.splitlines())
 result["no_sandbox_flag"] = "--no-sandbox" in ps
@@ -70,3 +94,5 @@ assert result["healthz"] == 200 and result["healthz_s"] < 60
 assert result["tools"] == 3 and result["view_ok"]
 assert result["root_processes"] == 0 and not result["no_sandbox_flag"]
 assert result["restart_ok"]
+assert result["file_url_blocked"] and result["devtools_blocked"]
+assert result["javascript_url_blocked"]

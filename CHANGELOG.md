@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-12-22
+
+Security release, from an audit of 0.7.0. Upgrade.
+
+- Policy closes the browser's own UI to the agent (`file:`, `javascript:`, `chrome:`, DevTools): it could read local files, including a filled password. Chromium no longer offers to save passwords.
+- Filled passwords are redacted from every tool result.
+- Space, modifier combinations, typed spaces and drag now go through the approval gate.
+- A page that moves itself to a blocked address is closed before its content is returned.
+- The viewer copies the remote clipboard only when asked.
+- Requests without a token must use a local `Host` name (`DOGHOT_ALLOWED_HOSTS` adds more).
+- The script worker no longer inherits tokens; examples drop all capabilities and set `no-new-privileges`.
+
 ## 0.7.0 — 2026-12-22
 
 - An approved click is checked again against the page before it is sent; an approval that times out or is abandoned no longer stays listed.

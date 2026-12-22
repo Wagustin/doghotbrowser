@@ -170,7 +170,8 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         });
     let app = http::router(health)
         .merge(routes)
-        .merge(crate::web::router());
+        .merge(crate::web::router())
+        .layer(axum::middleware::from_fn(host_guard));
     let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
     eprintln!("doghot startup: HTTP listening on {}", settings.http_addr);
     axum::serve(listener, app).await?;
@@ -211,4 +212,61 @@ async fn exited_within(pid: i32, polls: u32) -> bool {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     false
+}
+
+/// Stops DNS rebinding: without a token, only local host names are served.
+async fn host_guard(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::{header, HeaderValue, StatusCode};
+    use axum::response::IntoResponse;
+    if request.headers().contains_key(header::AUTHORIZATION) {
+        return next.run(request).await;
+    }
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let extra = std::env::var("DOGHOT_ALLOWED_HOSTS").unwrap_or_default();
+    if !host_allowed(host, &extra) {
+        return StatusCode::MISDIRECTED_REQUEST.into_response();
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert(
+        "content-security-policy",
+        HeaderValue::from_static("frame-ancestors 'none'"),
+    );
+    response
+}
+
+fn host_allowed(host: &str, extra: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    }
+    .to_ascii_lowercase();
+    matches!(name.as_str(), "127.0.0.1" | "localhost" | "[::1]")
+        || extra
+            .split(',')
+            .any(|allowed| allowed.trim().eq_ignore_ascii_case(&name) && !name.is_empty())
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::host_allowed;
+
+    #[test]
+    fn only_local_or_listed_hosts_pass() {
+        assert!(host_allowed("127.0.0.1:7301", ""));
+        assert!(host_allowed("localhost", ""));
+        assert!(host_allowed("[::1]:7300", ""));
+        assert!(host_allowed("box.lan:7300", "box.lan"));
+        assert!(!host_allowed("evil.test", ""));
+        assert!(!host_allowed("", ""));
+    }
 }

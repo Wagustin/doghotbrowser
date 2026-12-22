@@ -17,6 +17,12 @@ tokenInput.value = sessionStorage.getItem("human-token") || "";
 const savedOS = sessionStorage.getItem("os-mode") || "auto";
 osSelect.value = savedOS;
 
+const copyRemote = document.querySelector("#copy-remote");
+let remoteClip = "";
+copyRemote.addEventListener("click", () => {
+  navigator.clipboard?.writeText?.(remoteClip).catch(() => {});
+});
+
 let rfb = null;
 let controlled = false;
 let connecting = false;
@@ -89,7 +95,8 @@ function mountRFB(viewOnly) {
     connectionEl.textContent = "Disconnected";
   });
   instance.addEventListener("clipboard", (e) => {
-    if (e.detail?.text) navigator.clipboard?.writeText?.(e.detail.text).catch(() => {});
+    remoteClip = e.detail?.text || "";
+    copyRemote.disabled = !remoteClip;
   });
   rfb = instance;
 }

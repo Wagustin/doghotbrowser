@@ -37,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/check_env_docs.py
+      - run: python3 scripts/check_policy.py
   gitleaks:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04

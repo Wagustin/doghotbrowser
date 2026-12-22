@@ -42,6 +42,70 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
     // The "run" batch holds this lock once for all its steps: it dispatches
     // through run_single instead of re-entering run.
     let _lock = ACTION_LOCK.lock().await;
+    let mut outcome = dispatch(ctx, name, args).await;
+    if !matches!(name, "rest" | "secrets" | "downloads" | "wait") {
+        if let Err(reason) = check_landed(ctx.cdp, ctx.browser, ctx.guard, ctx.cache).await {
+            outcome = Err(reason);
+        }
+    }
+    let scrub = |text: &str| ctx.guard.scrub.scrub(text);
+    match outcome {
+        Ok(ActionOutput::Text(text)) => Ok(ActionOutput::Text(scrub(&text))),
+        Ok(ActionOutput::Image {
+            data_b64,
+            mime_type,
+            summary,
+        }) => Ok(ActionOutput::Image {
+            data_b64,
+            mime_type,
+            summary: scrub(&summary),
+        }),
+        Err(error) => Err(scrub(&error)),
+    }
+}
+
+/// A page can move itself (redirects, scripts, links), so the address is
+/// checked again before anything read from it reaches the agent.
+pub(crate) async fn check_landed(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+    guard: &crate::guard::Guard,
+    cache: &ViewCache,
+) -> Result<(), String> {
+    let (target_id, session) = {
+        let live = browser.read().await;
+        (live.target_id.clone(), live.session.clone())
+    };
+    let url = cdp
+        .call(None, "Target.getTargets", json!({}))
+        .await
+        .ok()
+        .and_then(|targets| {
+            targets["targetInfos"]
+                .as_array()?
+                .iter()
+                .find(|info| info["targetId"] == target_id.as_str())?["url"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    let inner = url.strip_prefix("blob:").unwrap_or(&url);
+    let internal = ["about:", "data:", "chrome-error:", "chrome://new"];
+    if inner.is_empty() || internal.iter().any(|prefix| inner.starts_with(prefix)) {
+        return Ok(());
+    }
+    if let Err(reason) = guard.net.check_url(inner) {
+        let _ = cdp
+            .call(Some(&session), "Page.navigate", json!({"url": "about:blank"}))
+            .await;
+        cache.clear().await;
+        return Err(format!(
+            "blocked: {reason}; the page went there by itself and was closed"
+        ));
+    }
+    Ok(())
+}
+async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<ActionOutput, String> {
     tabs::ensure_active_target(ctx.cdp, ctx.browser).await?;
     if name == "run" {
         return batch::handle_run(ctx, args).await;
@@ -166,12 +230,16 @@ pub(crate) async fn run_single(
             .await
             .map(ActionOutput::Text),
         "scroll" | "type" => {
-            // A newline in typed text submits forms exactly like the Enter key.
-            if args["text"]
-                .as_str()
-                .is_some_and(|t| t.contains(['\n', '\r']))
-            {
-                input::approve_enter(cdp, ctx.browser, ctx.guard, "Return").await?;
+            // A newline submits forms like Enter, and a space presses a focused button.
+            if let Some(text) = args["text"].as_str() {
+                let detail = if text.contains(['\n', '\r']) {
+                    Some("submit Enter")
+                } else {
+                    text.contains(' ').then_some("type with Space")
+                };
+                if let Some(detail) = detail {
+                    input::approve_activation(cdp, ctx.browser, ctx.guard, "type", detail).await?;
+                }
             }
             input::scroll_and_type(display, pace, name, args)
                 .await
@@ -179,8 +247,15 @@ pub(crate) async fn run_single(
         }
         "key" => {
             let combo = args["combo"].as_str().ok_or("combo is required")?;
-            input::approve_enter(cdp, ctx.browser, ctx.guard, combo).await?;
             let symbols = doghot_x11::keys::parse_combo(combo)?;
+            if input::combo_activates(&symbols) {
+                let detail = if symbols.iter().any(|&s| s == 0xff0d || s == 0xff8d) {
+                    "submit Enter".to_owned()
+                } else {
+                    format!("key {combo}")
+                };
+                input::approve_activation(cdp, ctx.browser, ctx.guard, "key", &detail).await?;
+            }
             let hold = Duration::from_millis(pace.key_hold_ms());
             for symbol in &symbols {
                 display.key(*symbol, true).map_err(|e| format!("{e:?}"))?;

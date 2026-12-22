@@ -78,10 +78,10 @@ umask 077
 printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run -d --name doghot \
   -p 127.0.0.1:7300:7300 -v doghot-data:/data \
-  --shm-size=512m \
+  --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v0.7.0
+  ghcr.io/wagustin/doghotbrowser:v0.8.0
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
@@ -94,15 +94,18 @@ If the image pull is refused, build the image from the release binary as describ
 
 ## Security: what it does and does not do
 
-- Navigation guard: blocks non-web schemes and literal private or metadata IP addresses. It does not yet resolve hostnames, so a name that points at a private address is not caught.
-- Audit trail (`/audit`) redacts typed text and query parameters.
-- `secrets.fill` fills a stored credential only on its exact origin, masks `<input type="password">`, refuses targets inside frames, and never returns the secret value or its length. If a password is typed into a plain text field or the address bar, the agent can still read it back.
-- Approval gate, off by default: with `DOGHOT_GUARD_ACTIONS` or `DOGHOT_GUARD_DOMAINS` set, matching clicks and Enter submits wait for a human in the viewer; pending requests expire after `DOGHOT_APPROVAL_TTL_SECS` (60 s default). Hermes vault items of kind `payment` always require approval.
-- A guarded action holds the action queue until it is approved, denied or expires. In Code Mode the wait also ends at `DOGHOT_SCRIPT_TIMEOUT_SECS`. If the page changes while it waits, nothing is clicked.
+- The browser's own UI is closed to the agent: policy blocks `file:`, `javascript:`, `chrome:`, `view-source:` and DevTools, since the agent's keyboard reaches the whole window.
+- The navigation guard blocks non-web schemes and private or metadata IP addresses, both in requested URLs and in wherever the page ends up before its content is returned. It does not resolve hostnames and does not filter subresources, iframes or screenshots: a name that resolves to a private address, or an internal frame on a public page, can still reach the agent. Run doghot on its own Docker network with outbound traffic to private ranges blocked.
+- `secrets.fill` fills a stored credential only on its exact origin, refuses targets inside frames, and redacts filled passwords from tool output. It cannot stop a compromised agent from using a site's own "show password" button and copying the value elsewhere, or from seeing it in a screenshot. Only store credentials you would accept losing to a compromised agent, never banking or primary email.
+- The approval gate (off by default, `DOGHOT_GUARD_ACTIONS` / `DOGHOT_GUARD_DOMAINS`) is a speed bump for honest mistakes and simple injections, not a sandbox: labels come from the page. A guarded action holds the action queue until it is approved, denied or expires. Hermes vault items of kind `payment` always require approval.
+- Recipes persist across sessions, so a prompt-injected agent can save one that a later session runs. Review `recipes.list` after untrusted browsing.
+- Pages can download files without limit; put `/data` on a volume with a quota.
 - `upload` needs the file input itself as the target. Hidden file inputs are not supported yet.
+- Never run the container with `--network host`: the virtual display accepts input from anything sharing its network namespace.
+- Audit trail (`/audit`) redacts typed text and query parameters.
 - Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
 
-This is beta software and has had an internal security review with open findings. Do not expose it to the internet or to untrusted pages with real credentials.
+This is beta software. Do not expose it to the internet.
 
 ## Configuration
 

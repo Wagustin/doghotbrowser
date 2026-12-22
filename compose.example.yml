@@ -11,13 +11,17 @@
 # 127.0.0.1 only; expose it further with a reverse proxy or SSH tunnel.
 services:
   doghot:
-    image: ghcr.io/wagustin/doghotbrowser:v0.7.0
+    image: ghcr.io/wagustin/doghotbrowser:v0.8.0
     ports:
       - "127.0.0.1:7300:7300"
     volumes:
       - doghot-data:/data
     security_opt:
       - seccomp=docker/seccomp-doghot.json
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 1536m
+    pids_limit: 512
     shm_size: 512m
     environment:
       DOGHOT_TOKEN_AGENT: ${DOGHOT_TOKEN_AGENT:?set a token of at least 32 characters in .env}

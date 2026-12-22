@@ -68,6 +68,11 @@ pub async fn run_with_bridge(
         .map_err(|e| e.to_string())?;
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .arg("js-worker")
+        .env_remove("DOGHOT_TOKEN_AGENT")
+        .env_remove("DOGHOT_TOKEN_HUMAN")
+        .env_remove("DOGHOT_AGENT_TOKEN")
+        .env_remove("DOGHOT_HUMAN_TOKEN")
+        .env_remove("DOGHOT_VAULT_AGE_KEY")
         .env(
             "DOGHOT_WORKER_CPU_SECS",
             limits.timeout.as_secs().saturating_add(1).to_string(),
@@ -169,12 +174,30 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
         "reset" => crate::actions::reset_session(&env.browser, &env.cache).await,
         _ => run_prim(env, tool, args).await,
     };
+    let unchecked = matches!(
+        tool,
+        "audit_list" | "secrets_list" | "rest_status" | "downloads" | "reset"
+    ) || tool.starts_with("recipes_");
+    let res = if unchecked {
+        res
+    } else {
+        crate::actions::check_landed(&env_cdp(env).await, &env.browser, &env.guard, &env.cache)
+            .await
+            .and(res)
+    };
+    let res = res
+        .map(|text| env.guard.scrub.scrub(&text))
+        .map_err(|error| env.guard.scrub.scrub(&error));
     let ms = t0.elapsed().as_millis() as u64;
     let note = res.as_ref().err().cloned().unwrap_or_default();
     env.guard
         .audit
         .record("code", tool, args, res.is_ok(), ms, note);
     res
+}
+
+async fn env_cdp(env: &BridgeEnv) -> doghot_cdp::CdpClient {
+    env.browser.read().await.cdp.clone()
 }
 
 pub(super) async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {

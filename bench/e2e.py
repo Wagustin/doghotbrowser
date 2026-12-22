@@ -23,7 +23,7 @@ BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get(
-    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,persist").split(",")
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,guard_domain,ssrf,persist").split(",")
 UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
 DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
@@ -376,6 +376,13 @@ def vault():
     checks["vault_refuses_text_field"] = not run_js(fill % ("password", user["id"])).get("ok")
     checks["vault_refuses_frame"] = not run_js(fill % ("password", framed["id"])).get("ok")
     _, view = view_now()
+    show = find_element(view, "button", "Show password")
+    if show:
+        call("click", {"target": f"#{show['id']}"})
+    revealed = json.dumps(run_js("return doghot.viewJson({});"))
+    checks["vault_revealed_password_redacted"] = (TEST_PASSWORD not in revealed
+                                                  and "[redacted]" in revealed)
+    _, view = view_now()
     button = find_element(view, "button", "Sign in")
     if button:
         call("click", {"target": f"#{button['id']}"})
@@ -522,6 +529,64 @@ def status():
         return json.loads(response.read())
 
 
+def restart(extra):
+    global SERVER
+    SERVER.terminate()
+    SERVER.wait(timeout=20)
+    subprocess.run(["pkill", "-f", "Xvnc :99"])
+    time.sleep(1)
+    SERVER = start_server(extra)
+    return wait_healthz()
+
+
+def guard_domain():
+    """On a guarded site, keyboard and drag activations also wait for a person."""
+    checks = result["checks"]
+    checks["guard_domain_restart"] = restart({"DOGHOT_GUARD_DOMAINS": "127.0.0.1"})
+    for kind in ("space", "drag"):
+        call("navigate", {"url": SITE + "/guard.html"})
+        _, view = wait_view(lambda v: find_element(v, "button", "Guarded action") is not None, 10)
+        button = find_element(view, "button", "Guarded action")
+        if kind == "space":
+            call("key", {"combo": "Tab"})
+            action = ("key", {"combo": "space"})
+        else:
+            action = ("drag", {"from": f"#{button['id']}", "to": f"#{button['id']}"})
+        reply = {}
+        worker = threading.Thread(target=lambda: reply.update(call(*action)))
+        worker.start()
+        deadline = time.time() + 10
+        pending = []
+        while time.time() < deadline and not pending:
+            pending = human("/approvals")
+            time.sleep(.3)
+        for item in pending:
+            human("/deny", {"id": item["id"]})
+        worker.join(40)
+        _, view = view_now()
+        checks[f"guard_domain_{kind}"] = ("rejected_by_human" in json.dumps(reply)
+                                          and has_text(view, "not clicked"))
+
+
+def ssrf():
+    """A page that moves itself to a blocked host is closed, not read."""
+    checks = result["checks"]
+    checks["ssrf_restart"] = restart({"DOGHOT_BLOCK_DOMAINS": "localhost"})
+    target = SITE.replace("127.0.0.1", "localhost") + "/page.html"
+    first = call("navigate", {"url": f"data:text/html,<script>setTimeout(()=>location='{target}',500)</script>"})
+    time.sleep(3)
+    second = call("view")
+    seen = json.dumps([first, second])
+    checks["ssrf_blocked"] = "went there by itself" in seen
+    checks["ssrf_content_withheld"] = "Mensaje" not in seen
+    request = urllib.request.Request(BASE + "/status", headers={"Host": "evil.test"})
+    try:
+        urllib.request.urlopen(request, timeout=10)
+        checks["host_header_refused"] = False
+    except urllib.error.HTTPError as error:
+        checks["host_header_refused"] = error.code == 421
+
+
 def jar_is_intact():
     call("navigate", {"url": SITE + "/cookie.html"})
     wanted = "jar: doghot_persist=yes,doghot_session=yes ls=yes"
@@ -629,7 +694,8 @@ def main():
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
                       "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files,
-                      "guard": guard, "persist": persist}
+                      "guard": guard, "guard_domain": guard_domain,
+                      "ssrf": ssrf, "persist": persist}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
