@@ -112,9 +112,22 @@ pub fn resolve_one<'a>(view: &'a View, loc: &Locator) -> Result<&'a Element, Str
     matches.get(loc.nth).copied().ok_or_else(|| {
         error_with_context(
             view,
-            &format!("locator not found (matches={}): {loc:?}", matches.len()),
+            &format!(
+                "no element matches {} (matches={})",
+                describe(loc),
+                matches.len()
+            ),
         )
     })
+}
+
+/// The locator as the agent wrote it, not as Rust prints it.
+fn describe(loc: &Locator) -> String {
+    let parts: Vec<String> = [("role", &loc.role), ("name", &loc.name), ("text", &loc.text)]
+        .iter()
+        .filter_map(|(key, value)| value.as_ref().map(|v| format!("{key} {v:?}")))
+        .collect();
+    parts.join(", ")
 }
 
 pub fn resolve_strict<'a>(view: &'a View, loc: &Locator) -> Result<&'a Element, String> {
@@ -135,7 +148,11 @@ pub fn resolve_strict<'a>(view: &'a View, loc: &Locator) -> Result<&'a Element, 
     matches.get(loc.nth).copied().ok_or_else(|| {
         error_with_context(
             view,
-            &format!("locator not found (matches={}): {loc:?}", matches.len()),
+            &format!(
+                "no element matches {} (matches={})",
+                describe(loc),
+                matches.len()
+            ),
         )
     })
 }

@@ -187,6 +187,19 @@ doghot.waitForNavigation = function(urlIncludes, opts) {
   return doghot.waitFor({ urlIncludes: urlIncludes || "" }, opts);
 };
 doghot.dismissPopups = function() { return doghot.dismissCookies(); };
+(function () {
+  function guard(target, path) {
+    return new Proxy(target, { get: function (t, k) {
+      if (typeof k !== "string" || k in t || k === "toJSON" || k === "then") return t[k];
+      var start = k.toLowerCase().slice(0, 4);
+      var near = Object.keys(t).filter(function (n) { return n.toLowerCase().indexOf(start) >= 0; });
+      throw new TypeError(path + "." + k + " does not exist" +
+        (near.length ? "; did you mean " + near.join(", ") + "?" : "") + " (searchTools lists the API)");
+    } });
+  }
+  ["tabs", "secrets", "rest", "recipes"].forEach(function (n) { doghot[n] = guard(doghot[n], "doghot." + n); });
+  doghot = guard(doghot, "doghot");
+})();
 "#;
 
 pub(super) fn install_prelude(ctx: &mut Context) -> JsResult<()> {

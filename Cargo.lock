@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "doghot-cdp"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "thiserror",
@@ -413,11 +413,11 @@ dependencies = [
 
 [[package]]
 name = "doghot-human"
-version = "0.8.0"
+version = "0.9.0"
 
 [[package]]
 name = "doghot-proto"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "serde",
  "toml",
@@ -425,11 +425,11 @@ dependencies = [
 
 [[package]]
 name = "doghot-rest"
-version = "0.8.0"
+version = "0.9.0"
 
 [[package]]
 name = "doghot-view"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "async-trait",
  "doghot-proto",
@@ -440,14 +440,14 @@ dependencies = [
 
 [[package]]
 name = "doghot-x11"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "x11rb",
 ]
 
 [[package]]
 name = "doghotd"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "aes",
  "async-trait",

@@ -116,6 +116,8 @@ pub fn start(
         let (deep_after_ms, light_after_ms) = (cfg.deep_after_ms, cfg.light_after_ms);
         let use_hibernate = hibernate.deep_mode() == "hibernate";
         let mut controller = RestController::new(RestMachine::new(cfg), 0);
+        let mut last_level = u8::MAX;
+        let mut last_sample = std::time::Instant::now();
         loop {
             if hibernate.is_sleeping() {
                 tokio::time::sleep(Duration::from_secs(1)).await;
@@ -135,6 +137,19 @@ pub fn start(
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             }
+            // Reading the memory of every process costs CPU, so an unchanged
+            // awake level is sampled rarely; deep rest still ticks each second.
+            let current = if deep {
+                2
+            } else {
+                u8::from(idle_ms >= light_after_ms)
+            };
+            if current == last_level && current != 2 && last_sample.elapsed().as_secs() < 15 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+            last_level = current;
+            last_sample = std::time::Instant::now();
             if let Ok(result) = cdp.call(None, "Target.getTargets", json!({})).await {
                 let renderer_mb = crate::meminfo::snapshot(pid).renderer_pss_mb;
                 let human_busy = rfb.human_in_control();

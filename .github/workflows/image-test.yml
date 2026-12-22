@@ -20,7 +20,7 @@ jobs:
   image:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Build doghot
         run: cargo build --release --locked -p doghotd
@@ -84,7 +84,7 @@ jobs:
           sed -i "s/custom seccomp; apparmor confined/$seccomp seccomp; apparmor $apparmor/" bench/image_smoke.py
           python3 bench/image_smoke.py > artifacts/image-smoke.json
           python3 bench/ram.py doghot-smoke 7300 image-test-agent-token-0000000000 --budget bench/budget.toml > artifacts/ram-results.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: image-test-results
@@ -92,7 +92,7 @@ jobs:
       - name: Save the tested image
         if: github.event_name == 'workflow_dispatch'
         run: docker save doghot:test | gzip > doghot-image.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: doghot-image

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 — 2026-12-22
+
+Lighter and cheaper to drive.
+
+- `DOGHOT_ULTRA_COMPACT` keeps site isolation and no longer forces one renderer (measured after 15 real pages: about 160 MiB instead of 310).
+- The rest loop samples process memory only on level changes and every 15 s.
+- `doghot-run` prints compact output; `searchTools` with a query omits the long hints.
+- Accented and non-Latin characters are no longer lost when typing fast.
+- `navigate` fails on network errors and adds a `hint` on nearly empty pages; the first read after waking is not empty.
+- Errors name unknown methods and suggest the close one; `scroll` honours `at`.
+- Host names that resolve to private addresses are blocked (`DOGHOT_ALLOW_PRIVATE_HOSTS` lists exceptions).
+
 ## 0.8.0 — 2026-12-22
 
 Security release, from an audit of 0.7.0. Upgrade.

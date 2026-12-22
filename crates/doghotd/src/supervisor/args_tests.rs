@@ -45,10 +45,10 @@ fn ultra_compact_and_feature_merging_work_without_duplicates() {
     ];
     let args = chromium_args(&cfg);
     assert!(args.iter().any(|a| a == "--in-process-gpu"));
-    assert!(args.iter().any(|a| a == "--disable-site-isolation-trials"));
-    assert!(args.iter().any(|a| a == "--process-per-site"));
+    assert!(!args.iter().any(|a| a == "--disable-site-isolation-trials"));
+    assert!(!args.iter().any(|a| a == "--process-per-site"));
     assert!(args.iter().any(|a| a == "--num-raster-threads=1"));
-    assert!(args.iter().any(|a| a == "--renderer-process-limit=1"));
+    assert!(!args.iter().any(|a| a == "--renderer-process-limit=1"));
     assert!(args
         .iter()
         .any(|a| a.starts_with("--js-flags=") && a.contains("--max-old-space-size=128")));
@@ -59,7 +59,7 @@ fn ultra_compact_and_feature_merging_work_without_duplicates() {
     assert_eq!(disabled.len(), 1);
     assert!(disabled[0].contains("CustomFeat"));
     assert!(disabled[0].contains("PreloadTopChromeWebUI"));
-    assert!(disabled[0].contains("SitePerProcess"));
+    assert!(!disabled[0].contains("SitePerProcess"));
     let csv = disabled[0].strip_prefix("--disable-features=").unwrap();
     assert_eq!(
         csv.split(',').filter(|&f| f == "WebUIOmniboxPopup").count(),

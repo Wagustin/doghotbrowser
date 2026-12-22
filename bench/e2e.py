@@ -24,7 +24,7 @@ BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get(
-    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,guard_domain,ssrf,persist").split(",")
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist").split(",")
 UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
 DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
@@ -506,6 +506,25 @@ def guarded_click(decision, path="/guard.html", wait=0):
     return entry, reply, view
 
 
+def typing():
+    """Every character arrives at the default speed, accents and symbols too."""
+    checks = result["checks"]
+    text = "Peru nandu Perú ñandú ¿qué tal? € 日本"
+    call("navigate", {"url": PAGE_URL})
+    _, view = wait_view(has_textbox, 10)
+    call("click", {"target": f"#{find_element(view, 'textbox', 'Mensaje')['id']}"})
+    started = time.time()
+    call("type", {"text": text})
+    result["type_ms_per_char"] = round((time.time() - started) * 1000 / len(text), 1)
+    time.sleep(.5)
+    _, view = view_now()
+    checks["typing_all_characters"] = find_element(view, "textbox", "Mensaje")["value"] == text
+    broken = call("navigate", {"url": "http://127.0.0.1:8799/"})
+    checks["navigate_reports_failure"] = "ERR_CONNECTION_REFUSED" in json.dumps(broken)
+    checks["navigate_hints_empty_page"] = "little content" in text_of(
+        call("navigate", {"url": SITE + "/missing.html"}))
+
+
 def guard():
     checks = result["checks"]
     entry, reply, view = guarded_click("/deny")
@@ -695,7 +714,7 @@ def main():
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
                       "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files,
-                      "guard": guard, "guard_domain": guard_domain,
+                      "typing": typing, "guard": guard, "guard_domain": guard_domain,
                       "ssrf": ssrf, "persist": persist}
             for name in PHASES:
                 if name in phases:

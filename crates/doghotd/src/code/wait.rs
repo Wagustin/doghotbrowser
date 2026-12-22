@@ -18,10 +18,21 @@ pub async fn navigate_and_wait(
     let t0 = Instant::now();
     let mut events = cdp.events();
     let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
-    let main_frame = cdp
-        .call(Some(session), "Page.navigate", json!({"url": url}))
-        .await
-        .map_err(|e| e.to_string())?
+    let limit = if timeout_ms == 0 { 15_000 } else { timeout_ms }.clamp(500, 30_000);
+    let reply = timeout(
+        Duration::from_millis(limit),
+        cdp.call(Some(session), "Page.navigate", json!({"url": url})),
+    )
+    .await
+    .map_err(|_| format!("navigate timed out after {limit} ms for {url}"))?
+    .map_err(|e| e.to_string())?;
+    // Downloads report ERR_ABORTED and are not failures.
+    if let Some(error) = reply.get("errorText").and_then(Value::as_str) {
+        if !error.is_empty() && error != "net::ERR_ABORTED" {
+            return Err(format!("navigate failed: {error} for {url}"));
+        }
+    }
+    let main_frame = reply
         .get("frameId")
         .and_then(Value::as_str)
         .map(str::to_owned);

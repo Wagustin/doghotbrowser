@@ -61,7 +61,7 @@ pub(in crate::code) async fn recover_vignette(
         if let Some(href) =
             clicked_href.filter(|h| h.starts_with("http://") || h.starts_with("https://"))
         {
-            env.guard.net.check_url(href)?;
+            env.guard.net.check_url_resolved(href).await?;
             wait::navigate_and_wait(&cdp, &session, href, "load", 15_000).await?;
             *next =
                 wait_hydrate::capture_hydrated(&env.cache, &cdp, &session, "load", 3_500).await?;

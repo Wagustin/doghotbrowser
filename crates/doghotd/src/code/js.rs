@@ -23,7 +23,7 @@ pub(super) fn eval_sync(bridge: ScriptBridge, code: &str) -> Result<String, Stri
     install_doghot_api(&mut ctx).map_err(|e| format!("init js api: {e}"))?;
     // Keep the caller's first line on line 1 so error positions match the script.
     let wrapped = format!(
-        "(function() {{ var __r = (function() {{ {code}\n  }})();\n  if (__r === undefined) return \"ok\";\n  if (typeof __r === \"string\") return __r;\n  var __s = JSON.stringify(__r);\n  return __s === undefined ? \"ok\" : __s;\n}})()"
+        "(function() {{ var __r = (function() {{ {code}\n  }})();\n  if (__r === undefined) return \"ok (script returned nothing; end it with return to get data)\";\n  if (typeof __r === \"string\") return __r;\n  var __s = JSON.stringify(__r);\n  return __s === undefined ? \"ok\" : __s;\n}})()"
     );
     let value = ctx
         .eval(Source::from_bytes(wrapped.as_bytes()))
@@ -170,6 +170,8 @@ mod tests {
         assert!(call.contains("searchTools"), "got: {call}");
         let wait = eval_sync(ScriptBridge::noop(), "return await doghot.url();").unwrap_err();
         assert!(wait.contains("synchronous"), "got: {wait}");
+        let typo = eval_sync(ScriptBridge::noop(), "return doghot.viewJSON();").unwrap_err();
+        assert!(typo.contains("did you mean") && typo.contains("viewJson"), "got: {typo}");
         let comment = eval_sync(ScriptBridge::noop(), "return 1; // done").unwrap();
         assert_eq!(comment, "1");
     }

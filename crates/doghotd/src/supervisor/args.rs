@@ -82,11 +82,7 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
                 u64::from(cfg.opts.disk_cache_mb) * 1_048_576
             ));
         }
-        let proc_limit = if cfg.opts.ultra_compact && cfg.opts.renderer_process_limit > 1 {
-            1
-        } else {
-            cfg.opts.renderer_process_limit
-        };
+        let proc_limit = cfg.opts.renderer_process_limit;
         if proc_limit > 0 {
             args.push(format!("--renderer-process-limit={proc_limit}"));
         }
@@ -96,12 +92,10 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         args.push("--disable-software-rasterizer".into());
     }
     if cfg.opts.ultra_compact {
+        // Fewer processes, site isolation kept: one shared renderer kept every
+        // site's heap alive (309 vs 161 MiB after 15 real pages).
         push_unique(&mut enable_features, "NetworkServiceInProcess2");
-        push_unique(&mut disable_features, "SitePerProcess");
-        push_unique(&mut disable_features, "OriginKeyedProcessesByDefault");
         args.push("--in-process-gpu".into());
-        args.push("--disable-site-isolation-trials".into());
-        args.push("--process-per-site".into());
     }
     let mut passthrough = Vec::new();
     for arg in cfg

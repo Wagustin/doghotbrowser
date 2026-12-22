@@ -76,12 +76,12 @@ pub fn tools() -> Vec<Value> {
         ),
         (
             "wait",
-            json!({"ms":{"type":"integer"},"until":{"type":"string"}}),
+            json!({"ms":{"type":"integer"}}),
             &[][..],
         ),
         (
             "navigate",
-            json!({"url":{"type":"string"},"fast":{"type":"boolean"}}),
+            json!({"url":{"type":"string"}}),
             &["url"][..],
         ),
         (

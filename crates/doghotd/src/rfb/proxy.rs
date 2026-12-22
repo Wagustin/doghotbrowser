@@ -43,7 +43,7 @@ where
                 let client_input = bytes.first().is_some_and(|kind| matches!(*kind, 4..=6));
                 let physical_input = bytes.first().is_some_and(|kind| matches!(*kind, 4 | 5));
                 let can_control = controller.is_some_and(|id| {
-                    *hub.0.controller.lock().expect("controller lock poisoned") == Some(id)
+                    *hub.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == Some(id)
                 });
                 if client_input && !can_control {
                     continue;

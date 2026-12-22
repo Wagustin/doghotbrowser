@@ -8,11 +8,11 @@ fn store() -> &'static Mutex<Vec<Proposal>> {
 }
 
 pub fn list() -> Vec<Proposal> {
-    store().lock().expect("proposal lock poisoned").clone()
+    store().lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
 }
 
 pub fn add(proposal: Proposal) {
-    let mut items = store().lock().expect("proposal lock poisoned");
+    let mut items = store().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if !items.iter().any(|item| item.id == proposal.id) {
         items.push(proposal);
     }
@@ -21,13 +21,13 @@ pub fn add(proposal: Proposal) {
 pub fn remove_target(target_id: &str) {
     store()
         .lock()
-        .expect("proposal lock poisoned")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .retain(|item| item.target_id != target_id);
 }
 
 pub fn remove_id(id: &str) {
     store()
         .lock()
-        .expect("proposal lock poisoned")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .retain(|item| item.id != id);
 }

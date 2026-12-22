@@ -30,6 +30,58 @@ impl Display {
         Ok(())
     }
 
+    /// Gives each keysym the server lacks its own spare keycode. Remapping one
+    /// shared keycode per character lost characters when typing fast.
+    pub fn map_missing(&self, keysyms: &[u32]) -> Result<Vec<u8>> {
+        let mut map = self
+            .keyboard
+            .lock()
+            .map_err(|e| Error::Reply(e.to_string()))?;
+        self.refresh_map(&mut map)?;
+        let stride = usize::from(map.per_keycode).max(1);
+        let mut missing: Vec<u32> = Vec::new();
+        for &keysym in keysyms {
+            if !map.keysyms.contains(&keysym) && !missing.contains(&keysym) {
+                missing.push(keysym);
+            }
+        }
+        let spare: Vec<u8> = map
+            .keysyms
+            .chunks(stride)
+            .enumerate()
+            .filter(|(_, symbols)| symbols.iter().all(|value| *value == 0))
+            .map(|(index, _)| map.min_keycode + index as u8)
+            .collect();
+        if missing.len() > spare.len() {
+            return Err(Error::Reply("not enough spare keycodes".into()));
+        }
+        let mut codes = Vec::with_capacity(missing.len());
+        for (keysym, code) in missing.into_iter().zip(spare) {
+            let mut symbols = vec![0; stride.max(2)];
+            symbols[0] = keysym;
+            symbols[1] = keysym;
+            self.change_mapping(code, symbols)?;
+            codes.push(code);
+        }
+        if !codes.is_empty() {
+            self.refresh_map(&mut map)?;
+        }
+        Ok(codes)
+    }
+
+    /// Returns keycodes taken by `map_missing`.
+    pub fn unmap(&self, codes: &[u8]) -> Result<()> {
+        let mut map = self
+            .keyboard
+            .lock()
+            .map_err(|e| Error::Reply(e.to_string()))?;
+        let stride = usize::from(map.per_keycode).max(2);
+        for &code in codes {
+            self.change_mapping(code, vec![0; stride])?;
+        }
+        self.refresh_map(&mut map)
+    }
+
     /// Send a keysym, temporarily mapping it if the server does not provide it.
     pub fn key(&self, keysym: u32, down: bool) -> Result<()> {
         let mut map = self

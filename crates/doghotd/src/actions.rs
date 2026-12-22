@@ -94,7 +94,7 @@ pub(crate) async fn check_landed(
     if inner.is_empty() || internal.iter().any(|prefix| inner.starts_with(prefix)) {
         return Ok(());
     }
-    if let Err(reason) = guard.net.check_url(inner) {
+    if let Err(reason) = guard.net.check_url_resolved(inner).await {
         let _ = cdp
             .call(
                 Some(&session),
@@ -180,7 +180,7 @@ pub(crate) async fn run_single(
         "view" => view::handle_view(cdp, session, display, ctx.cache, args).await,
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
-            ctx.guard.net.check_url(url)?;
+            ctx.guard.net.check_url_resolved(url).await?;
             let wait_mode = args["wait"].as_str().unwrap_or("load");
             let timeout_ms = args["timeout"].as_u64().unwrap_or(15_000);
             let ms = crate::code::wait::navigate_and_wait(cdp, session, url, wait_mode, timeout_ms)
@@ -192,7 +192,7 @@ pub(crate) async fn run_single(
                 display.move_to(640, 450);
             }
             display.focus_under_pointer();
-            let (view_url, mut view_title, view_dialog, blocked) =
+            let (view_url, mut view_title, view_dialog, blocked, thin) =
                 match crate::code::wait_hydrate::capture_hydrated(
                     ctx.cache, cdp, session, wait_mode, timeout_ms,
                 )
@@ -207,20 +207,25 @@ pub(crate) async fn run_single(
                         view.title.clone(),
                         view.dialog.clone(),
                         view::detect_blocked(&view),
+                        view.elements.len() < 5
+                            && view.text.iter().map(|t| t.text.chars().count()).sum::<usize>()
+                                < 200,
                     ),
-                    Err(_) => (url.to_owned(), String::new(), None, None),
+                    Err(_) => (url.to_owned(), String::new(), None, None, false),
                 };
             if view_title.is_empty() {
                 let tid = ctx.browser.read().await.target_id.clone();
                 view_title = crate::code::effect::target_title(cdp, &tid).await;
             }
-            Ok(ActionOutput::Text(
-                serde_json::to_string(&json!({
-                    "ok": true, "url": view_url, "title": view_title,
-                    "ms": ms, "dialog": view_dialog, "blocked": blocked,
-                }))
-                .unwrap_or_default(),
-            ))
+            let mut reply = json!({
+                "ok": true, "url": view_url, "title": view_title,
+                "ms": ms, "dialog": view_dialog, "blocked": blocked,
+            });
+            // An agent once took an empty page for "no results".
+            if thin {
+                reply["hint"] = json!("little content: the page may be blocked, still loading or the URL wrong; check read() or use the site's own search box");
+            }
+            Ok(ActionOutput::Text(reply.to_string()))
         }
         "tabs" => tabs::handle_tabs(cdp, ctx.browser, ctx.guard, args)
             .await
@@ -244,6 +249,10 @@ pub(crate) async fn run_single(
                 if let Some(detail) = detail {
                     input::approve_activation(cdp, ctx.browser, ctx.guard, "type", detail).await?;
                 }
+            }
+            if let Some(at) = args["at"].as_str().filter(|_| name == "scroll") {
+                let (x, y, w, _) = input::resolve_target(at, cdp, session, ctx.cache).await?;
+                input::move_pointer(display, x, y, w, pace).await;
             }
             input::scroll_and_type(display, pace, name, args)
                 .await

@@ -101,13 +101,13 @@ Values outside the stated range fall back to the default.
 ## Navigation guard
 
 Non-web schemes and literal private or metadata IP addresses are blocked by
-default. Hostnames are not resolved, so a name pointing at a private address
-is not caught.
+default. Host names are resolved and blocked when they point to such an address.
 
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |
 | `DOGHOT_ALLOW_LOCAL` | — | unset | `1|true|yes|on` turns off the private, loopback and metadata address block (`file:` stays blocked by the image's browser policy) |
 | `DOGHOT_ALLOWED_HOSTS` | — | empty | CSV of extra `Host` names accepted on requests without a token (`127.0.0.1`, `localhost` and `[::1]` always are) |
+| `DOGHOT_ALLOW_PRIVATE_HOSTS` | — | empty | CSV of host names that may resolve to private addresses; other names that do are blocked |
 | `DOGHOT_ALLOW_DOMAINS` | — | empty | CSV host allowlist; when set, only these hosts may be navigated to |
 | `DOGHOT_BLOCK_DOMAINS` | — | empty | CSV host blocklist |
 

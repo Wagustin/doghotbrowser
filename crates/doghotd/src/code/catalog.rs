@@ -142,5 +142,10 @@ pub fn search_tools(query: Option<&str>) -> String {
     if matched.is_empty() {
         return format!("No matching doghot methods for \"{q}\".\n\n{HINTS}");
     }
-    format!("{}\n\n{HINTS}", matched.join("\n"))
+    // The hints are long and do not change: send them only with the full list.
+    if q.is_empty() {
+        format!("{}\n\n{HINTS}", matched.join("\n"))
+    } else {
+        matched.join("\n")
+    }
 }
