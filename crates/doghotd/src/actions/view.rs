@@ -47,6 +47,9 @@ impl ViewCache {
         session: &str,
         full_page: bool,
     ) -> Result<View, String> {
+        if let Some(dlg) = super::dialog::open(session) {
+            return Err(dlg.note());
+        }
         let adapter = CdpAdapter(cdp.clone(), session.to_owned());
         let mut ids = self.ids.lock().await;
         let fut =
@@ -85,6 +88,9 @@ pub(super) async fn handle_view(
     cache: &ViewCache,
     args: &Value,
 ) -> Result<super::ActionOutput, String> {
+    if let Some(dlg) = super::dialog::open(session) {
+        return Err(dlg.note());
+    }
     let mode = args["mode"].as_str().unwrap_or("full");
     let budget = args["budget"].as_u64().map(|b| b as usize).unwrap_or(0);
     let (px, py) = display.pointer();

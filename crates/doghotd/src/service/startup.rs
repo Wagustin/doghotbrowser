@@ -82,7 +82,8 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     browser.launch().await?;
     let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
-    let live = browser::attach(cdp, pid).await?;
+    let live = browser::attach(cdp.clone(), pid).await?;
+    crate::actions::dialog::spawn(cdp, &live.session);
     let handle: BrowserHandle = Arc::new(tokio::sync::RwLock::new(live));
     let rfb = RfbHub::default();
     let hibernate = Arc::new(HibernateCtrl::new(settings.rest.deep_mode.clone()));

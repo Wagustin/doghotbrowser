@@ -5,9 +5,9 @@ use serde_json::{json, Value};
 mod mcp_code;
 pub use mcp_code::{code_tools, CODE_TOOL_NAMES};
 
-pub const TOOL_NAMES: [&str; 13] = [
-    "view", "move", "click", "drag", "scroll", "type", "key", "wait", "navigate", "tabs", "rest",
-    "secrets", "run",
+pub const TOOL_NAMES: [&str; 14] = [
+    "view", "move", "click", "drag", "scroll", "type", "key", "dialog", "wait", "navigate", "tabs",
+    "rest", "secrets", "run",
 ];
 
 pub fn tools_for_mode(mode: ServerMode) -> Vec<Value> {
@@ -46,6 +46,11 @@ pub fn tools() -> Vec<Value> {
             &["text"][..],
         ),
         ("key", json!({"combo":{"type":"string"}}), &["combo"][..]),
+        (
+            "dialog",
+            json!({"accept":{"type":"boolean"},"text":{"type":"string"}}),
+            &["accept"][..],
+        ),
         (
             "wait",
             json!({"ms":{"type":"integer"},"until":{"type":"string"}}),
@@ -92,6 +97,9 @@ fn description(name: &str) -> &'static str {
         "scroll" => "Scroll the page (|dy|>30 pixels, else wheel notches).",
         "type" => "Type Unicode text with the real keyboard. Optional clear=true.",
         "key" => "Press a key combo such as Enter, ctrl+l, alt+Left, or shift+Tab.",
+        "dialog" => {
+            "Accept or dismiss an open JavaScript dialog (alert, confirm, prompt, beforeunload)."
+        }
         "wait" => "Wait ms milliseconds.",
         "navigate" => "Navigate the current tab to a URL (anti-SSRF guarded).",
         "tabs" => "List, open (new), activate, or close tabs by index.",
@@ -145,7 +153,7 @@ mod tests {
     #[test]
     fn exact_tool_contracts_for_classic_and_code_mode() {
         let classic = tools();
-        assert_eq!(classic.len(), 13);
+        assert_eq!(classic.len(), 14);
         assert!(classic
             .iter()
             .all(|t| t["inputSchema"]["additionalProperties"] == false));

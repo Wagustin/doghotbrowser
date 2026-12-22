@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 
 mod batch;
+pub(crate) mod dialog;
 mod input;
 mod keyboard;
 mod secrets;
@@ -184,6 +185,9 @@ pub(crate) async fn run_single(
                 "key {combo} | pointer=({px},{py})"
             )))
         }
+        "dialog" => dialog::handle(cdp, session, args)
+            .await
+            .map(ActionOutput::Text),
         "rest" => handle_rest(cdp, args).await.map(ActionOutput::Text),
         "secrets" => secrets::handle_secrets(ctx, args)
             .await

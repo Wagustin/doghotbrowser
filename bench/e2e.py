@@ -20,7 +20,7 @@ TEST_PASSWORD = "e2e-not-a-real-secret"
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
-PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames").split(",")
+PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog").split(",")
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
 VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
@@ -403,6 +403,28 @@ def frames():
         checks["frame_button_clicked"] = has_text(view, "CLICKED")
 
 
+def dialog():
+    checks = result["checks"]
+    checks["dialog_navigate"] = ok(call("navigate", {"url": SITE + "/dialog.html"}))
+    _, view = wait_view(lambda v: find_element(v, "button", "Open confirm") is not None, 10)
+    button = find_element(view, "button", "Open confirm")
+    checks["dialog_button"] = button is not None
+    if not button:
+        return
+    call("click", {"target": f"#{button['id']}"})
+    warned = False
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if "JavaScript dialog open" in text_of(call("view")):
+            warned = True
+            break
+        time.sleep(.5)
+    checks["view_warns_dialog"] = warned
+    checks["dialog_accept"] = ok(call("dialog", {"accept": True}))
+    _, view = wait_view(lambda v: has_text(v, "accepted"), 8)
+    checks["dialog_accepted"] = has_text(view, "accepted")
+
+
 def serve_site():
     handler = functools.partial(QuietHandler, directory=str(ROOT / "tests/e2e"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), handler)
@@ -466,7 +488,7 @@ def main():
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
-                      "vault": vault, "popup": popup, "frames": frames}
+                      "vault": vault, "popup": popup, "frames": frames, "dialog": dialog}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
