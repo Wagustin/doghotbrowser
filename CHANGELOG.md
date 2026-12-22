@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-22
 
 - New tools: `dialog` answers JavaScript dialogs (alert, confirm, prompt, beforeunload); while one is open, `view`, `navigate` and `upload` report it instead of hanging. `upload` attaches a file from the upload dir to an `input[type=file]`; `downloads` lists the download dir.
 - Uploads and downloads default to `uploads` and `downloads` under the state dir (`/data/state` in the image), created at startup.
