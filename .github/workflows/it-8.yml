@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: Comma-separated e2e phases (core, recovery, mcp, vnc, offscreen, vault, popup, frames, dialog)
+        description: Comma-separated e2e phases (core, recovery, mcp, vnc, offscreen, vault, popup, frames, dialog, files)
         required: false
-        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog
+        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files
   push:
     branches: [main]
 permissions:
@@ -28,7 +28,7 @@ jobs:
       - run: python3 bench/e2e.py
         env:
           CARGO_TARGET_DIR: target
-          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog' }}
+          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -11,6 +11,9 @@
   "GenAiDefaultSettings": 2,
   "AIModeSettings": 1,
   "BuiltInAIAPIsEnabled": false,
+  "DefaultGeolocationSetting": 2,
+  "VideoCaptureAllowed": false,
+  "AudioCaptureAllowed": false,
   "URLBlocklist": [
     "169.254.169.254",
     "doubleclick.net",

@@ -17,6 +17,13 @@ pub(crate) struct Live {
 
 pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
 
+/// Directory downloads land in; the `downloads` tool lists it too.
+pub(crate) fn download_dir() -> std::path::PathBuf {
+    std::env::var("DOGHOT_DOWNLOAD_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("/data/downloads"))
+}
+
 pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
     // Chromium can drop the first command if it arrives before it starts
     // reading the pipe, so retry the handshake with short timeouts.
@@ -73,6 +80,16 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
         .as_str()
         .ok_or_else(|| "target attach returned no session".to_owned())?
         .to_owned();
+    let _ = cdp
+        .call(
+            None,
+            "Browser.setDownloadBehavior",
+            json!({
+                "behavior": "allow",
+                "downloadPath": download_dir().display().to_string(),
+            }),
+        )
+        .await;
     Ok(Live {
         cdp,
         session,

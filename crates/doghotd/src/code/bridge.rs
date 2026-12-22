@@ -36,6 +36,7 @@ pub const READ_ONLY_TOOLS: &[&str] = &[
     "audit_list",
     "recipes_list",
     "recipes_get",
+    "downloads",
 ];
 
 #[cfg(feature = "code-js")]

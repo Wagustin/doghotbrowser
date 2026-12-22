@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -20,7 +21,10 @@ TEST_PASSWORD = "e2e-not-a-real-secret"
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
-PHASES = os.environ.get("E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog").split(",")
+PHASES = os.environ.get(
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files").split(",")
+UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
+DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
 ELEMENT_RE = re.compile(r'^#(\d+) (\S+) "((?:[^"\\]|\\.)*)" (-?\d+),(-?\d+),(-?\d+),(-?\d+)(.*)$')
 VALUE_RE = re.compile(r' = "((?:[^"\\]|\\.)*)"\s*$')
@@ -425,6 +429,40 @@ def dialog():
     checks["dialog_accepted"] = has_text(view, "accepted")
 
 
+def files():
+    checks = result["checks"]
+    checks["files_navigate"] = ok(call("navigate", {"url": SITE + "/files.html"}))
+    _, view = wait_view(lambda v: find_element(v, "textbox", "Choose file") is not None, 10)
+    picker = find_element(view, "textbox", "Choose file")
+    checks["files_input_visible"] = picker is not None
+    if not picker:
+        return
+    upload_path = os.path.join(UPLOAD_DIR, "upload-test.txt")
+    with open(upload_path, "w") as handle:
+        handle.write("doghot e2e upload\n")
+    expected_size = os.path.getsize(upload_path)
+    checks["files_upload"] = ok(
+        call("upload", {"target": f"#{picker['id']}", "path": upload_path}))
+    _, view = wait_view(lambda v: has_text(v, "upload-test.txt"), 8)
+    checks["files_name_shown"] = has_text(view, "upload-test.txt")
+    checks["files_size_shown"] = has_text(view, f"{expected_size} bytes")
+    link = find_element(view, "link", "Download file")
+    checks["files_download"] = False
+    if link:
+        call("click", {"target": f"#{link['id']}"})
+        deadline = time.time() + 15
+        listed = []
+        while time.time() < deadline:
+            try:
+                listed = json.loads(text_of(call("downloads")))
+            except ValueError:
+                listed = []
+            if any(entry["name"] == "files.html" for entry in listed):
+                break
+            time.sleep(1)
+        checks["files_download"] = any(entry["name"] == "files.html" for entry in listed)
+
+
 def serve_site():
     handler = functools.partial(QuietHandler, directory=str(ROOT / "tests/e2e"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), handler)
@@ -478,8 +516,12 @@ def main():
     vault_file.write_text(json.dumps({"credentials": [{
         "id": "e2e", "origins": [SITE], "username": "tester", "password": TEST_PASSWORD}]}))
     vault_file.chmod(0o600)
+    shutil.rmtree(DOWNLOAD_DIR, ignore_errors=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1",
-               DOGHOT_VAULT_FILE=str(vault_file))
+               DOGHOT_VAULT_FILE=str(vault_file), DOGHOT_UPLOAD_DIR=UPLOAD_DIR,
+               DOGHOT_DOWNLOAD_DIR=DOWNLOAD_DIR)
     serve_site()
     log = open("doghot.log", "w")
     SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
@@ -488,7 +530,7 @@ def main():
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
-                      "vault": vault, "popup": popup, "frames": frames, "dialog": dialog}
+                      "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
