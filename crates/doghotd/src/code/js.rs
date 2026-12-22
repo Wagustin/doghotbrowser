@@ -120,6 +120,13 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
             Ok(js_string!(call_raw("type", m)?).into())
         }), js_string!("type"), 2)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("key", json!({"combo":arg_str(a.get_or_undefined(0))}))?).into())), js_string!("key"), 1)
+        .function(NativeFunction::from_fn_ptr(|_, a, _| {
+            let mut m = json!({"accept": a.get_or_undefined(0).to_boolean()});
+            if let Some(t) = a.get(1).and_then(JsValue::as_string) {
+                m["text"] = json!(t.to_std_string_escaped());
+            }
+            Ok(js_string!(call_raw("dialog", m)?).into())
+        }), js_string!("dialog"), 2)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("wait", json!({"ms":a.get_or_undefined(0).as_number().unwrap_or(500.0) as u64}))?).into())), js_string!("wait"), 1)
         .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("reset", json!({}))?).into())), js_string!("reset"), 0)
         .property(js_string!("tabs"), tabs, Attribute::all())

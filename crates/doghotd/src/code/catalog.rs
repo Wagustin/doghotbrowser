@@ -74,6 +74,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "key",
         "// [write] Key combo like Enter, ctrl+l, alt+Left, shift+Tab\ndoghot.key(combo: string): string;",
     ),
+    (
+        "dialog",
+        "// [write] Accept or dismiss an open JavaScript dialog (alert, confirm, prompt, beforeunload)\ndoghot.dialog(accept: boolean, text?: string): string;",
+    ),
     ("wait", "// [write] Sleep in ms (max 30000)\ndoghot.wait(ms: number): string;"),
     (
         "tabs.new",
@@ -106,7 +110,7 @@ const HINTS: &str = "\
 JS Code Mode hints:
 - Code runs inside `(function() { ... })()` — use `return` to emit your compact summary.
 - `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `recipes.list`, `recipes.get`).
-- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
+- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, `dialog`, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
 - Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.
 
 // Canonical 1-turn example (zero manual wait(); pass name/text when multiple inputs exist):

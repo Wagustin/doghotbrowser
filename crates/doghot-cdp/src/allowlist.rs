@@ -17,6 +17,7 @@ impl Allowlist {
             "Page.captureScreenshot",
             "Page.enable",
             "Page.getLayoutMetrics",
+            "Page.handleJavaScriptDialog",
             "Page.navigate",
             "Page.bringToFront",
             "Page.setWebLifecycleState",

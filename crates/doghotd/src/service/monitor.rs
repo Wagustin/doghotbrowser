@@ -128,8 +128,9 @@ async fn reattach(
         let Some(pid) = browser.child_id() else {
             return false;
         };
-        match browser::attach(cdp, pid).await {
+        match browser::attach(cdp.clone(), pid).await {
             Ok(live) => {
+                crate::actions::dialog::spawn(cdp, &live.session);
                 crate::rest_runtime::set_chromium_pid(pid as i32);
                 health.chromium_pid.store(pid as i32, Ordering::Relaxed);
                 *handle.write().await = live;
