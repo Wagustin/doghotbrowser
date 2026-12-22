@@ -47,7 +47,7 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_STATE_DIR` | `state_dir` | `/data/state` | Runtime state directory |
 | `DOGHOT_CHROMIUM` | `chromium` | `/usr/lib/chromium/chromium` when present, else `chromium` from `PATH` | Chromium binary |
 | `DOGHOT_DISPLAY` | `display` | `:0` | X display for Xvnc and Chromium |
-| `DOGHOT_RFB_SOCKET` | `socket` | `/run/doghot/rfb.sock` | VNC unix socket |
+| `DOGHOT_RFB_SOCKET` | `socket` | `/run/doghot/rfb.sock` (the image sets `/data/state/rfb.sock`) | VNC unix socket |
 | `DOGHOT_WEB_DIR` | — | `/app/web`, then `web` | First root searched for viewer static assets |
 | `DOGHOT_WINDOW_SIZE` | `window_size` (or `width`/`height`) | `1280x800` | X/Chromium dimensions, `WIDTHxHEIGHT` |
 | `DOGHOT_UPLOAD_DIR` | — | `<state_dir>/uploads` | Root for files accepted by the `upload` tool; relative paths are resolved inside it, and paths or symlinks leading outside it are rejected. Created at startup |
