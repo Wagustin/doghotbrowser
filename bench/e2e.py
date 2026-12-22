@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -22,7 +23,7 @@ BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get(
-    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files").split(",")
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,persist").split(",")
 UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
 DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
@@ -463,6 +464,99 @@ def files():
         checks["files_download"] = any(entry["name"] == "files.html" for entry in listed)
 
 
+def human(path, body=None):
+    request = urllib.request.Request(
+        BASE + path, data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {HUMAN_TOKEN}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read() or b"null")
+
+
+def guarded_click(decision, path="/guard.html", wait=0):
+    """Clicks the guarded button, answers the approval and returns (entry, reply, view)."""
+    call("navigate", {"url": SITE + path})
+    _, view = wait_view(lambda v: find_element(v, "button", "Guarded action") is not None, 10)
+    button = find_element(view, "button", "Guarded action")
+    if not button:
+        return None, {}, view
+    reply = {}
+    worker = threading.Thread(
+        target=lambda: reply.update(call("click", {"target": f"#{button['id']}"})))
+    worker.start()
+    entry = None
+    deadline = time.time() + 10
+    while time.time() < deadline and entry is None:
+        entry = next((item for item in human("/approvals")
+                      if "Guarded action" in item["detail"]), None)
+        time.sleep(.3)
+    if entry:
+        time.sleep(wait)
+        human(decision, {"id": entry["id"]})
+    worker.join(40)
+    time.sleep(1)
+    _, view = view_now()
+    return entry, reply, view
+
+
+def guard():
+    checks = result["checks"]
+    entry, reply, view = guarded_click("/deny")
+    checks["guard_pending_listed"] = entry is not None
+    checks["guard_deny_blocks"] = ("rejected_by_human" in json.dumps(reply)
+                                   and has_text(view, "not clicked"))
+    _, _, view = guarded_click("/approve")
+    checks["guard_approve_clicks"] = has_text(view, "clicked 1")
+    _, reply, _ = guarded_click("/approve", "/guard.html?leave", wait=8)
+    checks["guard_recheck_refuses"] = "page changed" in json.dumps(reply)
+    checks["guard_no_stale"] = human("/approvals") == []
+
+
+def start_server(extra=None):
+    return subprocess.Popen(["target/debug/doghot", "serve", "--config", str(CONFIG)],
+                            env=dict(SERVER_ENV, **(extra or {})), stdout=LOG,
+                            stderr=subprocess.STDOUT)
+
+
+def status():
+    with urllib.request.urlopen(BASE + "/status", timeout=10) as response:
+        return json.loads(response.read())
+
+
+def jar_is_intact():
+    call("navigate", {"url": SITE + "/cookie.html"})
+    wanted = "jar: doghot_persist=yes,doghot_session=yes ls=yes"
+    _, view = wait_view(lambda v: has_text(v, wanted), 10)
+    return has_text(view, wanted)
+
+
+def persist():
+    """Cookies and storage must survive a restart and a hibernation. Runs last."""
+    global SERVER
+    checks = result["checks"]
+    call("navigate", {"url": SITE + "/cookie.html#set"})
+    time.sleep(1)
+    checks["persist_set"] = jar_is_intact()
+    SERVER.send_signal(signal.SIGTERM)
+    code = SERVER.wait(timeout=20)
+    preferences = pathlib.Path("/tmp/doghot-e2e-profile/Default/Preferences")
+    exit_type = json.loads(preferences.read_text()).get("profile", {}).get("exit_type")
+    result["persist_exit_type"] = exit_type
+    checks["persist_clean_exit"] = (
+        code == 0 and exit_type == "Normal" and not chrome_pids()
+        and "sending SIGTERM" not in pathlib.Path("doghot.log").read_text(errors="ignore"))
+    # The test runs without a container, so nothing else reaps the old X server.
+    subprocess.run(["pkill", "-f", "Xvnc :99"])
+    time.sleep(1)
+    SERVER = start_server({"DOGHOT_REST_LIGHT_AFTER": "3s", "DOGHOT_REST_DEEP_AFTER": "8s"})
+    checks["persist_after_restart"] = wait_healthz() and jar_is_intact()
+    deadline = time.time() + 40
+    while time.time() < deadline and not status().get("rest", {}).get("hibernated"):
+        time.sleep(1)
+    checks["persist_hibernated"] = (bool(status().get("rest", {}).get("hibernated"))
+                                    and not chrome_pids())
+    checks["persist_after_wake"] = jar_is_intact()
+
+
 def serve_site():
     handler = functools.partial(QuietHandler, directory=str(ROOT / "tests/e2e"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), handler)
@@ -503,7 +597,7 @@ def write_summary():
 
 
 def main():
-    global SERVER
+    global SERVER, SERVER_ENV, LOG, CONFIG
     profile = pathlib.Path("/tmp/doghot-e2e-profile")
     state = pathlib.Path("/tmp/doghot-e2e-state")
     config = pathlib.Path("/tmp/doghot-e2e.toml")
@@ -519,20 +613,23 @@ def main():
     shutil.rmtree(DOWNLOAD_DIR, ignore_errors=True)
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1",
+    CONFIG = config
+    SERVER_ENV = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1",
                DOGHOT_VAULT_FILE=str(vault_file), DOGHOT_UPLOAD_DIR=UPLOAD_DIR,
                DOGHOT_DOWNLOAD_DIR=DOWNLOAD_DIR,
                # The phases drive one tool per action; Code Mode hides those.
-               DOGHOT_MODE="classic")
+               DOGHOT_MODE="classic",
+               # Only the guard page uses this label.
+               DOGHOT_GUARD_ACTIONS="guarded action", DOGHOT_APPROVAL_TTL_SECS="20")
     serve_site()
-    log = open("doghot.log", "w")
-    SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
-                              env=env, stdout=log, stderr=subprocess.STDOUT)
+    LOG = open("doghot.log", "w")
+    SERVER = start_server()
     try:
         result["checks"]["healthz"] = wait_healthz()
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
-                      "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files}
+                      "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files,
+                      "guard": guard, "persist": persist}
             for name in PHASES:
                 if name in phases:
                     run_phase(name, phases[name])
@@ -541,7 +638,7 @@ def main():
     finally:
         SERVER.terminate()
         SERVER.wait(timeout=10)
-        log.close()
+        LOG.close()
         result["latency_ms"] = {
             tool: {"samples": samples, "p50": percentile(samples, .5),
                    "p95": percentile(samples, .95)}

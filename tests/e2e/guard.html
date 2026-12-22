@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>e2e guard</title>
+<button id="act" type="button">Guarded action</button>
+<h1 id="out">not clicked</h1>
+<script>
+let count = 0;
+document.querySelector("#act").addEventListener("click", () => {
+  document.querySelector("#out").textContent = "clicked " + (++count);
+});
+if (location.search === "?leave") setTimeout(() => { location.href = "page.html"; }, 6000);
+</script>

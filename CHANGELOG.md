@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 2026-12-22
+
+- An approved click is checked again against the page before it is sent; an approval that times out or is abandoned no longer stays listed.
+- Shutdown resumes a paused Chromium before asking it to quit.
+- End-to-end tests cover approvals and persistence of cookies and storage across a restart and a hibernation.
+- A release is published only after CI, end-to-end and image tests pass on the tagged commit.
+- New [SECURITY.md](SECURITY.md).
+
 ## 0.6.1 — 2026-12-22
 
 - Xvnc no longer opens a TCP port; the viewer reaches it only through the Unix socket.

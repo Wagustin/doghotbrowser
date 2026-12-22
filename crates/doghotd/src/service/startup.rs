@@ -112,6 +112,8 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         term.recv().await;
         let pid = term_health.chromium_pid.load(Ordering::Relaxed);
         if pid > 0 {
+            // In pause rest mode Chromium is stopped and could not handle the quit.
+            let _ = crate::rest::resume_tree(pid);
             // A regular quit writes cookies and session data to disk; a signal may not.
             let cdp = handle_clone.read().await.cdp.clone();
             // Bounded: a hung browser must not eat the container stop grace period.
@@ -121,6 +123,9 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             )
             .await;
             if !exited_within(pid, 50).await {
+                eprintln!(
+                    "doghot shutdown: Chromium did not quit after Browser.close; sending SIGTERM"
+                );
                 // SAFETY: pid is our Chromium child.
                 unsafe { libc::kill(pid, libc::SIGTERM) };
                 exited_within(pid, 20).await;

@@ -78,7 +78,14 @@ pub(super) async fn click_or_drag(
         label = node_label(cdp, session, x, y).await.unwrap_or(label);
     }
     if name == "click" && guard.approvals.needs_click_approval(&origin, &label) {
+        let before = node_label(cdp, session, x, y).await;
         guard.approvals.request("click", &origin, &label).await?;
+        // The page may navigate or re-render while the human decides.
+        if active_origin(cdp, ctx.browser).await != origin
+            || node_label(cdp, session, x, y).await != before
+        {
+            return Err("page changed while approval was pending; nothing was clicked".into());
+        }
     }
     move_pointer(display, x, y, target_w, pace).await;
     if name == "move" {
@@ -228,6 +235,9 @@ pub(super) async fn approve_enter(
             .needs_click_approval(&origin, "submit Enter")
         {
             guard.approvals.request("key", &origin, "Enter").await?;
+            if active_origin(cdp, browser).await != origin {
+                return Err("page changed while approval was pending; Enter was not sent".into());
+            }
         }
     }
     Ok(())
