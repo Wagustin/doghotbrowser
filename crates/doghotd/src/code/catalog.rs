@@ -38,6 +38,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "// [read] Recent secret-safe audit entries\ndoghot.audit(): Array<{ ts: number; source: string; tool: string; target: string; ok: boolean; ms: number; note: string }>;",
     ),
     (
+        "downloads",
+        "// [read] Files in the download dir (DOGHOT_DOWNLOAD_DIR), name and size\ndoghot.downloads(): Array<{ name: string; size: number }>;",
+    ),
+    (
         "recipes",
         "// [read/write] Saved JS recipes (list/get read-only; save/delete write)\ndoghot.recipes.list(): Array<{ name: string; desc: string; updated_ts: number }>;\ndoghot.recipes.get(name: string): string;\ndoghot.recipes.save(name: string, code: string, desc?: string): { saved: string; desc: string; updated_ts: number };\ndoghot.recipes.delete(name: string): { deleted: boolean; name: string };\ndoghot.recipes.run(name: string, params?: object): any;",
     ),
@@ -95,6 +99,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "rest.answer",
         "// [write] Answer rest proposal with keep or close\ndoghot.rest.answer(id: string, answer: \"keep\" | \"close\"): string;",
     ),
+    (
+        "upload",
+        "// [write] Attach a file from the upload dir (DOGHOT_UPLOAD_DIR) to the input[type=file] element under target\ndoghot.upload(target: number | string, path: string): string; // target is the #id of the file input",
+    ),
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "helpers",
@@ -105,8 +113,8 @@ const ENTRIES: &[(&str, &str)] = &[
 const HINTS: &str = "\
 JS Code Mode hints:
 - Code runs inside `(function() { ... })()` — use `return` to emit your compact summary.
-- `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `recipes.list`, `recipes.get`).
-- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
+- `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `downloads`, `recipes.list`, `recipes.get`).
+- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, `upload`, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
 - Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.
 
 // Canonical 1-turn example (zero manual wait(); pass name/text when multiple inputs exist):

@@ -188,8 +188,86 @@ pub(crate) async fn run_single(
         "secrets" => secrets::handle_secrets(ctx, args)
             .await
             .map(ActionOutput::Text),
+        "upload" => {
+            let target = args["target"].as_str().ok_or("target is required")?;
+            let path = args["path"].as_str().ok_or("path is required")?;
+            upload_file(ctx, target, path).await.map(ActionOutput::Text)
+        }
+        "downloads" => list_downloads().map(ActionOutput::Text),
         _ => Err("unknown tool".into()),
     }
+}
+
+/// Uploads a file from the upload dir into the `input[type=file]` element
+/// under the target, resolving the element the same way clicks do.
+async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<String, String> {
+    let root = std::env::var("DOGHOT_UPLOAD_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("/data/uploads"));
+    let root =
+        std::fs::canonicalize(&root).map_err(|_| "upload dir missing or unreadable".to_owned())?;
+    let file = std::fs::canonicalize(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    if !file.starts_with(&root) {
+        return Err("file must live inside the upload dir".into());
+    }
+    let (x, y, _, _) = input::resolve_target(target, ctx.cdp, ctx.session, ctx.cache).await?;
+    let Some((backend, _, node)) = input::hit_node(ctx.cdp, ctx.session, x, y).await else {
+        return Err("no element under the target point".into());
+    };
+    if !is_file_input(&node) {
+        return Err("target element is not input[type=file]".into());
+    }
+    ctx.cdp
+        .call(
+            Some(ctx.session),
+            "DOM.setFileInputFiles",
+            json!({"files": [file.display().to_string()], "backendNodeId": backend}),
+        )
+        .await
+        .map_err(|e| format!("DOM.setFileInputFiles failed: {e}"))?;
+    Ok(format!("uploaded {} to {target}", file.display()))
+}
+
+/// DOM.describeNode reports attributes as a flat name/value array.
+fn is_file_input(node: &Value) -> bool {
+    if node["nodeName"]
+        .as_str()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        != "input"
+    {
+        return false;
+    }
+    let attrs = node["attributes"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    attrs.chunks(2).any(|pair| {
+        pair.first()
+            .and_then(Value::as_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("type"))
+            && pair
+                .get(1)
+                .and_then(Value::as_str)
+                .is_some_and(|value| value.eq_ignore_ascii_case("file"))
+    })
+}
+
+fn list_downloads() -> Result<String, String> {
+    let root = crate::service::browser::download_dir();
+    let entries =
+        std::fs::read_dir(&root).map_err(|e| format!("cannot read {}: {e}", root.display()))?;
+    let mut files = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.is_file() {
+            files.push(json!({
+                "name": entry.file_name().to_string_lossy(),
+                "size": meta.len(),
+            }));
+        }
+    }
+    serde_json::to_string(&files).map_err(|e| e.to_string())
 }
 
 async fn handle_rest(cdp: &doghot_cdp::CdpClient, args: &Value) -> Result<String, String> {
