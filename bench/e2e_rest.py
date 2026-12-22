@@ -42,7 +42,7 @@ config.write_text(
     'listen = "127.0.0.1:7300"\n'
     '[rest]\nlight_after = "10s"\ndeep_after = "25s"\n'
 )
-env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT, DOGHOT_HUMAN_TOKEN=HUMAN,
+env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT, DOGHOT_MODE="classic", DOGHOT_HUMAN_TOKEN=HUMAN,
            DOGHOT_REST_LIGHT_AFTER="10s", DOGHOT_REST_DEEP_AFTER="25s")
 log = open("doghot-rest.log", "w")
 server = subprocess.Popen(

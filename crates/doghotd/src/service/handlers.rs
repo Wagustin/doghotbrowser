@@ -77,6 +77,13 @@ pub(super) async fn mcp_handler(
         .pointer("/params/arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    if !mcp::callable_in(state.mode, name) {
+        return Json(tool_error_result(
+            id,
+            format!("unknown tool: {name} (use searchTools, query or execute)"),
+        ))
+        .into_response();
+    }
     if name == "searchTools" {
         let out = crate::code::catalog::search_tools(args["query"].as_str());
         return Json(tool_text_result(id, out)).into_response();

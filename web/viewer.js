@@ -29,8 +29,8 @@ function currentOS() {
 function updateOSBadges() {
   const os = currentOS();
   const autoTag = osSelect.value === "auto" ? " (auto)" : "";
-  osBadge.textContent = `Teclado: ${osLabel(os)}${autoTag}`;
-  releaseHint.textContent = `Soltar teclado: ${releaseShortcutLabel(os)}`;
+  osBadge.textContent = `Keyboard: ${osLabel(os)}${autoTag}`;
+  releaseHint.textContent = `Release keyboard: ${releaseShortcutLabel(os)}`;
 }
 
 function setDesktopAttr(viewOnly) {
@@ -45,7 +45,7 @@ function setControlUI(active, label) {
   controlled = active;
   desktop.dataset.controlled = active ? "true" : "false";
   modePill.dataset.controlled = active ? "true" : "false";
-  modePill.textContent = active ? "Control humano activo" : "Modo espectador";
+  modePill.textContent = active ? "Human in control" : "Viewer mode";
   releaseBtn.hidden = !active;
   hudReleaseBtn.hidden = !active;
   if (label) statusEl.textContent = label;
@@ -79,14 +79,14 @@ function mountRFB(viewOnly) {
   instance.viewOnly = viewOnly;
   instance.addEventListener("connect", () => {
     connecting = false;
-    connectionEl.textContent = "Conectado";
+    connectionEl.textContent = "Connected";
     if (!viewOnly) instance.focus();
   });
   instance.addEventListener("disconnect", () => {
     connecting = false;
     rfb = null;
-    if (controlled) setControlUI(false, "Desconectado");
-    connectionEl.textContent = "Desconectado";
+    if (controlled) setControlUI(false, "Disconnected");
+    connectionEl.textContent = "Disconnected";
   });
   instance.addEventListener("clipboard", (e) => {
     if (e.detail?.text) navigator.clipboard?.writeText?.(e.detail.text).catch(() => {});
@@ -100,23 +100,23 @@ async function connectViewer(endpoint, viewOnly, activeLabel, silent = false) {
   try {
     response = await fetch(endpoint, { method: "POST", headers });
   } catch {
-    if (!silent) statusEl.textContent = "Error de red";
+    if (!silent) statusEl.textContent = "Network error";
     return false;
   }
   if (response.status === 401) {
     if (authBox) authBox.hidden = false;
     if (!silent) {
-      statusEl.textContent = "Token incorrecto (401)";
+      statusEl.textContent = "Wrong token (401)";
       if (!tokenInput.value.trim()) tokenInput.focus();
     }
     return false;
   }
   if (!response.ok) {
-    if (!silent) statusEl.textContent = `No se pudo conectar (${response.status})`;
+    if (!silent) statusEl.textContent = `Could not connect (${response.status})`;
     return false;
   }
   if (authBox && !tokenInput.value.trim()) authBox.hidden = true;
-  connectionEl.textContent = "Conectado";
+  connectionEl.textContent = "Connected";
   setDesktopAttr(viewOnly);
   setControlUI(!viewOnly, activeLabel);
   if (!rfb && !connecting) mountRFB(viewOnly);
@@ -124,7 +124,7 @@ async function connectViewer(endpoint, viewOnly, activeLabel, silent = false) {
 }
 
 async function takeControl() {
-  await connectViewer("/control", false, "Control humano activo");
+  await connectViewer("/control", false, "Human in control");
 }
 
 async function releaseControl() {
@@ -136,7 +136,7 @@ async function releaseControl() {
     // Still drop local control state so keyboard returns to user.
   }
   setDesktopAttr(true);
-  setControlUI(false, "Modo espectador (agente activo)");
+  setControlUI(false, "Viewer mode (agent active)");
 }
 
 const kb = attachKeyboardBridge({
@@ -161,14 +161,14 @@ osSelect.addEventListener("change", () => {
 });
 
 document.querySelector("#watch").addEventListener("click", () => {
-  connectViewer("/watch", true, "Modo espectador (agente activo)");
+  connectViewer("/watch", true, "Viewer mode (agent active)");
 });
 document.querySelector("#control").addEventListener("click", takeControl);
 releaseBtn.addEventListener("click", releaseControl);
 hudReleaseBtn.addEventListener("click", releaseControl);
 document.querySelector("#reset")?.addEventListener("click", async () => {
   const res = await fetch("/reset", { method: "POST", headers: authHeaders() });
-  statusEl.textContent = res.ok ? "Sesión reiniciada" : `Reset error (${res.status})`;
+  statusEl.textContent = res.ok ? "Session reset" : `Reset error (${res.status})`;
   refreshAudit();
 });
 
@@ -186,7 +186,7 @@ function renderApprovals(items) {
   const list = document.querySelector("#approvals");
   if (!list) return;
   if (!items || !items.length) {
-    list.innerHTML = "<li>Sin aprobaciones pendientes</li>";
+    list.innerHTML = "<li>No pending approvals</li>";
     return;
   }
   list.replaceChildren(...items.map((item) => {
@@ -197,10 +197,10 @@ function renderApprovals(items) {
     const btns = document.createElement("div");
     btns.className = "apr-btns";
     const ok = document.createElement("button");
-    ok.textContent = "Aprobar";
+    ok.textContent = "Approve";
     ok.addEventListener("click", () => resolveApproval("/approve", item.id));
     const no = document.createElement("button");
-    no.textContent = "Rechazar";
+    no.textContent = "Deny";
     no.addEventListener("click", () => resolveApproval("/deny", item.id));
     btns.append(ok, no);
     li.append(title, btns);
@@ -216,7 +216,7 @@ async function refreshAudit() {
     if (!res.ok) return;
     const rows = (await res.json()).slice(0, 5);
     if (!rows.length) {
-      list.innerHTML = "<li>Sin actividad</li>";
+      list.innerHTML = "<li>No activity</li>";
       return;
     }
     list.replaceChildren(...rows.map((r) => {
@@ -231,10 +231,10 @@ async function refreshAudit() {
 }
 
 function formatRest(rest, memory) {
-  if (!rest) return "Activo";
+  if (!rest) return "Active";
   if (typeof rest === "string") return rest;
   const idleS = Math.round((rest.idle_ms || 0) / 1000);
-  const mode = rest.hibernated ? "hibernado" : rest.state || "active";
+  const mode = rest.hibernated ? "hibernated" : rest.state || "active";
   const ram = memory && typeof memory.cgroup_mb === "number" ? ` · ${memory.cgroup_mb} MiB` : "";
   return `${mode} (${idleS}s)${ram}`;
 }
@@ -246,13 +246,13 @@ async function refreshStatus() {
     const data = await response.json();
     if (!controlled) {
       statusEl.textContent = data.human_in_control
-        ? "Humano en control"
+        ? "Human in control"
         : data.healthy
-          ? "Saludable"
-          : "Arrancando";
+          ? "Healthy"
+          : "Starting";
     }
     document.querySelector("#rest").textContent = formatRest(data.rest, data.memory);
-    connectionEl.textContent = "Conectado";
+    connectionEl.textContent = "Connected";
     if (data.proposals) {
       const list = document.querySelector("#proposals");
       list.replaceChildren(
@@ -262,12 +262,12 @@ async function refreshStatus() {
           return row;
         }),
       );
-      if (!data.proposals.length) list.textContent = "Sin propuestas pendientes";
+      if (!data.proposals.length) list.textContent = "No pending proposals";
     }
     const approvals = await fetch("/approvals", { headers: authHeaders(), cache: "no-store" });
     if (approvals.ok) renderApprovals(await approvals.json());
   } catch {
-    connectionEl.textContent = "Desconectado";
+    connectionEl.textContent = "Disconnected";
   }
 }
 
@@ -280,5 +280,5 @@ window.setInterval(refreshAudit, 3000);
 // Auto-connect in view-only mode if cookie/proxy auth is already valid.
 if (!autoTryDone) {
   autoTryDone = true;
-  connectViewer("/watch", true, "Modo espectador (agente activo)", true);
+  connectViewer("/watch", true, "Viewer mode (agent active)", true);
 }

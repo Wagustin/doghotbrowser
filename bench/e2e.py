@@ -521,7 +521,9 @@ def main():
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     env = dict(os.environ, DOGHOT_AGENT_TOKEN=AGENT_TOKEN, DOGHOT_HUMAN_TOKEN=HUMAN_TOKEN, DOGHOT_ALLOW_LOCAL="1",
                DOGHOT_VAULT_FILE=str(vault_file), DOGHOT_UPLOAD_DIR=UPLOAD_DIR,
-               DOGHOT_DOWNLOAD_DIR=DOWNLOAD_DIR)
+               DOGHOT_DOWNLOAD_DIR=DOWNLOAD_DIR,
+               # The phases drive one tool per action; Code Mode hides those.
+               DOGHOT_MODE="classic")
     serve_site()
     log = open("doghot.log", "w")
     SERVER = subprocess.Popen(["target/debug/doghot", "serve", "--config", str(config)],
