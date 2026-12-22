@@ -81,7 +81,7 @@ docker run -d --name doghot \
   --shm-size=512m \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v0.6.1
+  ghcr.io/wagustin/doghotbrowser:v0.7.0
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
@@ -98,6 +98,8 @@ If the image pull is refused, build the image from the release binary as describ
 - Audit trail (`/audit`) redacts typed text and query parameters.
 - `secrets.fill` fills a stored credential only on its exact origin, masks `<input type="password">`, refuses targets inside frames, and never returns the secret value or its length. If a password is typed into a plain text field or the address bar, the agent can still read it back.
 - Approval gate, off by default: with `DOGHOT_GUARD_ACTIONS` or `DOGHOT_GUARD_DOMAINS` set, matching clicks and Enter submits wait for a human in the viewer; pending requests expire after `DOGHOT_APPROVAL_TTL_SECS` (60 s default). Hermes vault items of kind `payment` always require approval.
+- A guarded action holds the action queue until it is approved, denied or expires. In Code Mode the wait also ends at `DOGHOT_SCRIPT_TIMEOUT_SECS`. If the page changes while it waits, nothing is clicked.
+- `upload` needs the file input itself as the target. Hidden file inputs are not supported yet.
 - Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
 
 This is beta software and has had an internal security review with open findings. Do not expose it to the internet or to untrusted pages with real credentials.

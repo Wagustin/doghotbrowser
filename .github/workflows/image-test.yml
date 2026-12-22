@@ -2,11 +2,12 @@ name: Runtime image test
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main, v0.2-lite]
-    paths: [Dockerfile, .dockerignore, docker/**, .github/workflows/image-test.yml, bench/image_smoke.py, tests/image/**]
+    paths: [Dockerfile, .dockerignore, docker/**, crates/**, web/**, Cargo.toml, Cargo.lock, .github/workflows/image-test.yml, bench/image_smoke.py, bench/ram.py, tests/image/**]
   pull_request:
-    paths: [Dockerfile, .dockerignore, docker/**, crates/**, .github/workflows/image-test.yml, bench/image_smoke.py, tests/image/**]
+    paths: [Dockerfile, .dockerignore, docker/**, crates/**, web/**, Cargo.toml, Cargo.lock, .github/workflows/image-test.yml, bench/image_smoke.py, bench/ram.py, tests/image/**]
 
 permissions:
   contents: read

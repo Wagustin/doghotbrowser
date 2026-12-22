@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>e2e cookie</title>
+<p id="jar">loading</p>
+<script>
+if (location.hash === "#set") {
+  document.cookie = "doghot_persist=yes; max-age=86400";
+  document.cookie = "doghot_session=yes";
+  localStorage.setItem("doghot_ls", "yes");
+}
+const jar = document.cookie.split("; ").sort().join(",");
+document.querySelector("#jar").textContent = "jar: " + jar + " ls=" + localStorage.getItem("doghot_ls");
+</script>

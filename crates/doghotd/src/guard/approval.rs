@@ -16,6 +16,19 @@ pub struct PendingApproval {
     pub created_at: u64,
 }
 
+/// Removes the entry even when the waiting action is dropped, e.g. by a script timeout.
+struct Cleanup<'a>(&'a ApprovalGate, String);
+
+impl Drop for Cleanup<'_> {
+    fn drop(&mut self) {
+        self.0
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.1);
+    }
+}
+
 pub struct ApprovalGate {
     guard_actions: Vec<String>,
     guard_domains: Vec<String>,
@@ -73,11 +86,8 @@ impl ApprovalGate {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(id.clone(), (entry, tx));
+        let _cleanup = Cleanup(self, id);
         let outcome = tokio::time::timeout(self.ttl, rx).await;
-        self.pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
         match outcome {
             Ok(Ok(true)) => Ok(()),
             Ok(Ok(false)) => Err("rejected_by_human".into()),
@@ -172,6 +182,24 @@ mod tests {
 
         let timed = gate.request("click", "https://x.test", "Eliminar").await;
         assert_eq!(timed.unwrap_err(), "approval_timed_out");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_request_leaves_nothing_pending() {
+        let gate = Arc::new(ApprovalGate {
+            guard_actions: vec![],
+            guard_domains: vec![],
+            ttl: Duration::from_secs(30),
+            pending: Mutex::new(HashMap::new()),
+        });
+        let waiting = gate.clone();
+        let handle =
+            tokio::spawn(async move { waiting.request("click", "https://x.test", "Send").await });
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        assert_eq!(gate.pending().len(), 1);
+        handle.abort();
+        let _ = handle.await;
+        assert!(gate.pending().is_empty());
     }
 
     #[test]
