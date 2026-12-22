@@ -116,7 +116,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_PROFILE_DIR` (alias: `DOGHOT_PROFILE`), `DOGHOT_STATE_DIR`, `DOGHOT_RFB_SOCKET`, `DOGHOT_DISPLAY`, `DOGHOT_CHROMIUM`, `DOGHOT_WEB_DIR`
 - `DOGHOT_LOW_MEMORY` (`true` default — trims background services, heap limit, cache, renderer limit, disables notifications/autoplay)
 - `DOGHOT_DISABLE_GPU` (`false` default — set `true` where WebGL is not needed)
-- `DOGHOT_ULTRA_COMPACT` (`false` default — enables `NetworkServiceInProcess2` and `--in-process-gpu` for lowest active RAM)
+- `DOGHOT_ULTRA_COMPACT` (`false` default — runs the network service and GPU inside the browser process)
 - `DOGHOT_MEMORY_MERGE` (`false` default — Linux `PR_SET_MEMORY_MERGE` KSM opt-in per Chromium process, best-effort)
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)

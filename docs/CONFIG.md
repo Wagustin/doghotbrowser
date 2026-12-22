@@ -59,7 +59,7 @@ development only and leaves the API locked until real tokens are set.
 | --- | --- | --- | --- |
 | `DOGHOT_LOW_MEMORY` | `browser.low_memory` | `true` | Trims background services and caps heap, cache and renderer count; disables notifications and autoplay |
 | `DOGHOT_DISABLE_GPU` | `browser.disable_gpu` | `false` | Set `true` where WebGL is not needed |
-| `DOGHOT_ULTRA_COMPACT` | `browser.ultra_compact` | `false` | Lowest active RAM: disables site isolation, enables `NetworkServiceInProcess2` and `--in-process-gpu`, `--process-per-site`, caps old space at 128 MB and the renderer limit at 1 |
+| `DOGHOT_ULTRA_COMPACT` | `browser.ultra_compact` | `false` | Fewer processes: enables `NetworkServiceInProcess2` and `--in-process-gpu` and caps old space at 128 MB. Site isolation stays on |
 | `DOGHOT_MEMORY_MERGE` | `browser.memory_merge` | `false` | Linux `PR_SET_MEMORY_MERGE` opt-in per Chromium process, best-effort |
 | `DOGHOT_CHROMIUM_ARGS` | `browser.extra_args` | none | Extra space-separated flags; `--no-sandbox`, `--enable-automation*`, `--remote-debugging-port*`, `--headless*` and `--disable-blink-features=AutomationControlled` are dropped |
 | `DOGHOT_MAX_OLD_SPACE_MB` | `browser.max_old_space_mb` | `256` | V8 old-space cap in MB; applied only under low memory |
