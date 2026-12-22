@@ -59,7 +59,8 @@ fn ultra_compact_and_feature_merging_work_without_duplicates() {
     assert_eq!(disabled.len(), 1);
     assert!(disabled[0].contains("CustomFeat"));
     assert!(disabled[0].contains("PreloadTopChromeWebUI"));
-    assert!(!disabled[0].contains("SitePerProcess"));
+    // Exact name: "SpareRendererForSitePerProcess" is another, unrelated feature.
+    assert!(!disabled[0].split(['=', ',']).any(|f| f == "SitePerProcess"));
     let csv = disabled[0].strip_prefix("--disable-features=").unwrap();
     assert_eq!(
         csv.split(',').filter(|&f| f == "WebUIOmniboxPopup").count(),

@@ -192,7 +192,7 @@ doghot.dismissPopups = function() { return doghot.dismissCookies(); };
     return new Proxy(target, { get: function (t, k) {
       if (typeof k !== "string" || k in t || k === "toJSON" || k === "then") return t[k];
       var start = k.toLowerCase().slice(0, 4);
-      var near = Object.keys(t).filter(function (n) { return n.toLowerCase().indexOf(start) >= 0; });
+      var near = Object.getOwnPropertyNames(t).filter(function (n) { return n.toLowerCase().indexOf(start) >= 0; });
       throw new TypeError(path + "." + k + " does not exist" +
         (near.length ? "; did you mean " + near.join(", ") + "?" : "") + " (searchTools lists the API)");
     } });
