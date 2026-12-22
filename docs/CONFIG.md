@@ -50,6 +50,8 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_RFB_SOCKET` | `socket` | `/run/doghot/rfb.sock` | VNC unix socket |
 | `DOGHOT_WEB_DIR` | — | `/app/web`, then `web` | First root searched for viewer static assets |
 | `DOGHOT_WINDOW_SIZE` | `window_size` (or `width`/`height`) | `1280x800` | X/Chromium dimensions, `WIDTHxHEIGHT` |
+| `DOGHOT_UPLOAD_DIR` | — | `/data/uploads` | Root for files accepted by the `upload` tool; paths outside it are rejected |
+| `DOGHOT_DOWNLOAD_DIR` | — | `/data/downloads` | Directory Chromium downloads land in; listed by the `downloads` tool |
 
 ## Chromium behaviour
 

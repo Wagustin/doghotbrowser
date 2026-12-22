@@ -5,9 +5,22 @@ use serde_json::{json, Value};
 mod mcp_code;
 pub use mcp_code::{code_tools, CODE_TOOL_NAMES};
 
-pub const TOOL_NAMES: [&str; 13] = [
-    "view", "move", "click", "drag", "scroll", "type", "key", "wait", "navigate", "tabs", "rest",
-    "secrets", "run",
+pub const TOOL_NAMES: [&str; 15] = [
+    "view",
+    "move",
+    "click",
+    "drag",
+    "scroll",
+    "type",
+    "key",
+    "wait",
+    "navigate",
+    "tabs",
+    "rest",
+    "secrets",
+    "upload",
+    "downloads",
+    "run",
 ];
 
 pub fn tools_for_mode(mode: ServerMode) -> Vec<Value> {
@@ -72,6 +85,12 @@ pub fn tools() -> Vec<Value> {
             &["operation"][..],
         ),
         (
+            "upload",
+            json!({"target":{"type":"string","description":"View element id of the input[type=file]"},"path":{"type":"string","description":"File inside the upload dir (DOGHOT_UPLOAD_DIR)"}}),
+            &["target", "path"][..],
+        ),
+        ("downloads", json!({}), &[][..]),
+        (
             "run",
             json!({"steps":{"type":"array","items":{"type":"object","properties":{"tool":{"type":"string"},"args":{"type":"object"}},"required":["tool"],"additionalProperties":false}},"stop_on_error":{"type":"boolean"},"stop_on_dialog":{"type":"boolean"},"return_mode":{"type":"string","enum":["last","all"]}}),
             &["steps"][..],
@@ -97,6 +116,8 @@ fn description(name: &str) -> &'static str {
         "tabs" => "List, open (new), activate, or close tabs by index.",
         "rest" => "Check rest status or answer a pending proposal.",
         "secrets" => "List metadata or blind-fill origin-locked credentials.",
+        "upload" => "Attach a file from the upload dir to the input[type=file] element under #id.",
+        "downloads" => "List name and size of files in the download dir.",
         "run" => "Execute 1-20 tool steps in one turn.",
         _ => "",
     }
@@ -145,7 +166,7 @@ mod tests {
     #[test]
     fn exact_tool_contracts_for_classic_and_code_mode() {
         let classic = tools();
-        assert_eq!(classic.len(), 13);
+        assert_eq!(classic.len(), 15);
         assert!(classic
             .iter()
             .all(|t| t["inputSchema"]["additionalProperties"] == false));
