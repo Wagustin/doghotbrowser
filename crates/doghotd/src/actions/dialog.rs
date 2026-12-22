@@ -58,9 +58,10 @@ pub(crate) async fn handle(cdp: &CdpClient, session: &str, args: &Value) -> Resu
 /// Tracks dialog events of one CDP pipe. Spawn it again after Chromium
 /// restarts; a watcher whose pipe died exits when the channel closes.
 pub(crate) fn spawn(cdp: CdpClient, session: &str) {
+    let session = session.to_owned();
     tokio::spawn(async move {
         let mut events = cdp.events();
-        let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
+        let _ = cdp.call(Some(&session), "Page.enable", json!({})).await;
         // Drop the client so a dead pipe can close the event channel.
         drop(cdp);
         loop {

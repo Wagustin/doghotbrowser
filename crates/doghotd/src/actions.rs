@@ -49,6 +49,11 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
     // ctx.session was captured before the check above, which may have
     // reattached to another tab: run with the live session.
     let session = ctx.browser.read().await.session.clone();
+    // Dialog events only arrive from sessions with the Page domain on, and popups and
+    // new tabs get fresh sessions. Enabling it twice is a no-op.
+    if dialog::open(&session).is_none() {
+        let _ = ctx.cdp.call(Some(&session), "Page.enable", json!({})).await;
+    }
     let ctx = ActionCtx {
         cdp: ctx.cdp,
         session: &session,
