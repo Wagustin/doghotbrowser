@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>doghot e2e files</title>
+<label>Choose file <input id="picker" type="file"></label>
+<p id="chosen">none</p>
+<a href="files.html" download>Download file</a>
+<script>
+document.querySelector("#picker").addEventListener("change", event => {
+  const file = event.target.files[0];
+  document.querySelector("#chosen").textContent = file
+    ? "Selected: " + file.name + " (" + file.size + " bytes)"
+    : "none";
+});
+</script>
