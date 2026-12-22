@@ -123,10 +123,14 @@ pub fn resolve_one<'a>(view: &'a View, loc: &Locator) -> Result<&'a Element, Str
 
 /// The locator as the agent wrote it, not as Rust prints it.
 fn describe(loc: &Locator) -> String {
-    let parts: Vec<String> = [("role", &loc.role), ("name", &loc.name), ("text", &loc.text)]
-        .iter()
-        .filter_map(|(key, value)| value.as_ref().map(|v| format!("{key} {v:?}")))
-        .collect();
+    let parts: Vec<String> = [
+        ("role", &loc.role),
+        ("name", &loc.name),
+        ("text", &loc.text),
+    ]
+    .iter()
+    .filter_map(|(key, value)| value.as_ref().map(|v| format!("{key} {v:?}")))
+    .collect();
     parts.join(", ")
 }
 

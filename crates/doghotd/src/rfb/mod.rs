@@ -64,7 +64,11 @@ impl RfbHub {
     }
     #[allow(dead_code)]
     pub fn take_control(&self) -> Result<u64, ControlBusy> {
-        let mut controller = self.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut controller = self
+            .0
+            .controller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if controller.is_some() {
             return Err(ControlBusy);
         }
@@ -74,19 +78,31 @@ impl RfbHub {
     }
 
     pub fn take_or_refresh_control(&self) -> u64 {
-        let mut controller = self.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut controller = self
+            .0
+            .controller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let id = controller.unwrap_or_else(|| {
             let next = self.0.next_id.fetch_add(1, Ordering::Relaxed);
             *controller = Some(next);
             next
         });
         drop(controller);
-        *self.0.last_input.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+        *self
+            .0
+            .last_input
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
         id
     }
 
     pub fn release_control(&self, id: u64) -> bool {
-        let mut controller = self.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut controller = self
+            .0
+            .controller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if *controller == Some(id) {
             *controller = None;
             true
@@ -125,7 +141,11 @@ impl RfbHub {
     }
 
     pub fn active_controller(&self) -> Option<u64> {
-        *self.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self
+            .0
+            .controller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn note_remote_input(&self, id: u64) {
@@ -145,7 +165,12 @@ impl RfbHub {
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
     {
         if controller_id.is_some_and(|id| {
-            *self.0.controller.lock().unwrap_or_else(std::sync::PoisonError::into_inner) != Some(id)
+            *self
+                .0
+                .controller
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                != Some(id)
         }) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -169,7 +194,11 @@ impl RfbHub {
     }
 
     fn note_input(&self, id: u64) {
-        *self.0.last_input.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+        *self
+            .0
+            .last_input
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
         let _ = self.0.events.send(HumanInput { connection_id: id });
     }
 }
