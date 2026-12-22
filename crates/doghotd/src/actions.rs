@@ -239,11 +239,10 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
 
 /// DOM.describeNode reports attributes as a flat name/value array.
 fn is_file_input(node: &Value) -> bool {
-    if node["nodeName"]
+    if !node["nodeName"]
         .as_str()
         .unwrap_or_default()
-        .to_ascii_lowercase()
-        != "input"
+        .eq_ignore_ascii_case("input")
     {
         return false;
     }
