@@ -39,6 +39,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     )?;
     std::fs::create_dir_all(&settings.profile_dir)?;
     std::fs::create_dir_all(&settings.state_dir)?;
+    browser::init_file_dirs(&settings.state_dir);
     if std::env::var("DOGHOT_EPHEMERAL")
         .ok()
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
@@ -113,7 +114,12 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         if pid > 0 {
             // A regular quit writes cookies and session data to disk; a signal may not.
             let cdp = handle_clone.read().await.cdp.clone();
-            let _ = cdp.call(None, "Browser.close", json!({})).await;
+            // Bounded: a hung browser must not eat the container stop grace period.
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                cdp.call(None, "Browser.close", json!({})),
+            )
+            .await;
             if !exited_within(pid, 50).await {
                 // SAFETY: pid is our Chromium child.
                 unsafe { libc::kill(pid, libc::SIGTERM) };

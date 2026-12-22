@@ -51,8 +51,13 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
     let session = ctx.browser.read().await.session.clone();
     // Dialog events only arrive from sessions with the Page domain on, and popups and
     // new tabs get fresh sessions. Enabling it twice is a no-op.
-    if dialog::open(&session).is_none() {
-        let _ = ctx.cdp.call(Some(&session), "Page.enable", json!({})).await;
+    match dialog::open(&session) {
+        None => {
+            let _ = ctx.cdp.call(Some(&session), "Page.enable", json!({})).await;
+        }
+        // These need the blocked renderer and would only hit the CDP timeout.
+        Some(dlg) if matches!(name, "navigate" | "upload") => return Err(dlg.note()),
+        Some(_) => {}
     }
     let ctx = ActionCtx {
         cdp: ctx.cdp,
@@ -210,14 +215,14 @@ pub(crate) async fn run_single(
 /// Uploads a file from the upload dir into the `input[type=file]` element
 /// under the target, resolving the element the same way clicks do.
 async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<String, String> {
-    let root = std::env::var("DOGHOT_UPLOAD_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("/data/uploads"));
-    let root =
-        std::fs::canonicalize(&root).map_err(|_| "upload dir missing or unreadable".to_owned())?;
-    let file = std::fs::canonicalize(path).map_err(|e| format!("cannot open {path}: {e}"))?;
-    if !file.starts_with(&root) {
-        return Err("file must live inside the upload dir".into());
+    let root = std::fs::canonicalize(crate::service::browser::upload_dir())
+        .map_err(|_| "upload dir missing or unreadable".to_owned())?;
+    // Relative paths are names inside the upload dir, not the daemon's cwd.
+    // canonicalize resolves symlinks, so a link pointing outside is refused.
+    let file = std::fs::canonicalize(root.join(path))
+        .map_err(|e| format!("cannot open {path}: {e}"))?;
+    if !file.starts_with(&root) || !file.is_file() {
+        return Err("file must be a regular file inside the upload dir".into());
     }
     let (x, y, _, _) = input::resolve_target(target, ctx.cdp, ctx.session, ctx.cache).await?;
     let Some((backend, _, node)) = input::hit_node(ctx.cdp, ctx.session, x, y).await else {

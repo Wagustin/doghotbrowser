@@ -50,8 +50,8 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_RFB_SOCKET` | `socket` | `/run/doghot/rfb.sock` | VNC unix socket |
 | `DOGHOT_WEB_DIR` | — | `/app/web`, then `web` | First root searched for viewer static assets |
 | `DOGHOT_WINDOW_SIZE` | `window_size` (or `width`/`height`) | `1280x800` | X/Chromium dimensions, `WIDTHxHEIGHT` |
-| `DOGHOT_UPLOAD_DIR` | — | `/data/uploads` | Root for files accepted by the `upload` tool; paths outside it are rejected |
-| `DOGHOT_DOWNLOAD_DIR` | — | `/data/downloads` | Directory Chromium downloads land in; listed by the `downloads` tool |
+| `DOGHOT_UPLOAD_DIR` | — | `<state_dir>/uploads` | Root for files accepted by the `upload` tool; relative paths are resolved inside it, and paths or symlinks leading outside it are rejected. Created at startup |
+| `DOGHOT_DOWNLOAD_DIR` | — | `<state_dir>/downloads` | Directory Chromium downloads land in; listed by the `downloads` tool. Created at startup |
 
 ## Chromium behaviour
 
@@ -74,7 +74,7 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_REST_LIGHT_AFTER` | `rest.light_after` | `5m` | Idle time before light rest |
 | `DOGHOT_REST_DEEP_AFTER` | `rest.deep_after` | `45m` | Idle time before deep rest |
 | `DOGHOT_REST_PROPOSAL_TTL` | `rest.proposal_ttl` | `60m` | How long a rest proposal stays open |
-| `DOGHOT_REST_DEEP_MODE` | `rest.deep_mode` | `hibernate` | `hibernate` stops Chromium (SIGTERM; the supervisor restarts it on wake), `pause` suspends it (SIGSTOP). Xvnc keeps running in both modes |
+| `DOGHOT_REST_DEEP_MODE` | `rest.deep_mode` | `hibernate` | `hibernate` stops Chromium (SIGTERM) and Xvnc, and starts both again on wake; `pause` suspends Chromium (SIGSTOP) and keeps Xvnc running |
 
 Further `[rest]` options exist only in TOML: `propose_after_tab_idle`
 (`30m`), `default_action` (`discard`), `heavy_bg_mb` (`300`), `heavy_bg_for`
@@ -106,7 +106,7 @@ is not caught.
 
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |
-| `DOGHOT_ALLOW_LOCAL` | — | unset | `1|true|yes|on` permits `file://` URLs |
+| `DOGHOT_ALLOW_LOCAL` | — | unset | `1|true|yes|on` permits `file://` URLs and turns off the private, loopback and metadata address block |
 | `DOGHOT_ALLOW_DOMAINS` | — | empty | CSV host allowlist; when set, only these hosts may be navigated to |
 | `DOGHOT_BLOCK_DOMAINS` | — | empty | CSV host blocklist |
 

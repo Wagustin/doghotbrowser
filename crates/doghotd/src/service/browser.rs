@@ -17,11 +17,42 @@ pub(crate) struct Live {
 
 pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
 
+static STATE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Defaults live under the state dir: it exists and is writable in every
+/// deployment, while `/data` itself is root-owned in the image.
+fn file_dir(var: &str, leaf: &str) -> std::path::PathBuf {
+    std::env::var(var)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            STATE_DIR
+                .get()
+                .cloned()
+                .unwrap_or_else(|| std::path::PathBuf::from("/data/state"))
+                .join(leaf)
+        })
+}
+
 /// Directory downloads land in; the `downloads` tool lists it too.
 pub(crate) fn download_dir() -> std::path::PathBuf {
-    std::env::var("DOGHOT_DOWNLOAD_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::path::PathBuf::from("/data/downloads"))
+    file_dir("DOGHOT_DOWNLOAD_DIR", "downloads")
+}
+
+/// Root for files the `upload` tool may attach.
+pub(crate) fn upload_dir() -> std::path::PathBuf {
+    file_dir("DOGHOT_UPLOAD_DIR", "uploads")
+}
+
+/// Records the state dir and creates the upload and download dirs.
+pub(crate) fn init_file_dirs(state_dir: &std::path::Path) {
+    let _ = STATE_DIR.set(state_dir.to_path_buf());
+    for dir in [upload_dir(), download_dir()] {
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            eprintln!("doghot: cannot create {}: {error}", dir.display());
+        }
+    }
 }
 
 pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {

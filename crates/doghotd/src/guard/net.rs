@@ -95,7 +95,8 @@ fn parse_loose_ipv4(host: &str) -> Option<Ipv4Addr> {
         .iter()
         .map(|part| {
             let (digits, radix) = if let Some(hex) = part.strip_prefix("0x") {
-                (hex, 16)
+                // A bare `0x` is zero to the browser.
+                (if hex.is_empty() { "0" } else { hex }, 16)
             } else if part.len() > 1 && part.starts_with('0') {
                 (&part[1..], 8)
             } else {
@@ -185,6 +186,8 @@ mod tests {
             "http://2130706433/",
             "http://[::ffff:127.0.0.1]/",
             "http://100.100.1.1/",
+            "http://0x/",
+            "http://0x7f.0x.0x.1/",
         ] {
             assert!(p.check_url(bad).is_err(), "expected block for {bad}");
         }
