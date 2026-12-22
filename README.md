@@ -69,18 +69,25 @@ One cold-start Hermes task (search “Southern Copper” on `perdata.site`, read
 
 ## Quick start
 
+**Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
+
+From a clone of this repository (the seccomp profile lives in `docker/`):
+
 ```sh
+umask 077
+printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run -d --name doghot \
   -p 127.0.0.1:7300:7300 -v doghot-data:/data \
   --shm-size=512m \
-  --security-opt seccomp=$PWD/docker/seccomp-doghot.json \
-  -e DOGHOT_TOKEN_AGENT='replace-with-a-32-char-agent-token' \
-  -e DOGHOT_TOKEN_HUMAN='replace-with-a-32-char-human-token' \
-  ghcr.io/wagustin/doghotbrowser:<tag>
+  --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
+  --env-file .env \
+  ghcr.io/wagustin/doghotbrowser:v0.6.0
 ```
 
+If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
+
 - **Set both tokens.** The agent and human tokens must be distinct and at least 32 characters each; startup fails otherwise. `DOGHOT_INSECURE_DEV=1` skips that check but is only honoured when bound to `127.0.0.1`, and empty tokens never authenticate, so the API stays locked until real tokens are set.
-- **Use the bundled seccomp profile.** Pass an absolute path (`$PWD/docker/seccomp-doghot.json`) because the Docker daemon resolves relative seccomp paths against its own working directory. Of the six seccomp/AppArmor combinations tested, the custom profile with AppArmor confinement is the least-privilege one where Chromium starts with its own sandbox; `seccomp=unconfined` also works but disables the seccomp filter entirely ([tests/image/SEGURIDAD.md](tests/image/SEGURIDAD.md)).
+- **Use the bundled seccomp profile.** `docker run` reads the profile from the directory you run it in, so a relative path only works from the repository root; `$PWD/docker/seccomp-doghot.json` makes that explicit. Compose resolves it relative to the compose file. Of the six seccomp/AppArmor combinations tested, the custom profile with AppArmor confinement is the least-privilege one where Chromium starts with its own sandbox; `seccomp=unconfined` also works but disables the seccomp filter entirely ([tests/image/SECURITY.md](tests/image/SECURITY.md)).
 - **Viewer:** `http://127.0.0.1:7300/`. On a remote server, forward the port with `ssh -L 7300:127.0.0.1:7300 user@server`.
 - **MCP:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
 - **Health:** `/healthz` stays `200` even in deep rest; `/status` reports the rest level and memory counters.
@@ -97,7 +104,7 @@ This is beta software and has had an internal security review with open findings
 
 ## Configuration
 
-Core environment variables — the service settings are also configurable via TOML, and [docs/CONFIG.md](docs/CONFIG.md) is the full reference for every `DOGHOT_*` variable (see also [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)):
+Core environment variables — the service settings are also configurable via TOML, and [docs/CONFIG.md](docs/CONFIG.md) is the full reference for every `DOGHOT_*` variable (see also [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
 
 - `DOGHOT_TOKEN_AGENT` / `DOGHOT_TOKEN_HUMAN` (aliases: `DOGHOT_AGENT_TOKEN`, `DOGHOT_HUMAN_TOKEN`)
 - `DOGHOT_HTTP_ADDR` (alias: `DOGHOT_LISTEN`), `DOGHOT_WINDOW_SIZE` (default `1280x800`)
@@ -121,7 +128,7 @@ Core environment variables — the service settings are also configurable via TO
   <img src="docs/assets/doghot-logo.svg" width="72" alt="doghot mark">
 </p>
 
-doghotbrowser grew out of a practical problem: agents need a browser that keeps its sessions, costs little memory and behaves like a person at the keyboard. It is built and maintained by [Wagustin](https://github.com/Wagustin), in Rust, with AI coding agents doing part of the implementation under human review. The mark is a hot dog turned inside out: the *dog* is the shell and the bun is what it protects, just as the daemon wraps the browser.
+doghotbrowser grew out of a practical problem: agents need a browser that keeps its sessions, costs little memory and behaves like a person at the keyboard. It is an MCP server with Code Mode, so an agent can run a whole flow in one call. It is built and maintained by [Wagustin](https://github.com/Wagustin), in Rust, with AI coding agents doing part of the implementation under human review. The mark is a hot dog turned inside out: the *dog* is the shell and the bun is what it protects, just as the daemon wraps the browser.
 
 Issues and pull requests are welcome.
 
