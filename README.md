@@ -8,6 +8,7 @@
 
 <p align="center">
   <strong>doghotbrowser</strong> — a persistent, low-memory Chromium for AI agents, written in Rust.<br>
+  <strong>An MCP server with Code Mode:</strong> the agent writes one short script that runs several browser steps in a single call.<br>
   One daemon wraps a headful Chromium and a virtual display. The agent reads a text view of the page and acts through real X11 input; a person can take over from a browser tab.
 </p>
 
@@ -19,6 +20,20 @@
   <img src="https://img.shields.io/badge/status-beta-6B6964?style=flat-square" alt="Status: beta">
 </p>
 
+## Code Mode
+
+One tool call per click means the model reads the history again at every step. With Code Mode the agent sends one script instead, so a multi-step task takes fewer round trips and spends fewer tokens. By default the MCP tool list has three entries: `searchTools`, `query` (read-only) and `execute`.
+
+```js
+doghot.navigate("https://example.com");
+doghot.dismissPopups();
+doghot.fill({ role: "combobox", name: "Search" }, "query");
+doghot.click({ role: "option", text: "Result" }, { followTab: true });
+return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
+```
+
+`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. With `DOGHOT_MODE=classic` the server lists one tool per action instead (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`, `dialog`, `upload`, `downloads`, `run`).
+
 ## What it is
 
 `doghotbrowser` runs one Chromium per container, with a profile that persists under `/data`. Your MCP client talks to it over HTTP; there is no TCP debugging port and no extension.
@@ -27,7 +42,7 @@
 - **A text view first.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads. `view` with `mode: "screenshot"` returns a JPEG when pixels are needed.
 - **Everyday web pages.** The view includes same-process frames; popups keep their opener; JavaScript dialogs are answered with `dialog`; files go in with `upload` and come out through `downloads`.
 - **Blind credentials.** `secrets.fill` types a stored password on its exact origin without showing it to the model. With a Hermes vault, `scripts/doghot-guardar` adds new logins from stdin.
-- **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
+- **Embedded script engine.** Code Mode runs on Boa, a JavaScript engine written in Rust, in a separate worker process.
 - **Rest levels.** After idle time the browser goes `active → light → deep`. In deep rest Chromium and Xvnc are stopped and start again on the next request; with `DOGHOT_REST_DEEP_MODE=pause` Chromium is only suspended and the virtual display keeps running.
 - **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
 
@@ -51,18 +66,6 @@ One cold-start Hermes task (search “Southern Copper” on `perdata.site`, read
 <p align="center">
   <img src="docs/assets/architecture.svg" width="100%" alt="Diagram: the agent talks MCP over HTTP to doghotd, a Rust daemon in a non-root container. doghotd drives Chromium over a CDP pipe and real X11 input through Xvnc; the profile persists in /data/profile.">
 </p>
-
-## Code Mode
-
-```js
-doghot.navigate("https://example.com");
-doghot.dismissPopups();
-doghot.fill({ role: "combobox", name: "Search" }, "query");
-doghot.click({ role: "option", text: "Result" }, { followTab: true });
-return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
-```
-
-`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`, `dialog`, `upload`, `downloads`, `run`) remain available.
 
 ## Quick start
 
