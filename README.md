@@ -121,7 +121,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
-- Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit `file://` and private or loopback addresses)
+- Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit private and loopback addresses; in the image, `file:` stays blocked by browser policy)
 - Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`60`)
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)

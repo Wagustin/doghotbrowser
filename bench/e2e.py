@@ -16,8 +16,9 @@ import traceback
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PAGE_URL = (ROOT / "tests/e2e/page.html").as_uri()
 SITE = "http://127.0.0.1:8765"
+# Served over HTTP: the browser policy blocks file: URLs.
+PAGE_URL = SITE + "/page.html"
 TEST_PASSWORD = "e2e-not-a-real-secret"
 BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
