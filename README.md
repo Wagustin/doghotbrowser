@@ -25,6 +25,8 @@
 
 - **Real input.** Mouse paths and typing are delivered through X11 (XTest), so pages see trusted events. Chromium runs with its own sandbox and without `--enable-automation`.
 - **A text view first.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads. `view` with `mode: "screenshot"` returns a JPEG when pixels are needed.
+- **Everyday web pages.** The view includes same-process frames; popups keep their opener; JavaScript dialogs are answered with `dialog`; files go in with `upload` and come out through `downloads`.
+- **Blind credentials.** `secrets.fill` types a stored password on its exact origin without showing it to the model. With a Hermes vault, `scripts/doghot-guardar` adds new logins from stdin.
 - **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
 - **Rest levels.** After idle time the browser goes `active → light → deep`. In deep rest Chromium and Xvnc are stopped and start again on the next request; with `DOGHOT_REST_DEEP_MODE=pause` Chromium is only suspended and the virtual display keeps running.
 - **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
