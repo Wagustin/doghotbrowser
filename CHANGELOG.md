@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-22
+
+- Xvnc no longer opens a TCP port; the viewer reaches it only through the Unix socket.
+- Code Mode serves only the tools it lists (`searchTools`, `query`, `execute`), plus `view` for screenshots. `DOGHOT_MODE=classic` serves one tool per action.
+- Script errors report the caller's line numbers and add a hint for unknown methods and `await`.
+- The web viewer and `scripts/doghot-guardar` are in English (`--permisos` still works; `--permissions` added).
+- New [AGENTS.md](AGENTS.md): install and client setup guide for AI agents. Example tokens in the README are now generated.
+
 ## 0.6.0 — 2026-12-22
 
 - New tools: `dialog` answers JavaScript dialogs (alert, confirm, prompt, beforeunload); while one is open, `view`, `navigate` and `upload` report it instead of hanging. `upload` attaches a file from the upload dir to an `input[type=file]`; `downloads` lists the download dir.
