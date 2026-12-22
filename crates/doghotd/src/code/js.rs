@@ -171,7 +171,10 @@ mod tests {
         let wait = eval_sync(ScriptBridge::noop(), "return await doghot.url();").unwrap_err();
         assert!(wait.contains("synchronous"), "got: {wait}");
         let typo = eval_sync(ScriptBridge::noop(), "return doghot.viewJSON();").unwrap_err();
-        assert!(typo.contains("did you mean") && typo.contains("viewJson"), "got: {typo}");
+        assert!(
+            typo.contains("did you mean") && typo.contains("viewJson"),
+            "got: {typo}"
+        );
         let comment = eval_sync(ScriptBridge::noop(), "return 1; // done").unwrap();
         assert_eq!(comment, "1");
     }

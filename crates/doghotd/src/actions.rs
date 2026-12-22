@@ -208,7 +208,11 @@ pub(crate) async fn run_single(
                         view.dialog.clone(),
                         view::detect_blocked(&view),
                         view.elements.len() < 5
-                            && view.text.iter().map(|t| t.text.chars().count()).sum::<usize>()
+                            && view
+                                .text
+                                .iter()
+                                .map(|t| t.text.chars().count())
+                                .sum::<usize>()
                                 < 200,
                     ),
                     Err(_) => (url.to_owned(), String::new(), None, None, false),

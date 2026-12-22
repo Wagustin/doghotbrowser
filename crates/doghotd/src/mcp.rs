@@ -74,16 +74,8 @@ pub fn tools() -> Vec<Value> {
             json!({"accept":{"type":"boolean"},"text":{"type":"string"}}),
             &["accept"][..],
         ),
-        (
-            "wait",
-            json!({"ms":{"type":"integer"}}),
-            &[][..],
-        ),
-        (
-            "navigate",
-            json!({"url":{"type":"string"}}),
-            &["url"][..],
-        ),
+        ("wait", json!({"ms":{"type":"integer"}}), &[][..]),
+        ("navigate", json!({"url":{"type":"string"}}), &["url"][..]),
         (
             "tabs",
             json!({"operation":{"type":"string"},"id":{"type":"integer"},"url":{"type":"string"}}),

@@ -37,7 +37,10 @@ impl NetPolicy {
             return Ok(());
         };
         let allowed = std::env::var("DOGHOT_ALLOW_PRIVATE_HOSTS").unwrap_or_default();
-        if allowed.split(',').any(|h| h.trim().eq_ignore_ascii_case(&host)) {
+        if allowed
+            .split(',')
+            .any(|h| h.trim().eq_ignore_ascii_case(&host))
+        {
             return Ok(());
         }
         // A failed lookup is left to the browser, which reports it.
