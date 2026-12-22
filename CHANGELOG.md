@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New tools: `dialog` answers JavaScript dialogs (alert, confirm, prompt, beforeunload); while one is open, `view`, `navigate` and `upload` report it instead of hanging. `upload` attaches a file from the upload dir to an `input[type=file]`; `downloads` lists the download dir.
+- Uploads and downloads default to `uploads` and `downloads` under the state dir (`/data/state` in the image), created at startup.
+- Actions are serialized, including Code Mode primitives; a tab closed by the page is replaced by another open tab; every CDP call times out after 30 s.
+- Navigation guard reads short, octal, hex and decimal IPv4 forms, IPv4-mapped IPv6 and carrier-grade NAT addresses.
+- Navigation returns earlier on small pages that stop changing; empty renders still wait.
+- Shutdown asks Chromium to quit (`Browser.close`) before falling back to SIGTERM.
+- The unused `extension/` directory was removed.
+
 ## 0.5.3 — 2026-12-21
 
 - The view now includes same-process frames; coordinate clicks are labelled with the accessible name.

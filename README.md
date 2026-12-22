@@ -26,7 +26,7 @@
 - **Real input.** Mouse paths and typing are delivered through X11 (XTest), so pages see trusted events. Chromium runs with its own sandbox and without `--enable-automation`.
 - **A text view first.** `view` returns the page as lines of `#id role "name" x,y,w,h`, in screen coordinates, so the agent can click what it reads. `view` with `mode: "screenshot"` returns a JPEG when pixels are needed.
 - **Code Mode.** An embedded Rust JavaScript engine (Boa) lets an agent run several steps in one turn: `query` is read-only, `execute` can act.
-- **Rest levels.** After idle time the browser goes `active → light → deep`. In deep rest Chromium is stopped (or paused with `DOGHOT_REST_DEEP_MODE=pause`) and is restarted on the next request; the virtual display keeps running.
+- **Rest levels.** After idle time the browser goes `active → light → deep`. In deep rest Chromium and Xvnc are stopped and start again on the next request; with `DOGHOT_REST_DEEP_MODE=pause` Chromium is only suspended and the virtual display keeps running.
 - **Human takeover.** Open the viewer (noVNC) to solve a CAPTCHA or a 2FA prompt, then hand control back.
 
 ## Measured
@@ -60,7 +60,7 @@ doghot.click({ role: "option", text: "Result" }, { followTab: true });
 return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
 ```
 
-`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`, `run`) remain available.
+`doghot.read()` returns the page as Markdown. `doghot.recipes.save(name, code, desc)` and `doghot.recipes.run(name, params)` store a flow for one-call reuse. The classic tools (`view`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `wait`, `navigate`, `tabs`, `rest`, `secrets`, `dialog`, `upload`, `downloads`, `run`) remain available.
 
 ## Quick start
 
@@ -104,7 +104,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_CHROMIUM_ARGS` (extra space-separated flags; sandbox/automation/headless/remote-debugging flags are filtered)
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
-- Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit `file://`)
+- Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit `file://` and private or loopback addresses)
 - Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`60`)
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)

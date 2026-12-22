@@ -59,6 +59,8 @@ pub(crate) async fn handle(cdp: &CdpClient, session: &str, args: &Value) -> Resu
 /// restarts; a watcher whose pipe died exits when the channel closes.
 pub(crate) fn spawn(cdp: CdpClient, session: &str) {
     let session = session.to_owned();
+    // A dialog recorded before a restart or wake died with the old browser.
+    *slot() = None;
     tokio::spawn(async move {
         let mut events = cdp.events();
         let _ = cdp.call(Some(&session), "Page.enable", json!({})).await;

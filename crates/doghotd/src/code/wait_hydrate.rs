@@ -20,9 +20,13 @@ pub(crate) fn is_hydrated(view: &View) -> bool {
     text_chars >= 60
 }
 
-/// Two consecutive captures that do not change on a real page mean the DOM has settled.
+/// Two matching captures of a real page with some content. An empty render
+/// (an SPA root before its script runs) never counts as settled.
 fn is_stable(prev: &View, cur: &View) -> bool {
     if cur.url.is_empty() || cur.url == "about:blank" {
+        return false;
+    }
+    if cur.elements.is_empty() && cur.text.iter().all(|t| t.text.trim().is_empty()) {
         return false;
     }
     prev.url == cur.url && prev.elements.len() == cur.elements.len() && prev.text == cur.text
@@ -43,6 +47,9 @@ pub(crate) async fn capture_hydrated(
     let cap_ms = timeout_ms.clamp(500, 3_500);
     let deadline = Instant::now() + Duration::from_millis(cap_ms);
     let mut prev = view.clone();
+    // Settled means unchanged across three captures (about half a second),
+    // so a short "Loading" placeholder does not end the wait.
+    let mut stable_runs = 0;
     loop {
         let rem = deadline.saturating_duration_since(Instant::now());
         if rem.is_zero() {
@@ -58,7 +65,12 @@ pub(crate) async fn capture_hydrated(
             break;
         }
         if is_stable(&prev, &view) {
-            break;
+            stable_runs += 1;
+            if stable_runs >= 2 {
+                break;
+            }
+        } else {
+            stable_runs = 0;
         }
         prev = view.clone();
     }
@@ -182,5 +194,7 @@ mod tests {
         assert!(!is_stable(&a, &moved));
         let blank = mk_view("about:blank", "", 0, "");
         assert!(!is_stable(&blank, &blank));
+        let empty = mk_view("https://example.com/app", "App", 0, "");
+        assert!(!is_stable(&empty, &empty));
     }
 }
