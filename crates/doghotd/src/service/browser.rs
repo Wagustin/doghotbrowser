@@ -82,7 +82,7 @@ pub(crate) async fn attach(cdp: CdpClient, pid: u32) -> Result<Live, String> {
         .to_owned();
     let _ = cdp
         .call(
-            Some(&session),
+            None,
             "Browser.setDownloadBehavior",
             json!({
                 "behavior": "allow",
