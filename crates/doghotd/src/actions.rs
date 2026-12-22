@@ -96,7 +96,11 @@ pub(crate) async fn check_landed(
     }
     if let Err(reason) = guard.net.check_url(inner) {
         let _ = cdp
-            .call(Some(&session), "Page.navigate", json!({"url": "about:blank"}))
+            .call(
+                Some(&session),
+                "Page.navigate",
+                json!({"url": "about:blank"}),
+            )
             .await;
         cache.clear().await;
         return Err(format!(
