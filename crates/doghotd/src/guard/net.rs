@@ -23,6 +23,40 @@ impl NetPolicy {
         }
     }
 
+    /// `check_url` plus a DNS lookup, so a public name cannot point inside.
+    pub async fn check_url_resolved(&self, raw: &str) -> Result<(), String> {
+        self.check_url(raw)?;
+        let url = raw.trim();
+        let Some((scheme, rest)) = url.split_once("://") else {
+            return Ok(());
+        };
+        if self.allow_local || !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+            return Ok(());
+        }
+        let Some(host) = extract_host(rest) else {
+            return Ok(());
+        };
+        let allowed = std::env::var("DOGHOT_ALLOW_PRIVATE_HOSTS").unwrap_or_default();
+        if allowed.split(',').any(|h| h.trim().eq_ignore_ascii_case(&host)) {
+            return Ok(());
+        }
+        // A failed lookup is left to the browser, which reports it.
+        let lookup = tokio::net::lookup_host((host.as_str(), 443));
+        let Ok(Ok(addresses)) =
+            tokio::time::timeout(std::time::Duration::from_secs(3), lookup).await
+        else {
+            return Ok(());
+        };
+        for address in addresses {
+            if is_restricted_host(&address.ip().to_string()) {
+                return Err(format!(
+                    "blocked host '{host}': it resolves to an internal address (anti-SSRF)"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn check_url(&self, raw: &str) -> Result<(), String> {
         let url = raw.trim();
         if url.is_empty() || url == "about:blank" || url.starts_with("data:text/html") {
@@ -72,6 +106,9 @@ fn parse_csv_env(name: &str) -> Vec<String> {
 fn extract_host(after_scheme: &str) -> Option<String> {
     let authority = after_scheme.split(['/', '?', '#']).next()?;
     let host_port = authority.rsplit('@').next()?;
+    // "localhost." names the same host as "localhost".
+    let host_port = host_port.replace(".:", ":");
+    let host_port = host_port.trim_end_matches('.');
     if host_port.is_empty() {
         return None;
     }
@@ -216,5 +253,20 @@ mod tests {
         };
         assert!(local.check_url("http://127.0.0.1:7300/").is_ok());
         assert!(local.check_url("file:///tmp/page.html").is_ok());
+    }
+
+    #[tokio::test]
+    async fn names_that_resolve_inside_are_blocked() {
+        let policy = NetPolicy {
+            allow_local: false,
+            allow_domains: vec![],
+            block_domains: vec![],
+        };
+        assert!(policy.check_url("http://localhost./").is_err());
+        // Ubuntu lists this name in /etc/hosts as ::1.
+        assert!(policy
+            .check_url_resolved("http://ip6-localhost/")
+            .await
+            .is_err());
     }
 }

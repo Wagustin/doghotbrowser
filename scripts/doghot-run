@@ -88,7 +88,12 @@ def main() -> int:
 
     try:
         parsed = json.loads(raw)
-        print(json.dumps(parsed, indent=2, ensure_ascii=False))
+        # Every space is a token for the agent reading this.
+        result = parsed.get("result") if isinstance(parsed, dict) else None
+        if isinstance(result, str) and parsed.get("ok") is True:
+            print(result)
+        else:
+            print(json.dumps(parsed, ensure_ascii=False, separators=(",", ":")))
         if status >= 400:
             return 1
         if isinstance(parsed, dict) and parsed.get("ok") is False:

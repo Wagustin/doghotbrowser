@@ -18,7 +18,7 @@ pub(super) async fn handle_tabs(
     match op {
         "new" => {
             let url = args["url"].as_str().unwrap_or("about:blank");
-            guard.net.check_url(url)?;
+            guard.net.check_url_resolved(url).await?;
             let created = cdp
                 .call(None, "Target.createTarget", json!({"url": url}))
                 .await

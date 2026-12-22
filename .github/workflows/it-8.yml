@@ -5,7 +5,7 @@ on:
       phases:
         description: Comma-separated e2e phases (core, recovery, mcp, vnc, offscreen, vault, popup, frames, dialog, files, guard, persist)
         required: false
-        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,guard_domain,ssrf,persist
+        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist
   workflow_call:
   push:
     branches: [main]
@@ -18,7 +18,7 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 bench/e2e.py --self-test
       - run: pip3 install --break-system-packages mcp==2.3.0
@@ -30,8 +30,8 @@ jobs:
       - run: python3 bench/e2e.py
         env:
           CARGO_TARGET_DIR: target
-          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,guard,guard_domain,ssrf,persist' }}
-      - uses: actions/upload-artifact@v4
+          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist' }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: it-8-e2e

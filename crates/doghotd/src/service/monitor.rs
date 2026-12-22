@@ -130,10 +130,21 @@ async fn reattach(
         };
         match browser::attach(cdp.clone(), pid).await {
             Ok(live) => {
+                let cdp_for_wait = cdp.clone();
                 crate::actions::dialog::spawn(cdp, &live.session);
                 crate::rest_runtime::set_chromium_pid(pid as i32);
                 health.chromium_pid.store(pid as i32, Ordering::Relaxed);
+                let session = live.session.clone();
                 *handle.write().await = live;
+                // Without this the first read after waking returns an empty page.
+                let _ = crate::code::wait_hydrate::capture_hydrated(
+                    &crate::actions::ViewCache::default(),
+                    &cdp_for_wait,
+                    &session,
+                    "load",
+                    8_000,
+                )
+                .await;
                 health.chromium_running.store(true, Ordering::Relaxed);
                 health.cdp_pipe_connected.store(true, Ordering::Relaxed);
                 return true;

@@ -81,7 +81,7 @@ docker run -d --name doghot \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v0.8.0
+  ghcr.io/wagustin/doghotbrowser:v0.9.0
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
@@ -95,7 +95,7 @@ If the image pull is refused, build the image from the release binary as describ
 ## Security: what it does and does not do
 
 - The browser's own UI is closed to the agent: policy blocks `file:`, `javascript:`, `chrome:`, `view-source:` and DevTools, since the agent's keyboard reaches the whole window.
-- The navigation guard blocks non-web schemes and private or metadata IP addresses, both in requested URLs and in wherever the page ends up before its content is returned. It does not resolve hostnames and does not filter subresources, iframes or screenshots: a name that resolves to a private address, or an internal frame on a public page, can still reach the agent. Run doghot on its own Docker network with outbound traffic to private ranges blocked.
+- The navigation guard blocks non-web schemes and private or metadata IP addresses, both in requested URLs and in wherever the page ends up before its content is returned. Host names are resolved too. It does not filter subresources, iframes or screenshots, and a name that changes its address between the check and the request can slip through. Run doghot on its own Docker network with outbound traffic to private ranges blocked.
 - `secrets.fill` fills a stored credential only on its exact origin, refuses targets inside frames, and redacts filled passwords from tool output. It cannot stop a compromised agent from using a site's own "show password" button and copying the value elsewhere, or from seeing it in a screenshot. Only store credentials you would accept losing to a compromised agent, never banking or primary email.
 - The approval gate (off by default, `DOGHOT_GUARD_ACTIONS` / `DOGHOT_GUARD_DOMAINS`) is a speed bump for honest mistakes and simple injections, not a sandbox: labels come from the page. A guarded action holds the action queue until it is approved, denied or expires. Hermes vault items of kind `payment` always require approval.
 - Recipes persist across sessions, so a prompt-injected agent can save one that a later session runs. Review `recipes.list` after untrusted browsing.

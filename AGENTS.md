@@ -26,15 +26,15 @@ If a `doghot` container or volume already exists, stop and ask the owner. If por
 ## Install
 
 ```sh
-git clone --branch v0.8.0 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v0.9.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
-docker pull ghcr.io/wagustin/doghotbrowser:v0.8.0 && echo IMAGE=ghcr.io/wagustin/doghotbrowser:v0.8.0
+docker pull ghcr.io/wagustin/doghotbrowser:v0.9.0 && echo IMAGE=ghcr.io/wagustin/doghotbrowser:v0.9.0
 ```
 
 If the pull fails with `denied` or `unauthorized`, build the image from the release binary instead (no Rust toolchain needed; the build takes a few minutes because it installs Chromium). Run this in the repository root:
 
 ```sh
-V=0.8.0
+V=0.9.0
 F=doghotbrowser-$V-x86_64-unknown-linux-gnu
 mkdir -p docker-bin && cd docker-bin
 curl -fsSLO https://github.com/Wagustin/doghotbrowser/releases/download/v$V/$F.tar.gz
@@ -44,14 +44,14 @@ tar -xzf $F.tar.gz && mv $F doghot && cd ..
 docker build --build-arg BIN=docker-bin/doghot -t doghotbrowser:v$V .
 ```
 
-Stop if `sha256sum -c` does not print `OK`. Use the image name that succeeded as `IMAGE` in the next step: `ghcr.io/wagustin/doghotbrowser:v0.8.0` or `doghotbrowser:v0.8.0`.
+Stop if `sha256sum -c` does not print `OK`. Use the image name that succeeded as `IMAGE` in the next step: `ghcr.io/wagustin/doghotbrowser:v0.9.0` or `doghotbrowser:v0.9.0`.
 
 ## Run
 
 Create two different tokens in a file only the owner can read, then start the container from the repository root. `.env` is in `.gitignore`; do not move it into a tracked path.
 
 ```sh
-IMAGE=doghotbrowser:v0.8.0   # or ghcr.io/wagustin/doghotbrowser:v0.8.0 if the pull worked
+IMAGE=doghotbrowser:v0.9.0   # or ghcr.io/wagustin/doghotbrowser:v0.9.0 if the pull worked
 umask 077
 printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run -d --name doghot --restart unless-stopped \
