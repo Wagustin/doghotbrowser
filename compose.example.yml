@@ -11,7 +11,7 @@
 # 127.0.0.1 only; expose it further with a reverse proxy or SSH tunnel.
 services:
   doghot:
-    image: ghcr.io/wagustin/doghotbrowser:v0.6.0
+    image: ghcr.io/wagustin/doghotbrowser:v0.6.1
     ports:
       - "127.0.0.1:7300:7300"
     volumes:

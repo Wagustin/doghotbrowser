@@ -81,7 +81,7 @@ docker run -d --name doghot \
   --shm-size=512m \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v0.6.0
+  ghcr.io/wagustin/doghotbrowser:v0.6.1
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
