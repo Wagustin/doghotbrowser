@@ -107,6 +107,7 @@ is not caught.
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |
 | `DOGHOT_ALLOW_LOCAL` | — | unset | `1|true|yes|on` permits `file://` URLs and turns off the private, loopback and metadata address block |
+| `DOGHOT_ALLOWED_HOSTS` | — | empty | CSV of extra `Host` names accepted on requests without a token (`127.0.0.1`, `localhost` and `[::1]` always are) |
 | `DOGHOT_ALLOW_DOMAINS` | — | empty | CSV host allowlist; when set, only these hosts may be navigated to |
 | `DOGHOT_BLOCK_DOMAINS` | — | empty | CSV host blocklist |
 

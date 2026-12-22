@@ -23,7 +23,10 @@ pub(super) async fn handle_secrets(
             }
             let current_url = active_tab_url(ctx).await?;
             let (meta, secret) = vault.resolve(id, field)?;
-            guard.scrub.register(&secret);
+            // Usernames are shown by pages, so only real secrets are redacted.
+            if matches!(field, "password" | "totp") {
+                guard.scrub.register(&secret);
+            }
             if !valid_fill_origins(&meta.origins) {
                 return Err("credential has no allowed origin".into());
             }

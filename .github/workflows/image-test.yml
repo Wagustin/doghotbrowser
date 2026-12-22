@@ -77,6 +77,7 @@ jobs:
           [ "$seccomp" = unconfined ] && opts="--security-opt seccomp=unconfined"
           [ "$apparmor" = unconfined ] && opts="$opts --security-opt apparmor=unconfined"
           docker run -d --name doghot-smoke --user 10001:10001 $opts --shm-size=1g \
+            --cap-drop ALL --security-opt no-new-privileges \
             -e DOGHOT_TOKEN_AGENT=image-test-agent-token-0000000000 -e DOGHOT_TOKEN_HUMAN=image-test-human-token-0000000000 -e DOGHOT_REST_LIGHT_AFTER=20s -e DOGHOT_REST_DEEP_AFTER=100s -v doghot-smoke-data:/data \
             -p 127.0.0.1:7300:7300 doghot:test
           trap 'docker logs doghot-smoke > artifacts/container.log 2>&1 || true; docker rm -f doghot-smoke >/dev/null 2>&1 || true' EXIT
@@ -88,3 +89,12 @@ jobs:
         with:
           name: image-test-results
           path: artifacts/
+      - name: Save the tested image
+        if: github.event_name == 'workflow_dispatch'
+        run: docker save doghot:test | gzip > doghot-image.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: doghot-image
+          path: doghot-image.tar.gz
+          retention-days: 3

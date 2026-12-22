@@ -77,7 +77,7 @@ pub(super) async fn click_or_drag(
     if parse_xy(target)?.is_some() {
         label = node_label(cdp, session, x, y).await.unwrap_or(label);
     }
-    if name == "click" && guard.approvals.needs_click_approval(&origin, &label) {
+    if matches!(name, "click" | "drag") && guard.approvals.needs_click_approval(&origin, &label) {
         let before = node_label(cdp, session, x, y).await;
         guard.approvals.request("click", &origin, &label).await?;
         // The page may navigate or re-render while the human decides.
@@ -221,24 +221,47 @@ pub(super) async fn scroll_and_type(
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
 }
-pub(super) async fn approve_enter(
+/// Return, keypad Enter and Space activate the focused control; Ctrl, Alt and
+/// Meta combinations reach access keys.
+pub(super) fn combo_activates(symbols: &[u32]) -> bool {
+    symbols.iter().any(|&s| {
+        matches!(
+            s,
+            0xff0d | 0xff8d | 0x20 | 0xffe3 | 0xffe4 | 0xffe9 | 0xffea | 0xffeb | 0xffec
+        )
+    })
+}
+
+pub(super) async fn approve_activation(
     cdp: &doghot_cdp::CdpClient,
     browser: &crate::service::browser::BrowserHandle,
     guard: &Arc<crate::guard::Guard>,
-    combo: &str,
+    action: &str,
+    detail: &str,
 ) -> Result<(), String> {
-    let symbols = doghot_x11::keys::parse_combo(combo)?;
-    if symbols.iter().any(|&s| s == 0xff0d || s == 0xff8d) {
-        let origin = active_origin(cdp, browser).await;
-        if guard
-            .approvals
-            .needs_click_approval(&origin, "submit Enter")
-        {
-            guard.approvals.request("key", &origin, "Enter").await?;
-            if active_origin(cdp, browser).await != origin {
-                return Err("page changed while approval was pending; Enter was not sent".into());
-            }
-        }
+    let origin = active_origin(cdp, browser).await;
+    if !guard.approvals.needs_click_approval(&origin, detail) {
+        return Ok(());
+    }
+    guard.approvals.request(action, &origin, detail).await?;
+    if active_origin(cdp, browser).await != origin {
+        return Err("page changed while approval was pending; nothing was sent".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod activation_tests {
+    use super::combo_activates;
+
+    #[test]
+    fn activating_combos_are_recognised() {
+        let parse = |c| doghot_x11::keys::parse_combo(c).unwrap();
+        for combo in ["space", "alt+p", "Return", "ctrl+Return"] {
+            assert!(combo_activates(&parse(combo)), "{combo}");
+        }
+        for combo in ["Tab", "Down"] {
+            assert!(!combo_activates(&parse(combo)), "{combo}");
+        }
+    }
 }

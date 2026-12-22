@@ -15,6 +15,12 @@
   "VideoCaptureAllowed": false,
   "AudioCaptureAllowed": false,
   "URLBlocklist": [
+    "file://*",
+    "javascript://*",
+    "view-source:*",
+    "chrome://*",
+    "devtools://*",
+    "chrome-untrusted://*",
     "169.254.169.254",
     "doubleclick.net",
     "googlesyndication.com",
@@ -41,5 +47,15 @@
     "chartbeat.com",
     "chartbeat.net",
     "permutive.com"
+  ],
+  "AllowFileSelectionDialogs": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "ExtensionInstallBlocklist": [
+    "*"
   ]
 }
