@@ -42,5 +42,6 @@ body.remote { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr
 body.remote aside, body.remote #hud, body.remote #desktop-hint { display: none; }
 #help-bar { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #191f27; border-bottom: 1px solid #343b46; }
 #help-type, #help-actions { display: flex; gap: 6px; }
+#door-form input { text-align: center; letter-spacing: .12em; }
 #help-text { flex: 1; min-width: 0; }
 #help-actions button { flex: 1; }

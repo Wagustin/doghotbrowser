@@ -90,19 +90,13 @@ async fn door_state(State(state): State<AppState>, headers: HeaderMap) -> Respon
 }
 
 #[derive(serde::Deserialize)]
-struct Credentials {
-    username: String,
-    password: String,
+struct Code {
+    code: String,
 }
 
-/// A plain form post, which password managers on phones understand.
-async fn login(State(state): State<AppState>, Form(form): Form<Credentials>) -> Response {
-    let guard = state.guard.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        guard.viewer.login(form.username.trim(), &form.password)
-    })
-    .await
-    .unwrap_or(Err(LoginError::Closed));
+/// A plain form post, so it works in any phone browser.
+async fn login(State(state): State<AppState>, Form(form): Form<Code>) -> Response {
+    let result = state.guard.viewer.login(&form.code);
     state
         .guard
         .audit

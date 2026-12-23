@@ -16,10 +16,20 @@ impl NetPolicy {
                 "1" | "true" | "yes" | "on"
             )
         });
+        let mut block_domains = parse_csv_env("DOGHOT_BLOCK_DOMAINS");
+        // The agent holds the one time code, so its browser must not open its
+        // own published viewer and act there as the person.
+        let viewer = std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default();
+        if let Some(host) = viewer.trim().to_ascii_lowercase().strip_prefix("https://") {
+            let host = host.split(['/', ':']).next().unwrap_or("");
+            if !host.is_empty() {
+                block_domains.push(host.to_owned());
+            }
+        }
         Self {
             allow_local,
             allow_domains: parse_csv_env("DOGHOT_ALLOW_DOMAINS"),
-            block_domains: parse_csv_env("DOGHOT_BLOCK_DOMAINS"),
+            block_domains,
         }
     }
 

@@ -189,9 +189,11 @@ async fn serve_viewer(state: AppState) -> Result<(), Box<dyn Error>> {
         return Ok(());
     };
     if state.guard.viewer.config().is_none() {
-        return Err("DOGHOT_VIEWER_ADDR needs DOGHOT_VIEWER_URL (an origin), \
-                    DOGHOT_VIEWER_USER and DOGHOT_VIEWER_PASSWORD_HASH"
-            .into());
+        return Err(
+            "DOGHOT_VIEWER_ADDR needs DOGHOT_VIEWER_URL, an origin such as \
+                    https://help.example.com"
+                .into(),
+        );
     }
     let listener = tokio::net::TcpListener::bind(addr.trim()).await?;
     eprintln!("doghot startup: remote help viewer listening on {addr}");

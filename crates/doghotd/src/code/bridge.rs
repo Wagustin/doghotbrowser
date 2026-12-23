@@ -73,7 +73,6 @@ pub async fn run_with_bridge(
         .env_remove("DOGHOT_AGENT_TOKEN")
         .env_remove("DOGHOT_HUMAN_TOKEN")
         .env_remove("DOGHOT_VAULT_AGE_KEY")
-        .env_remove("DOGHOT_VIEWER_PASSWORD_HASH")
         .env(
             "DOGHOT_WORKER_CPU_SECS",
             limits.timeout.as_secs().saturating_add(1).to_string(),
@@ -221,11 +220,11 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
 
 /// Opens the remote help door and hands the agent the link to send.
 fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (url, secs) = env
+    let (url, code, secs) = env
         .guard
         .viewer
         .open(args["reason"].as_str().unwrap_or(""))?;
-    Ok(json!({"url": url, "expiresInSecs": secs, "next": "End your turn: send the person this url and what you need. They sign in with their own password, press Done and reply. Then continue on this same tab."}).to_string())
+    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once; call handoff again for a new one. Never type it into any page."}).to_string())
 }
 
 async fn env_cdp(env: &BridgeEnv) -> doghot_cdp::CdpClient {

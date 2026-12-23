@@ -110,7 +110,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "handoff",
-        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, refused or expired approval): opens the password protected remote viewer. Send them the url, end your turn, continue when they reply.\ndoghot.handoff(reason: string): { url: string; expiresInSecs: number; next: string };",
+        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, refused or expired approval): opens the remote viewer for one person. Send them the url and the one time code, end your turn, continue when they reply.\ndoghot.handoff(reason: string): { url: string; code: string; expiresInSecs: number; next: string };",
     ),
     (
         "helpers",
