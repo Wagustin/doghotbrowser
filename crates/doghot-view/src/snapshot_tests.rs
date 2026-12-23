@@ -72,7 +72,7 @@ fn skips_presentation_role_and_joins_sibling_spans_with_spaces() {
         json!("option"),
         json!("SPAN"),
         json!("Acme Industries"),
-        json!("ACME.LM"),
+        json!("ACME.EX"),
     ];
     let doc = json!({
         "nodes": {
@@ -87,7 +87,7 @@ fn skips_presentation_role_and_joins_sibling_spans_with_spaces() {
     let (els, _) = parse(&json!({"documents": [doc], "strings": strings}), &geom(0.0));
     assert_eq!(els.len(), 1);
     assert_eq!(els[0].role, "option");
-    assert_eq!(els[0].name, "Acme Industries ACME.LM");
+    assert_eq!(els[0].name, "Acme Industries ACME.EX");
 }
 
 #[test]

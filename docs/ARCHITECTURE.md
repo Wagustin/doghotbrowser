@@ -67,8 +67,8 @@ the viewer and expire after `DOGHOT_REST_PROPOSAL_TTL`.
 
 ## Known limits
 
-- The navigation guard checks literal addresses and does not resolve
-  hostnames, so a name that points at a private address is not caught.
+- The navigation guard resolves host names, but a name that changes its address
+  between the check and the request can slip through, and subresources are not filtered.
 - A headful browser with real input does not get past interactive challenges,
   IP blocks or site policies, and a site may still end a session while the
   browser rests.

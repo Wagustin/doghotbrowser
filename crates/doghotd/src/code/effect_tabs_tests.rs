@@ -24,8 +24,8 @@ fn mk_view(url: &str, title: &str) -> View {
 
 #[test]
 fn detects_vignette_and_keeps_url_changed_false() {
-    let prev = mk_view("https://news.example/", "RPP");
-    let vig = mk_view("https://news.example/#google_vignette", "RPP");
+    let prev = mk_view("https://news.example/", "News");
+    let vig = mk_view("https://news.example/#google_vignette", "News");
     let cf = mk_view("https://law.example/", "Just a moment...");
     assert!(is_vignette_url(&vig.url));
     assert!(is_vignette_redirect(&prev.url, &vig.url));

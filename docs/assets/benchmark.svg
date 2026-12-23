@@ -46,5 +46,5 @@
 <rect class="r3b" x="330" y="458" width="173.0" height="16" rx="2" fill="#B5400F"/>
 <text class="mono v3" x="515.0" y="471" font-size="14.5" fill="#1A1A1A">165.6 MiB  3.24× less</text>
 <line x1="56" y1="491.5" x2="1144" y2="491.5" stroke="#DEDBD2"/>
-<text class="sans" x="56" y="516" font-size="14" fill="#6B6964">Task: search “Acme Industries” on quotes.example and read ACME.LM. Source: bench/RESULTS.md. The Selkies run hit its 15-call limit; doghot finished. Lower is better.</text>
+<text class="sans" x="56" y="516" font-size="14" fill="#6B6964">Task: search “Acme Industries” on quotes.example and read ACME.EX. Source: bench/RESULTS.md. The Selkies run hit its 15-call limit; doghot finished. Lower is better.</text>
 </svg>

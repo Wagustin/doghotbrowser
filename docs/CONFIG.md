@@ -5,6 +5,8 @@ file does not exist, the built-in defaults are used; other file errors fail
 startup. Environment variables override TOML, and TOML overrides defaults.
 Unknown TOML keys are ignored.
 
+In the container the TOML file is `/data/doghot.toml`. After changing `.env`, recreate the container: `docker restart` keeps the old values.
+
 ```toml
 http_addr = "0.0.0.0:7300"
 profile_dir = "/data/profile"
@@ -184,11 +186,23 @@ The link and the code travel in the same chat. Whoever reads that chat before yo
 
 ### Quick try, no account
 
+1. Start the tunnel and leave it running. It prints an `https://….trycloudflare.com` address:
+
 ```sh
 cloudflared tunnel --url http://127.0.0.1:7310
 ```
 
-It prints an `https://….trycloudflare.com` address. Put it in `DOGHOT_VIEWER_URL` and recreate the container.
+2. In another shell, at the repository root, add the address to `.env`. On later runs, edit these lines instead of adding them again:
+
+```sh
+printf 'DOGHOT_VIEWER_ADDR=0.0.0.0:7310\nDOGHOT_VIEWER_URL=%s\n' 'https://YOUR-NAME.trycloudflare.com' >> .env
+```
+
+3. Recreate the container; `docker restart` does not reread `.env`. The sessions stay in the `doghot-data` volume. Run `docker stop doghot && docker rm doghot`, then the `docker run` command from [AGENTS.md](../AGENTS.md#run) with `-p 127.0.0.1:7310:7310` added. With Compose, uncomment the 7310 port and run `docker compose up -d`.
+
+4. Check that `docker logs doghot` shows `remote help viewer listening`.
+
+The address changes each time cloudflared starts: repeat steps 2 and 3.
 
 ### Fixed address
 
@@ -208,6 +222,12 @@ ingress:
   - hostname: help.example.com
     service: http://127.0.0.1:7310
   - service: http_status:404
+```
+
+Start the tunnel and keep it running:
+
+```sh
+cloudflared tunnel run doghot
 ```
 
 With a tunnel managed in the Cloudflare dashboard instead, add the public hostname there and run `cloudflared tunnel run` with the tunnel token in the `TUNNEL_TOKEN` environment variable.

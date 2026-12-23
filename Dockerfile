@@ -1,7 +1,7 @@
 # Runtime image for doghot: persistent Chromium + Xvnc managed by doghotd.
 #
-# Use docker/seccomp-doghot.json when validated by CI; otherwise seccomp=unconfined
-# with Docker's default confined AppArmor profile.
+# Run it with docker/seccomp-doghot.json and Docker's default AppArmor profile.
+# Do not use seccomp=unconfined.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG BIN=target/release/doghot

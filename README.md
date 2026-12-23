@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="Animated example: an agent runs one Code Mode turn in doghotbrowser. It opens quotes.example, types Acme Industries into the search field, clicks the ACME.LM option and reads US$ 141.44.">
+  <img src="docs/assets/hero.svg" width="100%" alt="Animated example: an agent runs one Code Mode turn in doghotbrowser. It opens quotes.example, types Acme Industries into the search field, clicks the ACME.EX option and reads US$ 141.44.">
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ return { url: doghot.url(), title: doghot.title(), md: doghot.read() };
   <img src="docs/assets/benchmark.svg" width="100%" alt="Bar chart: on one Hermes task, a Selkies desktop took 124.0 s, 498.9k tokens, 15 calls and 535.9 MiB; doghotbrowser v0.4 took 47.2 s, 209.1k tokens, 7 calls and 165.6 MiB.">
 </p>
 
-One cold-start Hermes task (search “Acme Industries” on `quotes.example`, read `ACME.LM`), one run per system on 2026-12-20. The Selkies run reached its 15-call limit without finishing; doghotbrowser finished. A single run is not a benchmark suite: treat the ratios as indicative. Full table and method: [bench/RESULTS.md](bench/RESULTS.md).
+One cold-start Hermes task (search for a company on a public stock-quote site and read its quote; names anonymized), one run per system on 2026-12-20. The Selkies run reached its 15-call limit without finishing; doghotbrowser finished. A single run is not a benchmark suite: treat the ratios as indicative. Full table and method: [bench/RESULTS.md](bench/RESULTS.md).
 
 | | Selkies desktop | doghotbrowser v0.4 |
 |---|---:|---:|
@@ -88,12 +88,17 @@ One cold-start Hermes task (search “Acme Industries” on `quotes.example`, re
 
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
 
-From a clone of this repository (the seccomp profile lives in `docker/`):
+```sh
+git clone --branch v1.0.1 https://github.com/Wagustin/doghotbrowser.git
+cd doghotbrowser
+```
+
+Then, from that directory (the seccomp profile lives in `docker/`):
 
 ```sh
 umask 077
 printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
-docker run -d --name doghot \
+docker run -d --name doghot --restart unless-stopped \
   -p 127.0.0.1:7300:7300 -v doghot-data:/data \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
@@ -108,7 +113,7 @@ If the image pull is refused, build the image from the release binary as describ
 - **Set both tokens.** The agent and human tokens must be distinct and at least 32 characters each; startup fails otherwise. `DOGHOT_INSECURE_DEV=1` skips that check but is only honoured when bound to `127.0.0.1`, and empty tokens never authenticate, so the API stays locked until real tokens are set.
 - **Use the bundled seccomp profile.** `docker run` reads the profile from the directory you run it in, so a relative path only works from the repository root; `$PWD/docker/seccomp-doghot.json` makes that explicit. Compose resolves it relative to the compose file. Of the six seccomp/AppArmor combinations tested, the custom profile with AppArmor confinement is the least-privilege one where Chromium starts with its own sandbox; `seccomp=unconfined` also works but disables the seccomp filter entirely ([tests/image/SECURITY.md](tests/image/SECURITY.md)).
 - **Viewer:** `http://127.0.0.1:7300/`. On a remote server, forward the port with `ssh -L 7300:127.0.0.1:7300 user@server`.
-- **MCP:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`.
+- **MCP:** `POST http://127.0.0.1:7300/mcp` with `Authorization: Bearer <agent-token>`. Claude Code and Hermes setup: [AGENTS.md](AGENTS.md#connect-your-mcp-client).
 - **Health:** `/healthz` stays `200` even in deep rest; `/status` reports the rest level and memory counters.
 
 ## Security: what it does and does not do

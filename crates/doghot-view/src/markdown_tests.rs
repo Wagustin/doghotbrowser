@@ -50,10 +50,10 @@ fn renders_table_rows_compactly_with_single_newlines() {
         {"x": 10, "y": 10, "role": "h2", "text": "Tipo de Cambio"},
         {"x": 10, "y": 40, "role": "tr", "text": "| Interbancario | 3,4720 | 3,4660 |"},
         {"x": 10, "y": 70, "role": "tr", "text": "| Cotizacion | 3,4730 | 3,4675 |"},
-        {"x": 10, "y": 110, "role": "p", "text": "Fuente: BCRP."}
+        {"x": 10, "y": 110, "role": "p", "text": "Fuente: BANK."}
     ]);
     let md = to_markdown(&mk_view(
-        "BCRP",
+        "BANK",
         "https://www.bank.example/",
         text,
         json!([]),
@@ -62,12 +62,12 @@ fn renders_table_rows_compactly_with_single_newlines() {
         md.contains("| Interbancario | 3,4720 | 3,4660 |\n| Cotizacion | 3,4730 | 3,4675 |"),
         "got:\n{md}"
     );
-    assert!(md.contains("|\n\nFuente: BCRP."), "got:\n{md}");
+    assert!(md.contains("|\n\nFuente: BANK."), "got:\n{md}");
 }
 
 #[test]
 fn separates_aside_and_right_rail_from_article_paragraphs() {
-    let p1 = "Este es el primer parrafo largo de una noticia real en Lima con mas de ochenta caracteres.";
+    let p1 = "Este es el primer parrafo largo de una noticia real en la ciudad con mas de ochenta caracteres.";
     let p2 = "Este es el segundo parrafo largo con detalles adicionales sobre la investigacion en curso.";
     let p3 = "Este es el tercer parrafo largo que confirma la estructura principal del articulo editorial.";
     let text = json!([
@@ -79,7 +79,7 @@ fn separates_aside_and_right_rail_from_article_paragraphs() {
     let els = json!([
         {"id": 1, "role": "link", "name": "Otra noticia en columna derecha", "rect": {"x": 860, "y": 220, "width": 200, "height": 40}, "value": null, "href": "https://news.example/otra"}
     ]);
-    let md = to_markdown(&mk_view("RPP", "https://news.example/nota", text, els));
+    let md = to_markdown(&mk_view("News", "https://news.example/nota", text, els));
     let (main, aside) = md
         .split_once("## Related / Sidebar")
         .expect("missing sidebar section");
@@ -114,7 +114,7 @@ fn groups_side_by_side_tables_with_column_headings_without_deduping() {
         {"x": 830, "y": 1805, "role": "table", "text": "| Dic. 18 | Dic. 17 |\n| Cierre | 3,716 | 3,718 |"}
     ]);
     let md = to_markdown(&mk_view(
-        "BCRP",
+        "BANK",
         "https://www.bank.example/",
         text,
         json!([]),
@@ -152,7 +152,7 @@ fn drops_pre_h1_chrome_and_moves_widgets_beside_h1_to_sidebar() {
         {"id": 1, "role": "link", "name": "Barra superior ticker de portada", "rect": {"x": 200, "y": 350, "width": 160, "height": 20}, "value": null, "href": "https://news.example/t"},
         {"id": 2, "role": "heading", "name": "En Vivo", "rect": {"x": 960, "y": 500, "width": 100, "height": 24}, "value": null}
     ]);
-    let md = to_markdown(&mk_view("RPP", "https://news.example/nota", text, els));
+    let md = to_markdown(&mk_view("News", "https://news.example/nota", text, els));
     let (main, aside) = md
         .split_once("## Related / Sidebar")
         .expect("missing sidebar");

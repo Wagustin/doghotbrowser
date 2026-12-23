@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
 <title id="t">A browser your agent can keep</title>
-<desc id="d">A web page on the left and a Code Mode panel on the right. In one turn the agent navigates to quotes.example, types Acme Industries into the search field, clicks the ACME.LM option and reads the page, which shows US$ 141.44 and −0.04%.</desc>
+<desc id="d">A web page on the left and a Code Mode panel on the right. In one turn the agent navigates to quotes.example, types Acme Industries into the search field, clicks the ACME.EX option and reads the page, which shows US$ 141.44 and −0.04%.</desc>
 <style><![CDATA[
 .sans{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 .serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}
@@ -48,9 +48,9 @@
  <svg x="42" y="104" width="190" height="24"><clipPath id="tc"><rect class="typed" x="0" y="0" width="0" height="24"/></clipPath>
   <text class="sans" x="0" y="17" font-size="15" fill="#1A1A1A" clip-path="url(#tc)">Acme Industries</text></svg>
  <g class="menu"><rect x="28" y="142" width="330" height="84" rx="6" fill="#fff" stroke="#DEDBD2"/>
-  <text class="sans" x="42" y="168" font-size="14" fill="#6B6964">Acme Industries Corp</text>
+  <text class="sans" x="42" y="168" font-size="14" fill="#6B6964">Acme Industries</text>
   <rect class="hit" x="29" y="176" width="328" height="34" rx="4" fill="#fff"/>
-  <text class="mono" x="42" y="198" font-size="14" fill="#1A1A1A">ACME.LM</text><text class="sans" x="120" y="198" font-size="14" fill="#6B6964">Acme Industries Corporation</text></g>
+  <text class="mono" x="42" y="198" font-size="14" fill="#1A1A1A">ACME.EX</text><text class="sans" x="120" y="198" font-size="14" fill="#6B6964">Acme Industries Corporation</text></g>
  <g class="result"><line x1="28" y1="246" x2="620" y2="246" stroke="#DEDBD2"/>
   <text class="mono" x="28" y="276" font-size="13" letter-spacing="1.2" fill="#6B6964">ACME · EXTRACTED</text>
   <text class="serif" x="28" y="312" font-size="30" fill="#1A1A1A">US$ 141.44</text>
@@ -64,7 +64,7 @@
 <g class="mono" font-size="14" fill="#F2F0EA">
  <g class="l1"><text x="784" y="268" fill="#6F6D66">01</text><text x="816" y="268">doghot.navigate(“quotes.example”)</text></g>
  <g class="l2"><text x="784" y="304" fill="#6F6D66">02</text><text x="816" y="304">doghot.fill({ role: “combobox” },</text><text x="816" y="324" fill="#BDBBB3">  “Acme Industries”)</text></g>
- <g class="l3"><text x="784" y="360" fill="#6F6D66">03</text><text x="816" y="360">doghot.click({ text: “ACME.LM” })</text></g>
+ <g class="l3"><text x="784" y="360" fill="#6F6D66">03</text><text x="816" y="360">doghot.click({ text: “ACME.EX” })</text></g>
  <g class="l4"><text x="784" y="396" fill="#6F6D66">04</text><text x="816" y="396">return doghot.read()</text></g>
 </g>
 <g class="l5"><line x1="784" y1="428" x2="1120" y2="428" stroke="#2A2A2D"/>

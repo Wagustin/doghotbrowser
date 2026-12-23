@@ -1,6 +1,6 @@
 # doghotbrowser — Benchmark Results (Hermes on a single Linux host)
 
-Task: open `https://quotes.example`, dismiss cookie banner, search `"Acme Industries"`, open `ACME.LM`, extract company/ticker, price, daily variation, annual range, and final URL. Model: `muse-ember-1.1` (same task & prompt structure, cold start, no pre-saved recipe).
+Task: open `https://quotes.example`, dismiss cookie banner, search `"Acme Industries"`, open `ACME.EX`, extract company/ticker, price, daily variation, annual range, and final URL. Model: `muse-ember-1.1` (same task & prompt structure, cold start, no pre-saved recipe).
 
 | Metric | Selkies | `doghotbrowser` v0.3 Code Mode | `doghotbrowser` v0.4 Ergonomics |
 |---|---:|---:|---:|
@@ -12,8 +12,8 @@ Task: open `https://quotes.example`, dismiss cookie banner, search `"Acme Indust
 | Input | `click_at_xy` IPC 5 s timeouts → JS `.click()` fallback | 100% real X11 (`#57`, `#48`, `#61`) | 100% real X11 + auto-wait + effect diff |
 | Security guards | None | Anti-SSRF blocked `169.254.169.254` + audit redacted `"15 chars"` | Anti-SSRF + `doghot.try()` + `GET /audit` `200` with Bearer token |
 
-Date: `2026-12-20`. Extracted value matched on all three runs: `Acme Industries Corporation` (`ACME` at `https://quotes.example/empresa/ACME`), `US$ 141.44` (`-0.04%`, SMV close `2026-12-18`).
+Date: `2026-12-20`. Extracted value matched on all three runs: `Acme Industries Corporation` (`ACME` at `https://quotes.example/company/ACME`), `US$ 141.44` (`-0.04%`, SMV close `2026-12-18`).
 
 ## Additional Local v0.4 Measurements
 - Saved recipe (`stock_ticker` via `doghot.recipes.save` + `doghot.recipes.run`): **`3.59 s` end-to-end in 1 single call** (`0` manual `wait()`, real X11, full-page Markdown `read()`).
-- Remaining DX observation from Hermes: the canonical example in `catalog.rs` used `{ role: "textbox" }`, which matched QuoteSite's newsletter email input (`tu@correo.com`) before the search `combobox`. Switching to `{ role: "combobox" }` worked immediately.
+- Remaining DX observation from Hermes: the canonical example in `catalog.rs` used `{ role: "textbox" }`, which matched the quote site's newsletter email input (`tu@correo.com`) before the search `combobox`. Switching to `{ role: "combobox" }` worked immediately.
