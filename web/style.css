@@ -40,6 +40,8 @@ main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min
 #door input, #door button, #help-bar button, #help-text { min-height: 44px; font-size: 16px; }
 body.remote { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
 body.remote aside, body.remote #hud, body.remote #desktop-hint { display: none; }
+/* Without the hidden bar the screen would fall into the auto row and get no height. */
+body.remote main { grid-template-rows: minmax(0, 1fr); }
 #help-bar { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #191f27; border-bottom: 1px solid #343b46; }
 #help-type, #help-actions { display: flex; gap: 6px; }
 #door-form input { text-align: center; letter-spacing: .12em; }
