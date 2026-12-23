@@ -79,16 +79,22 @@ result["memory_after_navigation"] = subprocess.check_output(
     ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", "doghot-smoke"], text=True).strip()
 result["image_size_bytes"] = int(subprocess.check_output(
     ["docker", "image", "inspect", "doghot:test", "--format", "{{.Size}}"], text=True).strip())
-subprocess.check_call(["docker", "restart", "doghot-smoke"], stdout=subprocess.DEVNULL)
-for _ in range(60):
-    try:
-        request("/healthz")
-        result["restart_ok"] = True
+result["shortcut_blocked"] = "blocked" in execute("doghot.key('ctrl+l');", 30)
+result["toolbar_click_blocked"] = "outside the web page" in execute("doghot.click('640,40');", 31)
+result["last_tab_kept"] = "last tab" in execute("doghot.tabs.close(0);", 32)
+# A profile with restored tabs must come back every time.
+result["restart_ok"] = True
+for attempt in range(3):
+    subprocess.check_call(["docker", "restart", "doghot-smoke"], stdout=subprocess.DEVNULL)
+    for _ in range(60):
+        try:
+            request("/healthz")
+            break
+        except Exception:
+            time.sleep(1)
+    else:
+        result["restart_ok"] = False
         break
-    except Exception:
-        time.sleep(1)
-else:
-    result["restart_ok"] = False
 print(json.dumps(result, indent=2), flush=True)
 assert result["healthz"] == 200 and result["healthz_s"] < 60
 assert result["tools"] == 3 and result["view_ok"]
@@ -96,3 +102,4 @@ assert result["root_processes"] == 0 and not result["no_sandbox_flag"]
 assert result["restart_ok"]
 assert result["file_url_blocked"] and result["devtools_blocked"]
 assert result["javascript_url_blocked"]
+assert result["shortcut_blocked"] and result["toolbar_click_blocked"] and result["last_tab_kept"]

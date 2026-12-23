@@ -36,6 +36,7 @@ pub(super) async fn handle_tabs(
                 .await
                 .map_err(|e| e.to_string())?;
             if let Some(session) = att["sessionId"].as_str() {
+                let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
                 let _ = cdp
                     .call(
                         None,
@@ -78,6 +79,10 @@ pub(super) async fn handle_tabs(
                     live.parked.remove(parked_idx);
                     Ok(format!("tabs close #{index} (parked)"))
                 };
+            }
+            // Chromium exits with its last tab.
+            if op == "close" && live_pages.len() == 1 {
+                return Err("cannot close the last tab; navigate to about:blank instead".into());
             }
             let target = live_pages[index]["targetId"]
                 .as_str()
@@ -123,11 +128,21 @@ pub(super) async fn ensure_active_target(
     if infos.iter().any(|i| i["targetId"] == target_id.as_str()) {
         return Ok(());
     }
-    let next = infos
+    let next = match infos
         .iter()
         .find(|i| i["type"] == "page")
         .and_then(|i| i["targetId"].as_str())
-        .ok_or("active tab closed and no page target left")?;
+    {
+        Some(id) => id.to_owned(),
+        None => cdp
+            .call(None, "Target.createTarget", json!({"url": "about:blank"}))
+            .await
+            .map_err(|e| e.to_string())?["targetId"]
+            .as_str()
+            .ok_or("createTarget returned no targetId")?
+            .to_owned(),
+    };
+    let next = next.as_str();
     attach_target(cdp, browser, next).await;
     let _ = cdp
         .call(None, "Target.activateTarget", json!({"targetId": next}))
@@ -178,6 +193,8 @@ async fn attach_target(
         .await
     {
         if let Some(session) = att["sessionId"].as_str() {
+            // Dialog events only arrive from sessions with the Page domain on.
+            let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
             let old_session = {
                 let mut live = browser.write().await;
                 let old = (live.target_id != target_id && !live.session.is_empty())

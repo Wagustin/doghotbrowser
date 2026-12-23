@@ -105,7 +105,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "upload",
-        "// [write] Attach a file from the upload dir (DOGHOT_UPLOAD_DIR) to the input[type=file] element under target\ndoghot.upload(target: number | string, path: string): string; // target is the #id of the file input",
+        "// [write] Attach a file from the upload dir (DOGHOT_UPLOAD_DIR) to a file input\ndoghot.upload(target: number | string, path: string): string; // target: #id of the input or its button; \"file:0\" picks a hidden input by position",
     ),
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (

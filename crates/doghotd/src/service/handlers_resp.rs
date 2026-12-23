@@ -83,7 +83,7 @@ pub(in crate::service) async fn vnc_handler(
     match state.tokens.authorize_human(auth.as_deref()) {
         Ok(()) => {
             if let Err(err) =
-                crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await
+                crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(30)).await
             {
                 return (StatusCode::SERVICE_UNAVAILABLE, err).into_response();
             }

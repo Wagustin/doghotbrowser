@@ -29,6 +29,12 @@ impl Drop for Cleanup<'_> {
     }
 }
 
+/// The agent must hear about an unanswered approval before its script expires.
+fn capped_ttl(ttl: Duration, script: Duration) -> Duration {
+    let room = script.saturating_sub(Duration::from_secs(10));
+    ttl.min(room.max(Duration::from_secs(5)))
+}
+
 pub struct ApprovalGate {
     guard_actions: Vec<String>,
     guard_domains: Vec<String>,
@@ -42,11 +48,14 @@ impl ApprovalGate {
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .filter(|v| *v > 0 && *v <= 300)
-            .unwrap_or(60);
+            .unwrap_or(45);
         Self {
             guard_actions: parse_csv("DOGHOT_GUARD_ACTIONS"),
             guard_domains: parse_csv("DOGHOT_GUARD_DOMAINS"),
-            ttl: Duration::from_secs(ttl_secs),
+            ttl: capped_ttl(
+                Duration::from_secs(ttl_secs),
+                crate::code::mode::ScriptLimits::from_env().timeout,
+            ),
             pending: Mutex::new(HashMap::new()),
         }
     }
@@ -91,7 +100,11 @@ impl ApprovalGate {
         match outcome {
             Ok(Ok(true)) => Ok(()),
             Ok(Ok(false)) => Err("rejected_by_human".into()),
-            _ => Err("approval_timed_out".into()),
+            _ => Err(format!(
+                "approval_timed_out: nobody approved within {}s; nothing was done. \
+                 Do not retry; ask the user to approve in the doghot viewer.",
+                self.ttl.as_secs()
+            )),
         }
     }
 
@@ -152,6 +165,14 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
+    #[test]
+    fn approval_expires_before_the_script() {
+        let secs = std::time::Duration::from_secs;
+        assert_eq!(super::capped_ttl(secs(45), secs(60)), secs(45));
+        assert_eq!(super::capped_ttl(secs(45), secs(20)), secs(10));
+        assert_eq!(super::capped_ttl(secs(45), secs(1)), secs(5));
+    }
+
     #[tokio::test]
     async fn approves_denies_and_times_out() {
         let gate = Arc::new(ApprovalGate {
@@ -181,7 +202,7 @@ mod tests {
         assert_eq!(h2.await.unwrap().unwrap_err(), "rejected_by_human");
 
         let timed = gate.request("click", "https://x.test", "Eliminar").await;
-        assert_eq!(timed.unwrap_err(), "approval_timed_out");
+        assert!(timed.unwrap_err().starts_with("approval_timed_out"));
     }
 
     #[tokio::test]

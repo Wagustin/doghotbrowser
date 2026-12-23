@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.1 — 2026-12-23
+
+### Fixed
+- Startup, wake and restart no longer fail when restored tabs are not there yet.
+- An unanswered approval is reported before the script times out.
+- A login popup that closes itself no longer leaves the agent on a dead tab; closing the last tab is refused.
+- A timed out script releases held keys and buttons and names the call it was in.
+- `upload` works with hidden file inputs (`file:0`, or the only input of the page).
+- Dialogs in new tabs and popups are reported.
+
+### Security
+- Address bar, new tab, close and developer tools shortcuts are refused, as are clicks above the page.
+- Developer tools are disabled by browser policy.
+
+### Changed
+- The published image is the one the release tests ran against.
+
 ## 0.9.0 — 2026-12-22
 
 Lighter and cheaper to drive.

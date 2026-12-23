@@ -8,7 +8,8 @@ policy = json.loads((pathlib.Path(__file__).parent.parent / "docker/chromium-pol
 blocked = {"file://*", "javascript://*", "view-source:*", "chrome://*", "devtools://*",
            "chrome-untrusted://*"}
 expected = {"AllowFileSelectionDialogs": False, "PasswordManagerEnabled": False,
-            "IncognitoModeAvailability": 1, "BrowserGuestModeEnabled": False}
+            "IncognitoModeAvailability": 1, "BrowserGuestModeEnabled": False,
+            "DeveloperToolsAvailability": 2}
 missing = sorted(blocked - set(policy.get("URLBlocklist", [])))
 missing += [key for key, value in expected.items() if policy.get(key) != value]
 if missing:

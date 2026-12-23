@@ -402,6 +402,14 @@ def popup():
     run_js('doghot.click(%d, {followTab: true}); return 1;' % button["id"])
     _, view = wait_view(lambda v: has_text(v, "opener"), 8)
     checks["popup_reaches_opener"] = has_text(view, "opener ok")
+    call("navigate", {"url": SITE + "/popup-close.html"})
+    _, view = wait_view(lambda v: find_element(v, "button", "Login popup") is not None, 10)
+    button = find_element(view, "button", "Login popup")
+    checks["popup_self_close"] = False
+    if button:
+        reply = run_js('doghot.click(%d, {followTab: true}); doghot.wait(3500); return doghot.read();'
+                       % button["id"])
+        checks["popup_self_close"] = "opener still here" in text_of(reply)
 
 
 def frames():
@@ -455,6 +463,9 @@ def files():
     _, view = wait_view(lambda v: has_text(v, "upload-test.txt"), 8)
     checks["files_name_shown"] = has_text(view, "upload-test.txt")
     checks["files_size_shown"] = has_text(view, f"{expected_size} bytes")
+    call("upload", {"target": "file:1", "path": upload_path})
+    _, view = wait_view(lambda v: has_text(v, "hidden got"), 8)
+    checks["files_hidden_input"] = has_text(view, "hidden got upload-test.txt")
     link = find_element(view, "link", "Download file")
     checks["files_download"] = False
     if link:

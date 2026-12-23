@@ -96,6 +96,7 @@ pub async fn run_with_bridge(
     stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
     let mut stdout = AsyncBufReader::new(stdout);
     let mut count = 0usize;
+    let mut last_tool = String::from("start");
     let result = tokio::time::timeout(limits.timeout, async {
         loop {
             let mut line = String::new();
@@ -109,6 +110,7 @@ pub async fn run_with_bridge(
             let msg: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
             if let Some(tool) = msg["tool"].as_str() {
                 count += 1;
+                tool.clone_into(&mut last_tool);
                 let args = msg.get("args").cloned().unwrap_or(Value::Null);
                 let res = if count > limits.max_calls {
                     Err(format!("exceeded max {} tool calls", limits.max_calls))
@@ -143,16 +145,35 @@ pub async fn run_with_bridge(
         Err(_) => {
             let _ = child.kill().await;
             let _ = child.wait().await;
+            release_input(&env.display);
             Err(format!(
-                "script timed out after {}s",
+                "script timed out after {}s during {last_tool} (call {count}); \
+                 earlier calls already ran, check url()/view() before retrying",
                 limits.timeout.as_secs()
             ))
         }
     }
 }
 
+/// A cancelled action can leave a button or modifier held, which would turn
+/// all later typing into shortcuts.
+fn release_input(display: &doghot_x11::input::Display) {
+    for button in 1..=3 {
+        display.button(button, false);
+    }
+    // Shift, Control, Alt and Super, left and right.
+    for symbol in [
+        0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec,
+    ] {
+        let _ = display.key(symbol, false);
+    }
+}
+
 async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
     let t0 = Instant::now();
+    if !(tool.starts_with("recipes_") || matches!(tool, "audit_list" | "rest_status")) {
+        crate::actions::ensure_active_tab(&env_cdp(env).await, &env.browser).await?;
+    }
     let res = match tool {
         "view_json" => view_json(env, args).await,
         "read" => read_markdown(env, args).await,
