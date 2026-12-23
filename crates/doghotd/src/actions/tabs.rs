@@ -36,7 +36,7 @@ pub(super) async fn handle_tabs(
                 .await
                 .map_err(|e| e.to_string())?;
             if let Some(session) = att["sessionId"].as_str() {
-                let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
+                enable_dialog_events(cdp, session).await;
                 let _ = cdp
                     .call(
                         None,
@@ -109,6 +109,12 @@ pub(super) async fn handle_tabs(
         }
         _ => Err("tabs operation must be list, new, activate or close".into()),
     }
+}
+
+/// A tab that already shows a dialog may never answer, so do not wait long.
+async fn enable_dialog_events(cdp: &doghot_cdp::CdpClient, session: &str) {
+    let enable = cdp.call(Some(session), "Page.enable", json!({}));
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), enable).await;
 }
 
 /// Who opened the tab we are attached to, as `(tab, opener)`.
@@ -223,7 +229,7 @@ async fn attach_target(
     {
         if let Some(session) = att["sessionId"].as_str() {
             // Dialog events only arrive from sessions with the Page domain on.
-            let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
+            enable_dialog_events(cdp, session).await;
             remember_opener(cdp, target_id).await;
             let old_session = {
                 let mut live = browser.write().await;

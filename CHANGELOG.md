@@ -15,6 +15,7 @@
 
 ### Changed
 - The published image is the one the release tests ran against.
+- The default approval TTL is 45 s and stays below the script timeout.
 
 ## 0.9.0 — 2026-12-22
 
