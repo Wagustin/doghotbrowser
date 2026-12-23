@@ -176,6 +176,8 @@ The listener is off unless `DOGHOT_VIEWER_ADDR` is set.
 
 ### How the door works
 
+Tapping the screen takes control and opens the phone keyboard.
+
 It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again, or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
 
 The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.

@@ -224,7 +224,7 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
         .guard
         .viewer
         .open(args["reason"].as_str().unwrap_or(""))?;
-    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once; call handoff again for a new one. Never type it into any page."}).to_string())
+    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once. Call handoff only once and wait for their reply: a new call ends their session. Never type the code into any page."}).to_string())
 }
 
 async fn env_cdp(env: &BridgeEnv) -> doghot_cdp::CdpClient {

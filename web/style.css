@@ -37,13 +37,13 @@ main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min
 #door { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: center; gap: 14px; width: min(100%, 360px); margin: 0 auto; padding: 24px; border: 0; background: #11151b; }
 #door h1 { margin: 0; font-size: 22px; }
 #door-form { display: flex; flex-direction: column; gap: 10px; }
-#door input, #door button, #help-bar button, #help-text { min-height: 44px; font-size: 16px; }
 body.remote { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
 body.remote aside, body.remote #hud, body.remote #desktop-hint { display: none; }
 /* Without the hidden bar the screen would fall into the auto row and get no height. */
 body.remote main { grid-template-rows: minmax(0, 1fr); }
-#help-bar { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #191f27; border-bottom: 1px solid #343b46; }
-#help-type, #help-actions { display: flex; gap: 6px; }
 #door-form input { text-align: center; letter-spacing: .12em; }
-#help-text { flex: 1; min-width: 0; }
-#help-actions button { flex: 1; }
+#door input, #door button, #help-done { min-height: 44px; font-size: 16px; }
+#help-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #191f27; border-bottom: 1px solid #343b46; }
+#help-reason { flex: 1; min-width: 0; margin: 0; font-size: 14px; }
+/* Invisible, but focusable so phones open their keyboard; 16px avoids iOS zoom. */
+#softkb { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }

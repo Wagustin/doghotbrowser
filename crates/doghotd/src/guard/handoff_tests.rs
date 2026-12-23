@@ -59,4 +59,7 @@ fn an_unconfigured_viewer_cannot_be_opened() {
     assert!(Gate::new(None).open("x").is_err());
     assert!(ViewerConfig::new("help.example").is_none());
     assert!(ViewerConfig::new("https://help.example/path").is_none());
+    assert!(ViewerConfig::new("http://help.example").is_none());
+    let plain = ViewerConfig::new("https://help.example:443").unwrap();
+    assert_eq!(plain.url, "https://help.example");
 }

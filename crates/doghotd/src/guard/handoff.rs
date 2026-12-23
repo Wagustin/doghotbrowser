@@ -181,9 +181,16 @@ impl ViewerConfig {
     pub fn new(url: &str) -> Option<Self> {
         let url = url.trim().trim_end_matches('/').to_ascii_lowercase();
         let (scheme, host) = url.split_once("://")?;
-        if !matches!(scheme, "http" | "https") || host.is_empty() || host.contains('/') {
+        if host.is_empty() || host.contains('/') {
             return None;
         }
+        // Browsers omit default ports from Origin, and plain http is for tests.
+        let default_port = match scheme {
+            "https" => ":443",
+            "http" if matches!(host.split(':').next(), Some("127.0.0.1" | "localhost")) => ":80",
+            _ => return None,
+        };
+        let url = url.strip_suffix(default_port).unwrap_or(&url).to_owned();
         Some(Self { url })
     }
 

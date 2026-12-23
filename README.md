@@ -138,7 +138,7 @@ Core environment variables — the service settings are also configurable via TO
   <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link and a one time code in the chat, the person enters the code on their phone, solves it and presses Done, and the agent continues on the same tab.">
 </p>
 
-When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, solve it, press Done and reply in the chat; the agent continues on the same tab.
+When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, tap the screen and type as usual, press Done and reply in the chat; the agent continues on the same tab.
 
 ## Stability
 
