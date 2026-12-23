@@ -111,6 +111,39 @@ pub(super) async fn handle_tabs(
     }
 }
 
+/// Who opened the tab we are attached to, as `(tab, opener)`.
+static OPENER: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// The tab to fall back to when `gone` closed: its opener, else the first page.
+fn next_page(infos: &[Value], gone: &str) -> Option<String> {
+    let opener = OPENER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .filter(|(tab, _)| tab == gone)
+        .map(|(_, opener)| opener);
+    let pages = || infos.iter().filter(|i| i["type"] == "page");
+    pages()
+        .find(|i| i["targetId"].as_str() == opener.as_deref())
+        .or_else(|| pages().next())
+        .and_then(|i| i["targetId"].as_str())
+        .map(str::to_owned)
+}
+
+async fn remember_opener(cdp: &doghot_cdp::CdpClient, target_id: &str) {
+    let Ok(list) = cdp.call(None, "Target.getTargets", json!({})).await else {
+        return;
+    };
+    let opener = list["targetInfos"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|t| t["targetId"] == target_id)
+        .and_then(|t| t["openerId"].as_str())
+        .map(|opener| (target_id.to_owned(), opener.to_owned()));
+    *OPENER.lock().unwrap_or_else(|e| e.into_inner()) = opener;
+}
+
 /// If the active target died on its own (a popup calling `window.close`), attach
 /// to another page target so actions do not run against a dead session.
 pub(super) async fn ensure_active_target(
@@ -128,12 +161,8 @@ pub(super) async fn ensure_active_target(
     if infos.iter().any(|i| i["targetId"] == target_id.as_str()) {
         return Ok(());
     }
-    let next = match infos
-        .iter()
-        .find(|i| i["type"] == "page")
-        .and_then(|i| i["targetId"].as_str())
-    {
-        Some(id) => id.to_owned(),
+    let next = match next_page(infos, &target_id) {
+        Some(id) => id,
         None => cdp
             .call(None, "Target.createTarget", json!({"url": "about:blank"}))
             .await
@@ -195,6 +224,7 @@ async fn attach_target(
         if let Some(session) = att["sessionId"].as_str() {
             // Dialog events only arrive from sessions with the Page domain on.
             let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
+            remember_opener(cdp, target_id).await;
             let old_session = {
                 let mut live = browser.write().await;
                 let old = (live.target_id != target_id && !live.session.is_empty())
@@ -209,5 +239,22 @@ async fn attach_target(
                     .await;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{next_page, OPENER};
+    use serde_json::json;
+
+    #[test]
+    fn a_closed_popup_returns_to_its_opener() {
+        let infos = [
+            json!({"type": "page", "targetId": "other"}),
+            json!({"type": "page", "targetId": "opener"}),
+        ];
+        *OPENER.lock().unwrap() = Some(("popup".into(), "opener".into()));
+        assert_eq!(next_page(&infos, "popup").as_deref(), Some("opener"));
+        assert_eq!(next_page(&infos, "unrelated").as_deref(), Some("other"));
     }
 }
