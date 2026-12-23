@@ -28,7 +28,8 @@ jobs:
         run: |
           cp target/release/doghot docker/doghot-test-bin
           trap 'rm -f docker/doghot-test-bin' EXIT
-          docker build --build-arg BIN=docker/doghot-test-bin -t doghot:test .
+          docker build --build-arg BIN=docker/doghot-test-bin --build-arg CHROMIUM_VERSION=debian-trixie \
+            --label org.opencontainers.image.source=https://github.com/Wagustin/doghotbrowser -t doghot:test .
       - name: Test security matrix
         run: |
           set -e
@@ -90,10 +91,10 @@ jobs:
           name: image-test-results
           path: artifacts/
       - name: Save the tested image
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         run: docker save doghot:test | gzip > doghot-image.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         with:
           name: doghot-image
           path: doghot-image.tar.gz

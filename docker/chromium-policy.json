@@ -49,6 +49,7 @@
     "permutive.com"
   ],
   "AllowFileSelectionDialogs": false,
+  "DeveloperToolsAvailability": 2,
   "PasswordManagerEnabled": false,
   "AutofillAddressEnabled": false,
   "AutofillCreditCardEnabled": false,

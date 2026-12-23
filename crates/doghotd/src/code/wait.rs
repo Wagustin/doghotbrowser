@@ -24,7 +24,10 @@ pub async fn navigate_and_wait(
         cdp.call(Some(session), "Page.navigate", json!({"url": url})),
     )
     .await
-    .map_err(|_| format!("navigate timed out after {limit} ms for {url}"))?
+    .map_err(|_| match crate::actions::dialog::open(session) {
+        Some(dialog) => dialog.note(),
+        None => format!("navigate timed out after {limit} ms for {url}"),
+    })?
     .map_err(|e| e.to_string())?;
     // Downloads report ERR_ABORTED and are not failures.
     if let Some(error) = reply.get("errorText").and_then(Value::as_str) {

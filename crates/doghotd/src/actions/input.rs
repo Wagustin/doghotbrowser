@@ -75,6 +75,9 @@ pub(super) async fn click_or_drag(
         .ok_or("target must be a view id or x,y")?;
     let (x, y, target_w, mut label) = resolve_target(target, cdp, session, cache).await?;
     if parse_xy(target)?.is_some() {
+        if above_page(cdp, session, x, y).await {
+            return Err("target is outside the web page (browser toolbar)".into());
+        }
         label = node_label(cdp, session, x, y).await.unwrap_or(label);
     }
     if matches!(name, "click" | "drag") && guard.approvals.needs_click_approval(&origin, &label) {
@@ -136,6 +139,36 @@ async fn active_origin(
         })
         .and_then(|url| crate::vault::canonical_origin(&url))
         .unwrap_or_else(|| "unknown".into())
+}
+/// Raw coordinates above the viewport would operate the address bar.
+async fn above_page(cdp: &doghot_cdp::CdpClient, session: &str, x: i32, y: i32) -> bool {
+    let empty = serde_json::json!({});
+    let (Ok(window), Ok(metrics)) = (
+        cdp.call(Some(session), "Browser.getWindowForTarget", empty.clone())
+            .await,
+        cdp.call(Some(session), "Page.getLayoutMetrics", empty)
+            .await,
+    ) else {
+        return false;
+    };
+    doghot_view::screen_to_css(&window, &metrics, x, y).1 < 0
+}
+/// Address bar, new tab or window, closing and developer tools shortcuts.
+pub(super) fn reaches_browser_ui(symbols: &[u32]) -> bool {
+    let has = |wanted: &[u32]| symbols.iter().any(|s| wanted.contains(s));
+    let ctrl = has(&[0xffe3, 0xffe4]);
+    let alt = has(&[0xffe9, 0xffea]);
+    let shift = has(&[0xffe1, 0xffe2]);
+    let letter = |set: &str| {
+        symbols
+            .iter()
+            .any(|&s| char::from_u32(s).is_some_and(|c| set.contains(c.to_ascii_lowercase())))
+    };
+    // F6 focuses the address bar and F12 opens developer tools.
+    has(&[0xffc3, 0xffc9])
+        || (alt && letter("d"))
+        || (ctrl && letter("ltnuwq"))
+        || (ctrl && shift && letter("ijc"))
 }
 /// Describes the DOM node under a screen point. CDP takes viewport CSS pixels, not screen pixels.
 pub(super) async fn hit_node(
@@ -253,6 +286,33 @@ pub(super) async fn approve_activation(
 #[cfg(test)]
 mod activation_tests {
     use super::combo_activates;
+
+    #[test]
+    fn browser_ui_shortcuts_are_recognised() {
+        let reaches =
+            |combo| super::reaches_browser_ui(&doghot_x11::keys::parse_combo(combo).unwrap());
+        for combo in [
+            "ctrl+l",
+            "alt+d",
+            "ctrl+t",
+            "ctrl+w",
+            "ctrl+shift+j",
+            "F12",
+            "F6",
+        ] {
+            assert!(reaches(combo), "{combo}");
+        }
+        for combo in [
+            "ctrl+a",
+            "ctrl+c",
+            "ctrl+k",
+            "ctrl+Return",
+            "alt+Left",
+            "Tab",
+        ] {
+            assert!(!reaches(combo), "{combo}");
+        }
+    }
 
     #[test]
     fn activating_combos_are_recognised() {

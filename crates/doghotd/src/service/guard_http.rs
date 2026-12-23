@@ -117,7 +117,7 @@ pub(super) async fn run_code_tool(
         return Err("code must not be empty".into());
     }
     crate::rest::record_agent_activity();
-    crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await?;
+    crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(30)).await?;
     let disp = state
         .display
         .lock()

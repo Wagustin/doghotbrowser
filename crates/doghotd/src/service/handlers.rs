@@ -114,7 +114,7 @@ pub(super) async fn mcp_handler(
         .into_response();
     }
     crate::rest::record_agent_activity();
-    if let Err(error) = crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(15)).await
+    if let Err(error) = crate::rest_runtime::wake_and_wait(std::time::Duration::from_secs(30)).await
     {
         return Json(tool_error_result(id, error)).into_response();
     }

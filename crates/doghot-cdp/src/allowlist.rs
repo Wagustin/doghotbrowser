@@ -13,6 +13,7 @@ impl Allowlist {
             "DOM.describeNode",
             "DOM.getDocument",
             "DOM.getNodeForLocation",
+            "DOM.querySelectorAll",
             "DOM.setFileInputFiles",
             "DOMSnapshot.captureSnapshot",
             "Page.captureScreenshot",

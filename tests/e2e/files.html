@@ -3,6 +3,8 @@
 <title>doghot e2e files</title>
 <label>Choose file <input id="picker" type="file"></label>
 <p id="chosen">none</p>
+<label for="hidden">Attach</label><input id="hidden" type="file" style="display:none">
+<p id="hidden-chosen">hidden none</p>
 <a href="files.html" download>Download file</a>
 <script>
 document.querySelector("#picker").addEventListener("change", event => {
@@ -10,5 +12,8 @@ document.querySelector("#picker").addEventListener("change", event => {
   document.querySelector("#chosen").textContent = file
     ? "Selected: " + file.name + " (" + file.size + " bytes)"
     : "none";
+});
+document.querySelector("#hidden").addEventListener("change", event => {
+  document.querySelector("#hidden-chosen").textContent = "hidden got " + event.target.files[0].name;
 });
 </script>

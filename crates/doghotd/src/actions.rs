@@ -140,6 +140,14 @@ async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Actio
     run_single(&ctx, name, args).await
 }
 
+/// Moves to a living tab when the active one closed itself, e.g. a login popup.
+pub(crate) async fn ensure_active_tab(
+    cdp: &doghot_cdp::CdpClient,
+    browser: &crate::service::browser::BrowserHandle,
+) -> Result<(), String> {
+    tabs::ensure_active_target(cdp, browser).await
+}
+
 pub async fn reset_session(
     browser: &crate::service::browser::BrowserHandle,
     cache: &ViewCache,
@@ -265,6 +273,9 @@ pub(crate) async fn run_single(
         "key" => {
             let combo = args["combo"].as_str().ok_or("combo is required")?;
             let symbols = doghot_x11::keys::parse_combo(combo)?;
+            if input::reaches_browser_ui(&symbols) {
+                return Err("blocked: browser UI shortcut; use navigate() or tabs".into());
+            }
             if input::combo_activates(&symbols) {
                 let detail = if symbols.iter().any(|&s| s == 0xff0d || s == 0xff8d) {
                     "submit Enter".to_owned()
@@ -316,22 +327,59 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
     if !file.starts_with(&root) || !file.is_file() {
         return Err("file must be a regular file inside the upload dir".into());
     }
-    let (x, y, _, _) = input::resolve_target(target, ctx.cdp, ctx.session, ctx.cache).await?;
-    let Some((backend, _, node)) = input::hit_node(ctx.cdp, ctx.session, x, y).await else {
-        return Err("no element under the target point".into());
-    };
-    if !is_file_input(&node) {
-        return Err("target element is not input[type=file]".into());
-    }
+    let element = file_input(ctx, target).await?;
+    let mut params = json!({"files": [file.display().to_string()]});
+    params[element.0] = json!(element.1);
     ctx.cdp
-        .call(
-            Some(ctx.session),
-            "DOM.setFileInputFiles",
-            json!({"files": [file.display().to_string()], "backendNodeId": backend}),
-        )
+        .call(Some(ctx.session), "DOM.setFileInputFiles", params)
         .await
         .map_err(|e| format!("DOM.setFileInputFiles failed: {e}"))?;
     Ok(format!("uploaded {} to {target}", file.display()))
+}
+
+/// Sites usually hide the real input behind a button, so besides the element
+/// under the target accept the only file input of the page, or `file:N`.
+async fn file_input(ctx: &ActionCtx<'_>, target: &str) -> Result<(&'static str, i64), String> {
+    let index = target
+        .strip_prefix("file:")
+        .and_then(|n| n.parse::<usize>().ok());
+    if index.is_none() {
+        let (x, y, _, _) = input::resolve_target(target, ctx.cdp, ctx.session, ctx.cache).await?;
+        if let Some((backend, _, node)) = input::hit_node(ctx.cdp, ctx.session, x, y).await {
+            if is_file_input(&node) {
+                return Ok(("backendNodeId", backend));
+            }
+        }
+    }
+    let document = ctx
+        .cdp
+        .call(Some(ctx.session), "DOM.getDocument", json!({"depth": 0}))
+        .await
+        .map_err(|e| e.to_string())?;
+    let found = ctx
+        .cdp
+        .call(
+            Some(ctx.session),
+            "DOM.querySelectorAll",
+            json!({"nodeId": document["root"]["nodeId"], "selector": "input[type=file]"}),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let inputs = found["nodeIds"].as_array().map_or(&[][..], Vec::as_slice);
+    let chosen = match index {
+        Some(n) => inputs.get(n),
+        None if inputs.len() == 1 => inputs.first(),
+        None => None,
+    };
+    chosen
+        .and_then(Value::as_i64)
+        .map(|node| ("nodeId", node))
+        .ok_or_else(|| {
+            format!(
+                "no file input under target; the page has {} file inputs, use target \"file:0\" onwards",
+                inputs.len()
+            )
+        })
 }
 
 /// DOM.describeNode reports attributes as a flat name/value array.
