@@ -12,7 +12,6 @@
 
 ### Security
 - Address bar, new tab, close and developer tools shortcuts are refused, as are clicks above the page.
-- Developer tools are disabled by browser policy.
 
 ### Changed
 - The published image is the one the release tests ran against.
