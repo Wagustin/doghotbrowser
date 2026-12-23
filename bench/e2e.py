@@ -409,7 +409,7 @@ def popup():
     if button:
         reply = run_js('doghot.click(%d, {followTab: true}); doghot.wait(3500); return doghot.read();'
                        % button["id"])
-        checks["popup_self_close"] = "opener still here" in text_of(reply)
+        checks["popup_self_close"] = "opener still here" in str(reply.get("result", ""))
 
 
 def frames():
