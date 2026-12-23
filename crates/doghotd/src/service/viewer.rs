@@ -1,7 +1,7 @@
 //! The only routes meant to be reachable from outside: the viewer behind the
 //! remote help door. No agent API and no tokens are accepted here.
 use super::handlers::AppState;
-use crate::guard::handoff::LoginError;
+use crate::guard::handoff::{LoginError, ViewerConfig};
 use axum::{
     extract::{ws::WebSocketUpgrade, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -33,18 +33,10 @@ async fn same_site(State(state): State<AppState>, request: Request, next: Next) 
     let Some(config) = state.guard.viewer.config() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let value = |name| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|v: &HeaderValue| v.to_str().ok())
-    };
-    if !value(header::HOST).is_some_and(|h| h.eq_ignore_ascii_case(config.host())) {
-        return StatusCode::MISDIRECTED_REQUEST.into_response();
-    }
-    let changes = request.method() != axum::http::Method::GET || request.uri().path() == "/vnc";
-    if changes && !value(header::ORIGIN).is_some_and(|o| o.eq_ignore_ascii_case(&config.url)) {
-        return StatusCode::FORBIDDEN.into_response();
+    let screen = request.uri().path() == "/vnc";
+    let changes = screen || request.method() != axum::http::Method::GET;
+    if let Some(refused) = refusal(request.headers(), changes, config) {
+        return refused.into_response();
     }
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -60,6 +52,19 @@ async fn same_site(State(state): State<AppState>, request: Request, next: Next) 
         HeaderValue::from_static("frame-ancestors 'none'"),
     );
     response
+}
+
+fn refusal(headers: &HeaderMap, changes: bool, config: &ViewerConfig) -> Option<StatusCode> {
+    let is = |name, wanted: &str| {
+        headers
+            .get(name)
+            .and_then(|v: &HeaderValue| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case(wanted))
+    };
+    if !is(header::HOST, config.host()) {
+        return Some(StatusCode::MISDIRECTED_REQUEST);
+    }
+    (changes && !is(header::ORIGIN, &config.url)).then_some(StatusCode::FORBIDDEN)
 }
 
 fn session(state: &AppState, headers: &HeaderMap) -> Result<Instant, StatusCode> {
