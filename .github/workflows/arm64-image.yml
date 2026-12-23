@@ -1,0 +1,215 @@
+name: ARM64 image
+
+# Builds linux/arm64 from an already released tag, tests it on an ARM runner and
+# publishes :<tag>-arm64 and :<tag>-multiarch. The amd64 image is never rebuilt
+# or retagged: the multiarch index points at the digest release.yml published.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Released tag to build
+        required: true
+        default: v1.0.1
+      publish:
+        description: Publish after the tests pass
+        type: boolean
+        default: false
+  pull_request:
+    paths: [.github/workflows/arm64-image.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-image-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/wagustin/doghotbrowser
+  TAG: ${{ inputs.tag || 'v1.0.1' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Validate the tag name
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Unit tests and binary
+        run: |
+          test "$(uname -m)" = aarch64
+          cargo test --workspace --locked
+          cargo build --release --locked -p doghotd
+      - name: Build image
+        run: |
+          mkdir -p docker-bin artifacts
+          cp target/release/doghot docker-bin/doghot
+          docker build --provenance=false --build-arg BIN=docker-bin/doghot \
+            --build-arg CHROMIUM_VERSION=debian-trixie \
+            --label org.opencontainers.image.source=https://github.com/Wagustin/doghotbrowser \
+            -t doghot:test .
+          test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' doghot:test)" = linux/arm64
+      - name: Start with the documented security options
+        run: |
+          docker run -d --name doghot-smoke -p 127.0.0.1:7300:7300 -v doghot-smoke-data:/data \
+            --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
+            -e DOGHOT_TOKEN_AGENT=image-test-agent-token-0000000000 \
+            -e DOGHOT_TOKEN_HUMAN=image-test-human-token-0000000000 \
+            -e DOGHOT_REST_LIGHT_AFTER=20s -e DOGHOT_REST_DEEP_AFTER=100s doghot:test
+      - name: Smoke test
+        run: python3 bench/image_smoke.py | tee artifacts/image-smoke.json
+      - name: RAM budget, hibernation and wake
+        run: |
+          python3 bench/ram.py doghot-smoke 7300 image-test-agent-token-0000000000 \
+            --budget bench/budget.toml | tee artifacts/ram-results.json
+      - name: Type and click through X11
+        env:
+          # A throwaway value: the container above only exists for this job.
+          TEST_AGENT_TOKEN: image-test-agent-token-0000000000
+        run: |
+          cat > "$RUNNER_TEMP/flow.js" <<'JS'
+          doghot.navigate("data:text/html,<title>t</title><input aria-label=campo oninput='document.title=this.value'><button onclick='document.title+=\"-clicked\"'>Go</button>");
+          doghot.fill({ role: "textbox", name: "campo" }, "arm64");
+          doghot.click({ role: "button", name: "Go" });
+          doghot.wait(500);
+          return doghot.title();
+          JS
+          jq -n --rawfile code "$RUNNER_TEMP/flow.js" \
+            '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"execute",arguments:{code:$code}}}' |
+            curl -fsS http://127.0.0.1:7300/mcp -H 'Content-Type: application/json' \
+              -H "Authorization: Bearer $TEST_AGENT_TOKEN" -d @- |
+            tee artifacts/interaction.json
+          grep -q 'arm64-clicked' artifacts/interaction.json
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          docker logs doghot-smoke > artifacts/container.log 2>&1 || true
+          docker version > artifacts/docker-version.txt || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: arm64-test-results
+          path: artifacts/
+      - name: Save the tested image
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: docker save doghot:test | gzip > doghot-arm64.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        with:
+          name: doghot-arm64-image
+          path: doghot-arm64.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the released amd64 image and refuse to overwrite
+        id: amd64
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body)
+          [[ "$body" =~ sha256:[0-9a-f]{64} ]]
+          released=${BASH_REMATCH[0]}
+          current=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          test "$current" = "$released"
+          echo "digest=$released" >> "$GITHUB_OUTPUT"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:wagustin/doghotbrowser:pull" | jq -r .token)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/wagustin/doghotbrowser/manifests/$TAG-multiarch")
+          # 404 is the only answer that means "not published yet".
+          test "$code" = 404 || { echo "::error::$TAG-multiarch: HTTP $code, expected 404"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: doghot-arm64-image
+      - name: Push the tested arm64 image
+        id: arm64
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          gunzip -c doghot-arm64.tar.gz | docker load
+          test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' doghot:test)" = linux/arm64
+          docker tag doghot:test "$IMAGE:$TAG-arm64"
+          docker push "$IMAGE:$TAG-arm64"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG-arm64" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.arm64.outputs.digest }}
+          push-to-registry: true
+      - name: Create the multiarch index
+        env:
+          AMD64: ${{ steps.amd64.outputs.digest }}
+          ARM64: ${{ steps.arm64.outputs.digest }}
+        run: |
+          # Check the index before anything is pushed.
+          check='[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest] == [$amd64]
+            and ([.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64")] | length) == 1'
+          docker buildx imagetools create --dry-run -t "$IMAGE:$TAG-multiarch" "$IMAGE@$AMD64" "$IMAGE@$ARM64" |
+            jq -e --arg amd64 "$AMD64" "$check"
+          docker buildx imagetools create -t "$IMAGE:$TAG-multiarch" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker buildx imagetools inspect --raw "$IMAGE:$TAG-multiarch" | jq -e --arg amd64 "$AMD64" "$check"
+      - name: Confirm the released tag did not move
+        if: always() && steps.amd64.outputs.digest != ''
+        env:
+          AMD64: ${{ steps.amd64.outputs.digest }}
+        run: |
+          current=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          test "$current" = "$AMD64"
+
+  verify:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Pull without credentials and run as documented
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker pull "$IMAGE:$TAG-multiarch"
+          test "$(docker image inspect -f '{{.Architecture}}' "$IMAGE:$TAG-multiarch")" = "$ARCH"
+          umask 077
+          agent=$(openssl rand -hex 32)
+          printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$agent" "$(openssl rand -hex 32)" > .env
+          docker run -d --name doghot -p 127.0.0.1:7300:7300 -v doghot-data:/data \
+            --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt seccomp="$PWD/docker/seccomp-doghot.json" --env-file .env "$IMAGE:$TAG-multiarch"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7300/healthz
+          curl -fsS http://127.0.0.1:7300/mcp -H "Authorization: Bearer $agent" -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -e '.result.tools | length == 3'
+      - if: failure()
+        run: docker logs doghot
