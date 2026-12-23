@@ -693,6 +693,20 @@ def viewer():
     checks["viewer_closed_first"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
     asked = run_js('return doghot.handoff("captcha");')
     checks["viewer_handoff_link"] = "http://127.0.0.1:7310" in str(asked.get("result", ""))
+    # A real browser fills and submits the form, so its own Origin header is checked.
+    call("navigate", {"url": "http://127.0.0.1:7310/"})
+    _, view = wait_view(lambda v: find_element(v, "button", "Sign in") is not None, 10)
+    user = find_element(view, "textbox", "User")
+    checks["viewer_browser_form"] = user is not None
+    if user:
+        call("click", {"target": f"#{user['id']}"})
+        call("type", {"text": "ana"})
+        call("key", {"combo": "Tab"})
+        call("type", {"text": "e2e-viewer-password"})
+        call("key", {"combo": "Return"})
+    _, view = wait_view(lambda v: find_element(v, "button", "Done, back to the agent") is not None, 15)
+    checks["viewer_browser_login"] = find_element(view, "button", "Done, back to the agent") is not None
+    call("navigate", {"url": SITE + "/page.html"})
     for _ in range(5):
         login("wrong-password")
     checks["viewer_guessing_closes"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"

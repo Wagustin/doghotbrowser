@@ -36,7 +36,8 @@ async fn same_site(State(state): State<AppState>, request: Request, next: Next) 
     let screen = request.uri().path() == "/vnc";
     let changes = screen || request.method() != axum::http::Method::GET;
     if let Some(refused) = refusal(request.headers(), changes, config) {
-        return refused.into_response();
+        let why = "Refused: open the exact address you were sent, in a normal browser tab.";
+        return (refused, why).into_response();
     }
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -45,7 +46,8 @@ async fn same_site(State(state): State<AppState>, request: Request, next: Next) 
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    // Not "no-referrer": with it browsers post forms with "Origin: null".
+    headers.insert("referrer-policy", HeaderValue::from_static("same-origin"));
     headers.insert("cache-control", HeaderValue::from_static("no-store"));
     headers.insert(
         "content-security-policy",
