@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.0.0 — 2026-12-23
+## 1.0.1 — 2026-12-23
+
+First release of the 1.x series. The `v1.0.0` tag was never released: a test failed and nothing was published.
 
 ### Added
 - Experimental remote help viewer: `doghot.handoff(reason)` opens a viewer only listener with a code that works once, closed again when the person presses Done. Includes a typing box for phones.
