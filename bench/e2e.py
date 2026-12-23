@@ -708,8 +708,13 @@ def viewer():
         call("click", {"target": f"#{field['id']}"})
         call("type", {"text": code})
         call("key", {"combo": "Return"})
-    _, view = wait_view(lambda v: find_element(v, "button", "Done, back to the agent") is not None, 15)
-    checks["viewer_browser_login"] = find_element(view, "button", "Done, back to the agent") is not None
+    # Signed in, the page takes control, so the agent has to wait for the person.
+    deadline = time.time() + 15
+    checks["viewer_browser_login"] = False
+    while time.time() < deadline and not checks["viewer_browser_login"]:
+        time.sleep(1)
+        checks["viewer_browser_login"] = "human_in_control" in json.dumps(call("view"))
+    human("/release", {})
     checks["viewer_code_works_once"] = refused(code, "closed")
     call("navigate", {"url": SITE + "/page.html"})
     code = new_code()
