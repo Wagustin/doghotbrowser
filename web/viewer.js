@@ -25,6 +25,7 @@ copyRemote.addEventListener("click", () => {
 
 let rfb = null;
 let controlled = false;
+let softMode = false;
 let connecting = false;
 
 function currentOS() {
@@ -56,8 +57,9 @@ function setControlUI(active, label) {
   if (label) statusEl.textContent = label;
   if (rfb) {
     rfb.viewOnly = !active;
-    if (active) rfb.focus();
-    else rfb.blur();
+    // On phones the hidden input keeps focus, or the keyboard would close.
+    if (active && !softMode) rfb.focus();
+    else if (!active) rfb.blur();
   }
 }
 
@@ -81,6 +83,7 @@ function mountRFB(viewOnly) {
   instance.scaleViewport = true;
   instance.resizeSession = false;
   instance.showDotCursor = true;
+  instance.focusOnClick = !matchMedia("(pointer: coarse)").matches;
   instance.viewOnly = viewOnly;
   instance.addEventListener("connect", () => {
     connecting = false;
@@ -152,12 +155,64 @@ const kb = attachKeyboardBridge({
   onRelease: releaseControl,
 });
 
-desktop.addEventListener("pointerdown", () => {
+// Phones only show their keyboard for a focused input, so a hidden one relays it.
+const softKb = document.querySelector("#softkb");
+const SENTINEL = "\u00a0\u00a0";
+const SOFT_KEYS = {
+  Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b, Delete: 0xffff, Home: 0xff50, End: 0xff57,
+  ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54,
+};
+let softLast = SENTINEL;
+
+function resetSoft() {
+  softKb.value = SENTINEL;
+  softLast = SENTINEL;
+  softKb.setSelectionRange(SENTINEL.length, SENTINEL.length);
+}
+
+function tapKey(keysym) {
+  if (!rfb || !controlled || !keysym) return;
+  rfb.sendKey(keysym, "", true);
+  rfb.sendKey(keysym, "", false);
+}
+
+// Virtual keyboards send no reliable keydown for text: diff the value instead.
+softKb.addEventListener("input", () => {
+  const now = Array.from(softKb.value);
+  const last = Array.from(softLast);
+  let same = 0;
+  while (same < now.length && same < last.length && now[same] === last[same]) same += 1;
+  for (let i = same; i < last.length; i += 1) tapKey(0xff08);
+  for (const ch of now.slice(same)) tapKey(keysymForPrintable(ch));
+  softLast = softKb.value;
+  if (now.length < SENTINEL.length || now.length > 64) resetSoft();
+});
+
+softKb.addEventListener("keydown", (e) => {
+  const keysym = SOFT_KEYS[e.key];
+  if (!keysym || e.isComposing) return;
+  e.preventDefault();
+  tapKey(keysym);
+});
+
+desktop.addEventListener("pointerdown", (e) => {
   if (!rfb) return;
-  if (!controlled) {
-    takeControl();
-  } else {
-    rfb.focus();
+  softMode = document.body.classList.contains("remote") && e.pointerType !== "mouse";
+  if (!controlled) takeControl();
+  else if (!softMode) rfb.focus();
+});
+
+// iOS opens the keyboard only for a focus made inside the touch gesture.
+desktop.addEventListener("touchend", () => {
+  if (!softMode) return;
+  if (document.activeElement !== softKb) resetSoft();
+  softKb.focus({ preventScroll: true });
+});
+
+// Keep the remote screen above the phone keyboard.
+window.visualViewport?.addEventListener("resize", () => {
+  if (document.body.classList.contains("remote")) {
+    document.body.style.height = `${window.visualViewport.height}px`;
   }
 });
 
@@ -279,19 +334,12 @@ async function refreshStatus() {
 
 // Remote help: only the published listener has /viewer/state.
 const door = document.querySelector("#door");
-const helpText = document.querySelector("#help-text");
 
 function showDoor(message, withForm) {
   door.hidden = false;
   document.querySelector("#help-bar").hidden = true;
   document.querySelector("#door-msg").textContent = message;
   document.querySelector("#door-form").hidden = !withForm;
-}
-
-async function tap(keysyms) {
-  if (!controlled) await takeControl();
-  for (let i = 0; i < 50 && !rfb; i += 1) await new Promise((r) => setTimeout(r, 100));
-  for (const keysym of keysyms) rfb?.sendKey(keysym, "");
 }
 
 function startRemote(state) {
@@ -305,15 +353,8 @@ function startRemote(state) {
   history.replaceState(null, "", "/");
   document.querySelector("#help-bar").hidden = false;
   document.querySelector("#help-reason").textContent = state.reason || "The agent needs help.";
-  document.querySelector("#help-control").addEventListener("click", takeControl);
-  document.querySelector("#help-type").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    await tap([...helpText.value].map(keysymForPrintable).filter(Boolean));
-    helpText.value = "";
-  });
-  document.querySelector("#help-enter").addEventListener("click", () => tap([0xff0d]));
-  document.querySelector("#help-erase").addEventListener("click", () => tap([0xff08]));
   document.querySelector("#help-done").addEventListener("click", async () => {
+    softKb.blur();
     await releaseControl();
     const response = await fetch("/viewer/done", { method: "POST" });
     rfb?.disconnect();
