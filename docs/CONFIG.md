@@ -159,7 +159,7 @@ When the agent hits a CAPTCHA, a verification code or a payment, a person can ta
 
 | For | You need |
 |---|---|
-| The browser itself | Docker on Linux x86_64. No Cloudflare. |
+| The browser itself | Docker on Linux x86_64 or ARM64; Docker Desktop is untested ([platforms](../README.md#requirements)). No Cloudflare. |
 | Trying remote help | [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on the host. No account; the address is random and changes on every start. |
 | A fixed address | A Cloudflare account, a domain managed by Cloudflare, `cloudflared`, and its tunnel credentials. |
 

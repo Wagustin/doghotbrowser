@@ -69,7 +69,18 @@ One cold-start Hermes task (search “Acme Industries” on `quotes.example`, re
 
 ## Requirements
 
-- Linux x86_64 with Docker.
+- Docker on one of these platforms:
+
+| Platform | Image tag | Tested |
+|---|---|---|
+| Linux x86_64 | `v1.0.1` | Yes, in CI (Ubuntu 24.04) |
+| Linux ARM64 (4 KiB pages) | `v1.0.1-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
+| Raspberry Pi (64-bit OS) | `v1.0.1-multiarch` | Not tested on the hardware |
+| macOS, Docker Desktop, Apple Silicon | `v1.0.1-multiarch` | Not tested |
+| macOS, Docker Desktop, Intel | `v1.0.1` | Not tested |
+| Windows, Docker Desktop with WSL 2, x86_64 | `v1.0.1` | Not tested |
+
+  "Not tested" means it uses the same Linux image and should work, but nobody has verified it. 32-bit ARM and Windows containers are not supported. Setup: [AGENTS.md](AGENTS.md#other-platforms).
 - For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
 
 ## Quick start
@@ -88,6 +99,8 @@ docker run -d --name doghot \
   --env-file .env \
   ghcr.io/wagustin/doghotbrowser:v1.0.1
 ```
+
+On ARM64, including Apple Silicon, use the tag `v1.0.1-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
 
@@ -144,7 +157,7 @@ When a CAPTCHA, a verification code or a payment needs a human, the agent calls 
 
 From 1.0, during the 1.x series: the `doghot.*` script functions, the HTTP routes and token roles, the `DOGHOT_*` variables and the layout of `/data` only gain additions; anything deprecated keeps working until 2.0. Not covered: the text format of `view`, the audit record format, the popup and block heuristics, the viewer interface, and everything marked experimental.
 
-Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux x86_64 only.
+Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux containers only (x86_64 and ARM64); Docker Desktop on macOS and Windows is untested.
 
 ## About
 

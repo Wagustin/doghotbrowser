@@ -11,7 +11,7 @@ You were asked to install or use doghotbrowser: a persistent Chromium in a conta
 
 ## Requirements
 
-Linux x86_64 with Docker (Engine 20.10 or newer), `git`, `curl` 7.71 or newer, `openssl` and `sha256sum`.
+Linux x86_64 with Docker (Engine 20.10 or newer), `git`, `curl` 7.71 or newer, `openssl` and `sha256sum`. On ARM64, macOS or Windows, read [Other platforms](#other-platforms) first: it lists what changes in the steps below.
 
 Before you start, check that the name and the port are free:
 
@@ -75,6 +75,77 @@ curl -fsS http://127.0.0.1:7300/mcp -H "Authorization: Bearer $TOKEN" \
 The first command must print JSON with `"healthy":true` (a few `Connection reset` lines before it are normal while the container starts). The second must list `searchTools`, `query` and `execute`.
 
 If something fails, read `docker logs doghot`. Chromium logs many `GLX is not present` and `GPU process` errors at startup; they are expected (the virtual display has no GPU) and are not the cause of a failure. Look for lines starting with `doghot startup:` instead. A `No usable sandbox!` error means the seccomp profile was not applied: check the absolute path, and report it rather than switching to `seccomp=unconfined`.
+
+## Other platforms
+
+Only Linux x86_64 and Linux ARM64 are tested, both in CI on Ubuntu 24.04. Docker Desktop and Raspberry Pi are not tested: tell the owner so, and report failures instead of loosening the security options.
+
+### ARM64 (Linux, Raspberry Pi, Apple Silicon)
+
+Follow the same steps with this image in both `docker pull` and `IMAGE=`:
+
+```sh
+IMAGE=ghcr.io/wagustin/doghotbrowser:v1.0.1-multiarch
+docker pull "$IMAGE"
+docker image inspect -f '{{.Architecture}}' "$IMAGE"   # must print arm64
+```
+
+- Do not use `v1.0.1` on ARM64: it contains x86_64 only. The release binary is x86_64 too, so the build fallback above does not apply. If the pull fails, report it.
+- A 64-bit OS is required. Check `getconf PAGESIZE` on the Linux host: CI covers 4096. Some Raspberry Pi 5 kernels use 16384, which is untested.
+
+### macOS
+
+Start Docker Desktop and use the Terminal. Intel Macs use `v1.0.1`; Apple Silicon uses `v1.0.1-multiarch`.
+
+- Port check, instead of `ss`: `lsof -nP -iTCP:7300 -sTCP:LISTEN || echo "port 7300 is free"`
+- If `sha256sum` is missing: `shasum -a 256 -c SHA256SUMS`
+- The `openssl rand`, `docker run` and verification commands are the same.
+
+### Windows
+
+Docker Desktop must use Linux containers and the WSL 2 backend. These steps are for x86_64.
+
+**Recommended: WSL 2.** Enable your distribution in Docker Desktop (Settings > Resources > WSL integration), open its shell, clone inside the Linux home directory rather than `/mnt/c`, and follow the Linux steps unchanged.
+
+**PowerShell.** Clone under your user profile so other standard users cannot read `.env`. Stop if `doghot` or `doghot-data` already exists, or if the port is taken:
+
+```powershell
+docker ps -a --filter "name=^doghot$" --format "{{.Names}} {{.Status}}"
+docker volume ls --filter "name=^doghot-data$" --format "{{.Name}}"
+Get-NetTCPConnection -LocalPort 7300 -State Listen -ErrorAction SilentlyContinue
+```
+
+Install and run:
+
+```powershell
+git clone -c core.autocrlf=input --branch v1.0.1 https://github.com/Wagustin/doghotbrowser.git
+cd doghotbrowser
+$IMAGE = "ghcr.io/wagustin/doghotbrowser:v1.0.1"
+docker pull $IMAGE
+function New-Token {
+  $b = New-Object byte[] 32
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+  -join ($b | ForEach-Object { $_.ToString('x2') })
+}
+[IO.File]::WriteAllText("$PWD\.env", "DOGHOT_TOKEN_AGENT=$(New-Token)`nDOGHOT_TOKEN_HUMAN=$(New-Token)`n")
+docker run -d --name doghot --restart unless-stopped `
+  -p 127.0.0.1:7300:7300 -v doghot-data:/data --shm-size=512m --cap-drop ALL `
+  --security-opt no-new-privileges `
+  --security-opt "seccomp=$PWD\docker\seccomp-doghot.json" `
+  --env-file .env $IMAGE
+```
+
+Verify (`curl.exe`, not the `curl` alias):
+
+```powershell
+curl.exe -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7300/healthz
+$TOKEN = (Select-String -Path .env -Pattern '^DOGHOT_TOKEN_AGENT=(.+)$').Matches[0].Groups[1].Value
+(Invoke-RestMethod http://127.0.0.1:7300/mcp -Method Post -ContentType 'application/json' `
+  -Headers @{ Authorization = "Bearer $TOKEN" } `
+  -Body '{"jsonrpc":"2.0","id":1,"method":"tools/list"}').result.tools.name
+```
+
+If the pull fails, use the WSL 2 route to build from the release binary.
 
 ## Connect your MCP client
 

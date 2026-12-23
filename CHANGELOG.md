@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- ARM64 image for 1.0.1 (`v1.0.1-arm64`, `v1.0.1-multiarch`), built from the release tag and tested on an ARM runner. The amd64 image is unchanged.
+- Instructions for ARM64, macOS and Windows. Docker Desktop is documented but not tested.
+
 ## 1.0.1 — 2026-12-23
 
 First release of the 1.x series. The `v1.0.0` tag was never released: a test failed and nothing was published.
