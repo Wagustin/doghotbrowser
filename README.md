@@ -8,6 +8,7 @@
 
 <p align="center">
   <strong>doghotbrowser</strong> — a persistent, low-memory Chromium for AI agents, written in Rust.<br>
+  Created by <a href="https://github.com/Wagustin">Wagustin</a>.<br>
   <strong>An MCP server with Code Mode:</strong> the agent writes one short script that runs several browser steps in a single call.<br>
   One daemon wraps a headful Chromium and a virtual display. The agent reads a text view of the page and acts through real X11 input; a person can take over from a browser tab.
 </p>
@@ -171,4 +172,4 @@ Issues and pull requests are welcome.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. Copyright 2026 [Wagustin](https://github.com/Wagustin), the creator of doghotbrowser. See [LICENSE](LICENSE) and [NOTICE](NOTICE); redistributions must keep the notice. The name and logo are not covered by the license: see [TRADEMARKS.md](TRADEMARKS.md).

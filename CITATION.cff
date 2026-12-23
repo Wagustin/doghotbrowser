@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use doghotbrowser, please cite it as below."
+title: doghotbrowser
+type: software
+authors:
+  - name: Wagustin
+    website: "https://github.com/Wagustin"
+repository-code: "https://github.com/Wagustin/doghotbrowser"
+license: Apache-2.0
+version: 1.0.1
+date-released: "2026-12-23"
