@@ -86,7 +86,7 @@ docker run -d --name doghot \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v1.0.0
+  ghcr.io/wagustin/doghotbrowser:v1.0.1
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
@@ -142,7 +142,7 @@ When a CAPTCHA, a verification code or a payment needs a human, the agent calls 
 
 ## Stability
 
-From 1.0.0, during the 1.x series: the `doghot.*` script functions, the HTTP routes and token roles, the `DOGHOT_*` variables and the layout of `/data` only gain additions; anything deprecated keeps working until 2.0. Not covered: the text format of `view`, the audit record format, the popup and block heuristics, the viewer interface, and everything marked experimental.
+From 1.0, during the 1.x series: the `doghot.*` script functions, the HTTP routes and token roles, the `DOGHOT_*` variables and the layout of `/data` only gain additions; anything deprecated keeps working until 2.0. Not covered: the text format of `view`, the audit record format, the popup and block heuristics, the viewer interface, and everything marked experimental.
 
 Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux x86_64 only.
 
