@@ -72,7 +72,19 @@ pub(in crate::code) async fn smart_click(env: &BridgeEnv, args: &Value) -> Resul
             return Err(enrich_err(prev.as_ref(), err));
         }
     }
-    let mut next = wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await?;
+    let mut next = match wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await {
+        Ok(view) => view,
+        // The click closed its own window, e.g. a login popup: show where it left us.
+        Err(error) => {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            crate::actions::ensure_active_tab(&cdp, &env.browser).await?;
+            let (_, live) = browser_pair(env).await;
+            if live == session {
+                return Err(error);
+            }
+            wait::wait_settle(&env.cache, &cdp, &live, &prev_url, 800).await?
+        }
+    };
     let follow = args["followTab"].as_bool().unwrap_or(false);
     let new_tabs =
         tabs::finish_click_tabs(env, &cdp, &before_ids, follow, &prev_url, &mut next).await?;
