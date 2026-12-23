@@ -73,6 +73,7 @@ pub async fn run_with_bridge(
         .env_remove("DOGHOT_AGENT_TOKEN")
         .env_remove("DOGHOT_HUMAN_TOKEN")
         .env_remove("DOGHOT_VAULT_AGE_KEY")
+        .env_remove("DOGHOT_VIEWER_PASSWORD_HASH")
         .env(
             "DOGHOT_WORKER_CPU_SECS",
             limits.timeout.as_secs().saturating_add(1).to_string(),
@@ -171,7 +172,7 @@ fn release_input(display: &doghot_x11::input::Display) {
 
 async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
     let t0 = Instant::now();
-    if !(tool.starts_with("recipes_") || matches!(tool, "audit_list" | "rest_status")) {
+    if !(tool.starts_with("recipes_") || matches!(tool, "audit_list" | "rest_status" | "handoff")) {
         crate::actions::ensure_active_tab(&env_cdp(env).await, &env.browser).await?;
     }
     let res = match tool {
@@ -193,11 +194,12 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
         "rest_status" => run_prim(env, "rest", &json!({"operation": "status"})).await,
         "audit_list" => serde_json::to_string(&env.guard.audit.recent()).map_err(|e| e.to_string()),
         "reset" => crate::actions::reset_session(&env.browser, &env.cache).await,
+        "handoff" => ask_for_help(env, args),
         _ => run_prim(env, tool, args).await,
     };
     let unchecked = matches!(
         tool,
-        "audit_list" | "secrets_list" | "rest_status" | "downloads" | "reset"
+        "audit_list" | "secrets_list" | "rest_status" | "downloads" | "reset" | "handoff"
     ) || tool.starts_with("recipes_");
     let res = if unchecked {
         res
@@ -215,6 +217,15 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
         .audit
         .record("code", tool, args, res.is_ok(), ms, note);
     res
+}
+
+/// Opens the remote help door and hands the agent the link to send.
+fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
+    let (url, secs) = env
+        .guard
+        .viewer
+        .open(args["reason"].as_str().unwrap_or(""))?;
+    Ok(json!({"url": url, "expiresInSecs": secs, "next": "End your turn: send the person this url and what you need. They sign in with their own password, press Done and reply. Then continue on this same tab."}).to_string())
 }
 
 async fn env_cdp(env: &BridgeEnv) -> doghot_cdp::CdpClient {

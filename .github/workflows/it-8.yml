@@ -5,7 +5,7 @@ on:
       phases:
         description: Comma-separated e2e phases (core, recovery, mcp, vnc, offscreen, vault, popup, frames, dialog, files, guard, persist)
         required: false
-        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist
+        default: core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist,viewer
   workflow_call:
   push:
     branches: [main]
@@ -30,7 +30,7 @@ jobs:
       - run: python3 bench/e2e.py
         env:
           CARGO_TARGET_DIR: target
-          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist' }}
+          E2E_PHASES: ${{ inputs.phases || 'core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist,viewer' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

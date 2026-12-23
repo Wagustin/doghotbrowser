@@ -3,6 +3,9 @@ import functools
 import http.client
 import http.server
 import json
+import urllib.parse
+import socket
+import hashlib
 import os
 import pathlib
 import re
@@ -24,7 +27,7 @@ BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get(
-    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist").split(",")
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist,viewer").split(",")
 UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
 DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
@@ -656,6 +659,71 @@ def persist():
     checks["persist_after_wake"] = jar_is_intact()
 
 
+def viewer():
+    """The published listener: nothing but the viewer, and only while asked for."""
+    checks = result["checks"]
+    salt = b"e2e-salt"
+    stored = "pbkdf2-sha256:1000:%s:%s" % (
+        base64.b64encode(salt).decode(),
+        base64.b64encode(hashlib.pbkdf2_hmac("sha256", b"e2e-viewer-password", salt, 1000)).decode())
+    checks["viewer_restart"] = restart({
+        "DOGHOT_VIEWER_ADDR": "127.0.0.1:7310", "DOGHOT_VIEWER_URL": "http://127.0.0.1:7310",
+        "DOGHOT_VIEWER_USER": "ana", "DOGHOT_VIEWER_PASSWORD_HASH": stored})
+    origin = {"Origin": "http://127.0.0.1:7310"}
+
+    def ask(method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", 7310, timeout=20)
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        data = response.read().decode(errors="replace")
+        connection.close()
+        return response.status, dict((k.lower(), v) for k, v in response.getheaders()), data
+
+    def login(password):
+        form = urllib.parse.urlencode({"username": "ana", "password": password})
+        return ask("POST", "/viewer/login", form, dict(
+            origin, **{"Content-Type": "application/x-www-form-urlencoded"}))
+
+    private = ["/mcp", "/execute", "/query", "/reset"]
+    checks["viewer_no_agent_api"] = all(ask("POST", p, "{}", origin)[0] in (404, 405) for p in private) \
+        and all(ask("GET", p)[0] == 404 for p in ["/catalog", "/audit", "/status", "/healthz", "/approvals"])
+    checks["viewer_refuses_human_token"] = ask(
+        "POST", "/control", "", dict(origin, Authorization=f"Bearer {HUMAN_TOKEN}"))[0] == 401
+    checks["viewer_foreign_host"] = ask("GET", "/", headers={"Host": "evil.test"})[0] == 421
+    checks["viewer_closed_first"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
+    asked = run_js('return doghot.handoff("captcha");')
+    checks["viewer_handoff_link"] = "http://127.0.0.1:7310" in str(asked.get("result", ""))
+    for _ in range(5):
+        login("wrong-password")
+    checks["viewer_guessing_closes"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
+    run_js('return doghot.handoff("captcha");')
+    status_code, headers, _ = login("e2e-viewer-password")
+    cookie = headers.get("set-cookie", "").split(";")[0]
+    checks["viewer_login"] = status_code == 303 and cookie.startswith("doghot_viewer=")
+    mine = dict(origin, Cookie=cookie)
+    checks["viewer_watch"] = ask("POST", "/watch", "", mine)[0] == 200
+    stream = socket.create_connection(("127.0.0.1", 7310), timeout=10)
+    stream.sendall((
+        "GET /vnc HTTP/1.1\r\nHost: 127.0.0.1:7310\r\nOrigin: http://127.0.0.1:7310\r\n"
+        f"Cookie: {cookie}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ZTJlZTJlZTJlZTJlZTJlZQ==\r\n\r\n").encode())
+    checks["viewer_screen"] = b" 101 " in stream.recv(4096)
+    checks["viewer_control"] = ask("POST", "/control", "", mine)[0] == 200
+    checks["viewer_agent_waits"] = "human_in_control" in json.dumps(call("view"))
+    checks["viewer_done"] = ask("POST", "/viewer/done", "", mine)[0] == 200
+    stream.settimeout(3)
+    try:
+        while stream.recv(65536):
+            pass
+        checks["viewer_screen_cut"] = True
+    except OSError:
+        checks["viewer_screen_cut"] = False
+    stream.close()
+    checks["viewer_session_over"] = ask("POST", "/watch", "", mine)[0] == 401
+    checks["viewer_closed_after"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
+    checks["viewer_agent_resumes"] = "human_in_control" not in json.dumps(call("view"))
+
+
 def serve_site():
     handler = functools.partial(QuietHandler, directory=str(ROOT / "tests/e2e"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), handler)
@@ -728,7 +796,7 @@ def main():
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
                       "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files,
-                      "typing": typing, "guard": guard, "guard_domain": guard_domain,
+                      "typing": typing, "guard": guard, "guard_domain": guard_domain, "viewer": viewer,
                       "ssrf": ssrf, "persist": persist}
             for name in PHASES:
                 if name in phases:

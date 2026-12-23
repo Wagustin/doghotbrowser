@@ -6,7 +6,13 @@ use tokio::{
     net::UnixStream,
 };
 
-pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Result<()> {
+/// `ended` cuts the connection, e.g. when the remote help door closes.
+pub async fn proxy(
+    websocket: WebSocket,
+    path: &str,
+    hub: RfbHub,
+    ended: impl std::future::Future<Output = ()>,
+) -> std::io::Result<()> {
     let _client_guard = hub.track_client();
     crate::rest_runtime::wake();
     let socket = UnixStream::connect(path).await?;
@@ -49,8 +55,11 @@ pub async fn proxy(websocket: WebSocket, path: &str, hub: RfbHub) -> std::io::Re
                 .map_err(std::io::Error::other)?;
         }
     };
-    let result =
-        tokio::select! { result = client_to_server => result, result = server_to_client => result };
+    let result = tokio::select! {
+        result = client_to_server => result,
+        result = server_to_client => result,
+        () = ended => Ok(()),
+    };
     if let Some(id) = owned_ctrl {
         hub.release_control(id);
     }

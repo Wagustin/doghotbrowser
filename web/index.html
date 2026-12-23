@@ -7,6 +7,28 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <section id="door" hidden>
+    <h1>doghot</h1>
+    <p id="door-msg">No help requested right now.</p>
+    <form id="door-form" method="post" action="/viewer/login" hidden>
+      <input name="username" autocomplete="username" autocapitalize="off" placeholder="User" aria-label="User" required>
+      <input name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+  <div id="help-bar" hidden>
+    <p id="help-reason"></p>
+    <form id="help-type">
+      <input id="help-text" autocomplete="one-time-code" autocapitalize="off" placeholder="Type here" aria-label="Text to type">
+      <button type="submit">Send</button>
+      <button type="button" id="help-enter">Enter</button>
+      <button type="button" id="help-erase">Erase</button>
+    </form>
+    <div id="help-actions">
+      <button type="button" id="help-control">Take control</button>
+      <button type="button" id="help-done">Done, back to the agent</button>
+    </div>
+  </div>
   <aside aria-label="Control panel">
     <header><strong>doghot</strong><span id="connection">Disconnected</span></header>
     <section><h2>Status</h2><p id="status">Waiting for connection</p></section>

@@ -109,6 +109,10 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
+        "handoff",
+        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, refused or expired approval): opens the password protected remote viewer. Send them the url, end your turn, continue when they reply.\ndoghot.handoff(reason: string): { url: string; expiresInSecs: number; next: string };",
+    ),
+    (
         "helpers",
         "// [prelude] Error wrapper, Effect type, and ergonomic aliases\ntype Effect = { ok: boolean; action: string; url: string; urlChanged: boolean; title: string; dialog: string | null; blocked?: \"cloudflare\" | \"vignette\" | null; interstitialDismissed?: boolean; newTabs?: Array<{ id: number; url: string; title: string }>; added: any[]; removed: number };\ndoghot.try(fn: () => any): { ok: true; value: any } | { ok: false; error: string };\ndoghot.dismissPopups(): { dismissed: boolean; count: number; method?: string } & Partial<Effect>;\ndoghot.clickByText(text: string, opts?: object): Effect;\ndoghot.typeInto(target: any, text: string, opts?: object): Effect;\ndoghot.waitForText(text: string, opts?: { timeout?: number }): any;\ndoghot.waitForElement(sel: any, opts?: { timeout?: number }): any;\ndoghot.waitForNavigation(urlIncludes?: string, opts?: { timeout?: number }): any;",
     ),
@@ -118,7 +122,7 @@ const HINTS: &str = "\
 JS Code Mode hints:
 - Code runs inside `(function() { ... })()` — use `return` to emit your compact summary.
 - `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `downloads`, `recipes.list`, `recipes.get`).
-- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, `dialog`, `upload`, tabs, blind `secrets.fill`, `recipes.save`/`delete`, and `reset`.
+- `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, `dialog`, `upload`, tabs, blind `secrets.fill`, `recipes.save`/`delete`, `reset` and `handoff`.
 - Generic helpers: `doghot.call(name, args)` and `doghot.callJson(name, args)`.
 
 // Canonical 1-turn example (zero manual wait(); pass name/text when multiple inputs exist):
