@@ -90,7 +90,13 @@ pub(in crate::service) async fn vnc_handler(
             let (socket, hub) = (state.socket, state.rfb.clone());
             websocket
                 .on_upgrade(move |stream| async move {
-                    let _ = crate::vnc::proxy(stream, socket.to_str().unwrap_or(""), hub).await;
+                    let _ = crate::vnc::proxy(
+                        stream,
+                        socket.to_str().unwrap_or(""),
+                        hub,
+                        std::future::pending(),
+                    )
+                    .await;
                 })
                 .into_response()
         }

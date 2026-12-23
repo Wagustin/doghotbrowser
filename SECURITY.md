@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release receives fixes.
+Only the latest 1.x release receives fixes.
 
 ## Reporting a vulnerability
 
@@ -10,6 +10,7 @@ Use GitHub's private vulnerability reporting: the "Report a vulnerability" butto
 
 ## Known limits
 
-- The navigation guard does not resolve hostnames, so a name that points at a private address is not blocked.
-- The service is meant to be bound to `127.0.0.1` or reached through an SSH tunnel, not exposed to the internet.
+- The navigation guard resolves host names, but a name that changes its address between the check and the request can slip through, and subresources are not filtered.
+- The main port is meant to be bound to `127.0.0.1` or reached through an SSH tunnel, never exposed to the internet.
+- The optional remote help viewer may be published behind TLS. Its protection is one password, five attempts per time the agent opens it, and a door that is otherwise closed. Its limit counts attempts, not addresses, so a stranger who knows the URL can use up the attempts while the door is open.
 - An agent that can read the vault key on disk can decrypt the vault; do not store banking or primary e-mail passwords.

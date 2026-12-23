@@ -1,5 +1,5 @@
 import RFB from "/vendor/novnc/core/rfb.js";
-import { attachKeyboardBridge, detectOS, osLabel, releaseShortcutLabel } from "/keyboard.js";
+import { attachKeyboardBridge, detectOS, keysymForPrintable, osLabel, releaseShortcutLabel } from "/keyboard.js";
 
 const statusEl = document.querySelector("#status");
 const connectionEl = document.querySelector("#connection");
@@ -26,7 +26,6 @@ copyRemote.addEventListener("click", () => {
 let rfb = null;
 let controlled = false;
 let connecting = false;
-let autoTryDone = false;
 
 function currentOS() {
   return osSelect.value === "auto" ? detectOS() : osSelect.value;
@@ -148,7 +147,7 @@ async function releaseControl() {
 
 const kb = attachKeyboardBridge({
   getRfb: () => rfb,
-  isCaptured: () => controlled && !!rfb,
+  isCaptured: () => controlled && !!rfb && document.activeElement?.tagName !== "INPUT",
   getOS: currentOS,
   onRelease: releaseControl,
 });
@@ -278,14 +277,70 @@ async function refreshStatus() {
   }
 }
 
-updateOSBadges();
-refreshStatus();
-refreshAudit();
-window.setInterval(refreshStatus, 1000);
-window.setInterval(refreshAudit, 3000);
+// Remote help: only the published listener has /viewer/state.
+const door = document.querySelector("#door");
+const helpText = document.querySelector("#help-text");
 
-// Auto-connect in view-only mode if cookie/proxy auth is already valid.
-if (!autoTryDone) {
-  autoTryDone = true;
+function showDoor(message, withForm) {
+  door.hidden = false;
+  document.querySelector("#help-bar").hidden = true;
+  document.querySelector("#door-msg").textContent = message;
+  document.querySelector("#door-form").hidden = !withForm;
+}
+
+async function tap(keysyms) {
+  if (!controlled) await takeControl();
+  for (let i = 0; i < 50 && !rfb; i += 1) await new Promise((r) => setTimeout(r, 100));
+  for (const keysym of keysyms) rfb?.sendKey(keysym, "");
+}
+
+function startRemote(state) {
+  document.body.classList.add("remote");
+  if (!state.loggedIn) {
+    const failed = new URLSearchParams(location.search).get("login") === "failed";
+    if (!state.open) showDoor("No help requested right now.", false);
+    else showDoor(failed ? "Wrong user or password." : "Sign in to help the agent.", true);
+    return;
+  }
+  history.replaceState(null, "", "/");
+  document.querySelector("#help-bar").hidden = false;
+  document.querySelector("#help-reason").textContent = state.reason || "The agent needs help.";
+  document.querySelector("#help-control").addEventListener("click", takeControl);
+  document.querySelector("#help-type").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await tap([...helpText.value].map(keysymForPrintable).filter(Boolean));
+    helpText.value = "";
+  });
+  document.querySelector("#help-enter").addEventListener("click", () => tap([0xff0d]));
+  document.querySelector("#help-erase").addEventListener("click", () => tap([0xff08]));
+  document.querySelector("#help-done").addEventListener("click", async () => {
+    await releaseControl();
+    const response = await fetch("/viewer/done", { method: "POST" });
+    rfb?.disconnect();
+    showDoor(response.ok ? "Closed. Now reply to the agent." : "This session already ended.", false);
+  });
+  // Switching back to the chat must not leave the agent locked out.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && controlled) releaseControl();
+  });
   connectViewer("/watch", true, "Viewer mode (agent active)", true);
 }
+
+async function start() {
+  const state = await fetch("/viewer/state", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null);
+  if (state) {
+    startRemote(state);
+    return;
+  }
+  updateOSBadges();
+  refreshStatus();
+  refreshAudit();
+  window.setInterval(refreshStatus, 1000);
+  window.setInterval(refreshAudit, 3000);
+  // Auto-connect in view-only mode if cookie/proxy auth is already valid.
+  connectViewer("/watch", true, "Viewer mode (agent active)", true);
+}
+
+start();

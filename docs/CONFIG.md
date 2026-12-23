@@ -150,3 +150,32 @@ them for the command vault provider's child process (`sh -c "$DOGHOT_VAULT_CMD"`
 | `DOGHOT_VAULT_OP` | `list` or `get` |
 | `DOGHOT_CREDENTIAL_ID` | id of the credential being resolved (only for `get`) |
 | `DOGHOT_CREDENTIAL_FIELD` | `username`, `password` or `totp` (only for `get`) |
+
+## Remote help viewer (experimental)
+
+A second listener for a person on a phone, to solve a CAPTCHA, type a 2FA code or finish a payment. It is off unless `DOGHOT_VIEWER_ADDR` is set, and then the other three variables are required.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DOGHOT_VIEWER_ADDR` | — | Listen address of the viewer only listener, for example `0.0.0.0:7310` |
+| `DOGHOT_VIEWER_URL` | — | Origin people open, for example `https://help.example.com`; no path |
+| `DOGHOT_VIEWER_USER` | — | User name of the one person who may sign in |
+| `DOGHOT_VIEWER_PASSWORD_HASH` | — | Output of `doghot hash-password` (PBKDF2-HMAC-SHA256) |
+
+The door is closed until the agent calls `doghot.handoff(reason)`. It then accepts a sign in for 15 minutes; a session lasts at most 30. It closes when the person presses Done, after five wrong passwords, or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens.
+
+Publish it behind a proxy or tunnel that terminates TLS and keeps the `Host` header. Never publish the main port. Create the password hash without writing the password to a file:
+
+```sh
+docker run --rm -it ghcr.io/wagustin/doghotbrowser:v1.0.0 hash-password
+```
+
+With Cloudflare Tunnel, add one ingress rule per browser:
+
+```yaml
+ingress:
+  - hostname: help.example.com
+    service: http://127.0.0.1:7310
+  - service: http_status:404
+```
+

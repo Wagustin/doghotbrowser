@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 — 2026-12-23
+
+### Added
+- Experimental remote help viewer: `doghot.handoff(reason)` opens a password protected, viewer only listener that closes when the person presses Done. Includes a typing box for phones.
+- `doghot hash-password`.
+- Stability promise for 1.x.
+
+### Removed
+- An unused browser test with outdated labels.
+
 ## 0.9.1 — 2026-12-23
 
 ### Fixed

@@ -3,6 +3,7 @@ use std::path::Path;
 
 pub mod approval;
 pub mod audit;
+pub mod handoff;
 pub mod net;
 pub mod scrub;
 
@@ -11,6 +12,7 @@ pub struct Guard {
     pub audit: audit::AuditLog,
     pub approvals: approval::ApprovalGate,
     pub scrub: scrub::SecretScrubber,
+    pub viewer: handoff::Gate,
 }
 
 impl Guard {
@@ -20,6 +22,7 @@ impl Guard {
             audit: audit::AuditLog::new(state_dir.join("audit.jsonl")),
             approvals: approval::ApprovalGate::from_env(),
             scrub: scrub::SecretScrubber::default(),
+            viewer: handoff::Gate::from_env(),
         }
     }
 }

@@ -142,6 +142,19 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         health.clone(),
         hibernate,
     );
+    let state = AppState {
+        browser: handle,
+        display,
+        view_cache: crate::actions::ViewCache::default(),
+        pace: doghot_human::Pace::parse(&settings.human.pace),
+        vault: Arc::new(crate::vault::Vault::from_config(&settings.vault)),
+        guard,
+        mode,
+        tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
+        rfb,
+        socket: settings.socket,
+    };
+    serve_viewer(state.clone()).await?;
     let routes = Router::new()
         .route("/mcp", post(handlers::mcp_handler))
         .route("/vnc", get(handlers::vnc_handler))
@@ -156,18 +169,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         .route("/deny", post(guard_http::deny_handler))
         .route("/audit", get(guard_http::audit_handler))
         .route("/reset", post(guard_http::reset_handler))
-        .with_state(AppState {
-            browser: handle,
-            display,
-            view_cache: crate::actions::ViewCache::default(),
-            pace: doghot_human::Pace::parse(&settings.human.pace),
-            vault: Arc::new(crate::vault::Vault::from_config(&settings.vault)),
-            guard,
-            mode,
-            tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),
-            rfb,
-            socket: settings.socket,
-        });
+        .with_state(state);
     let app = http::router(health)
         .merge(routes)
         .merge(crate::web::router())
@@ -175,6 +177,30 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&settings.http_addr).await?;
     eprintln!("doghot startup: HTTP listening on {}", settings.http_addr);
     axum::serve(listener, app).await?;
+    Ok(())
+}
+
+/// The remote help viewer listens apart so only its routes can be published.
+async fn serve_viewer(state: AppState) -> Result<(), Box<dyn Error>> {
+    let Some(addr) = std::env::var("DOGHOT_VIEWER_ADDR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    else {
+        return Ok(());
+    };
+    if state.guard.viewer.config().is_none() {
+        return Err("DOGHOT_VIEWER_ADDR needs DOGHOT_VIEWER_URL (an origin), \
+                    DOGHOT_VIEWER_USER and DOGHOT_VIEWER_PASSWORD_HASH"
+            .into());
+    }
+    let listener = tokio::net::TcpListener::bind(addr.trim()).await?;
+    eprintln!("doghot startup: remote help viewer listening on {addr}");
+    let app = super::viewer::router(state);
+    tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, app).await {
+            eprintln!("doghot: remote help viewer stopped: {error}");
+        }
+    });
     Ok(())
 }
 

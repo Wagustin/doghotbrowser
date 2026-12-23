@@ -143,6 +143,7 @@ fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
         .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("downloads", json!({}), c)), js_string!("downloads"), 0)
         .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("wait", json!({"ms":a.get_or_undefined(0).as_number().unwrap_or(500.0) as u64}))?).into())), js_string!("wait"), 1)
         .function(NativeFunction::from_fn_ptr(|_, _, _| Ok(js_string!(call_raw("reset", json!({}))?).into())), js_string!("reset"), 0)
+        .function(NativeFunction::from_fn_ptr(|_, a, c| call_json_val("handoff", json!({"reason": a.first().map(arg_str).unwrap_or_default()}), c)), js_string!("handoff"), 1)
         .property(js_string!("tabs"), tabs, Attribute::all())
         .property(js_string!("secrets"), secrets, Attribute::all())
         .property(js_string!("rest"), rest, Attribute::all())

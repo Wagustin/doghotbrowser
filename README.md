@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A?style=flat-square" alt="License: Apache-2.0">
   <img src="https://img.shields.io/badge/rust-stable-B5400F?style=flat-square" alt="Written in Rust">
   <img src="https://img.shields.io/badge/MCP-streamable%20HTTP-1A1A1A?style=flat-square" alt="MCP over streamable HTTP">
-  <img src="https://img.shields.io/badge/status-beta-6B6964?style=flat-square" alt="Status: beta">
+  <img src="https://img.shields.io/badge/status-stable-6B6964?style=flat-square" alt="Status: stable">
 </p>
 
 ## Code Mode
@@ -81,7 +81,7 @@ docker run -d --name doghot \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v0.9.1
+  ghcr.io/wagustin/doghotbrowser:v1.0.0
 ```
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
@@ -105,7 +105,7 @@ If the image pull is refused, build the image from the release binary as describ
 - Audit trail (`/audit`) redacts typed text and query parameters.
 - Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
 
-This is beta software. Do not expose it to the internet.
+Never expose the main port to the internet. The only part meant to be published is the optional remote help viewer, which has its own listener, password and closed door ([docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental)).
 
 ## Configuration
 
@@ -126,6 +126,16 @@ Core environment variables — the service settings are also configurable via TO
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)
 - `DOGHOT_EPHEMERAL` (delete the profile's `Default` directory at startup), `DOGHOT_INSECURE_DEV` (skip token validation, localhost only)
+
+## Asking a person for help (experimental)
+
+When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and ends its turn. You sign in from your phone with your own password, solve it, press Done and reply in the chat; the agent continues on the same tab. Setup: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
+
+## Stability
+
+From 1.0.0, during the 1.x series: the `doghot.*` script functions, the HTTP routes and token roles, the `DOGHOT_*` variables and the layout of `/data` only gain additions; anything deprecated keeps working until 2.0. Not covered: the text format of `view`, the audit record format, the popup and block heuristics, the viewer interface, and everything marked experimental.
+
+Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux x86_64 only.
 
 ## About
 
