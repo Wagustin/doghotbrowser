@@ -153,29 +153,61 @@ them for the command vault provider's child process (`sh -c "$DOGHOT_VAULT_CMD"`
 
 ## Remote help viewer (experimental)
 
-A second listener for a person on a phone, to solve a CAPTCHA, type a 2FA code or finish a payment. It is off unless `DOGHOT_VIEWER_ADDR` is set, and then the other three variables are required.
+When the agent hits a CAPTCHA, a verification code or a payment, a person can take over the browser from a phone. The agent calls `doghot.handoff(reason)` and gets a link and a code to send in the chat.
+
+### What you need
+
+| For | You need |
+|---|---|
+| The browser itself | Docker on Linux x86_64. No Cloudflare. |
+| Trying remote help | [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on the host. No account; the address is random and changes on every start. |
+| A fixed address | A Cloudflare account, a domain managed by Cloudflare, `cloudflared`, and its tunnel credentials. |
+
+Any other proxy or tunnel that terminates TLS and keeps the `Host` header also works.
+
+### Variables
+
+The listener is off unless `DOGHOT_VIEWER_ADDR` is set.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DOGHOT_VIEWER_ADDR` | — | Listen address of the viewer only listener, for example `0.0.0.0:7310` |
-| `DOGHOT_VIEWER_URL` | — | Origin people open, for example `https://help.example.com`; no path |
-| `DOGHOT_VIEWER_USER` | — | User name of the one person who may sign in |
-| `DOGHOT_VIEWER_PASSWORD_HASH` | — | Output of `doghot hash-password` (PBKDF2-HMAC-SHA256) |
+| `DOGHOT_VIEWER_ADDR` | — | Listen address of the viewer only listener, for example `0.0.0.0:7310`; publish it as `127.0.0.1:7310` |
+| `DOGHOT_VIEWER_URL` | — | Origin people open, for example `https://help.example.com`; no path. Required with `DOGHOT_VIEWER_ADDR` |
 
-The door is closed until the agent calls `doghot.handoff(reason)`. It then accepts a sign in for 15 minutes; a session lasts at most 30. It closes when the person presses Done, after five wrong passwords, or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens.
+### How the door works
 
-Publish it behind a proxy or tunnel that terminates TLS and keeps the `Host` header. Never publish the main port. Create the password hash without writing the password to a file:
+It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again, or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
+
+The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.
+
+### Quick try, no account
 
 ```sh
-docker run --rm -it ghcr.io/wagustin/doghotbrowser:v1.0.0 hash-password
+cloudflared tunnel --url http://127.0.0.1:7310
 ```
 
-With Cloudflare Tunnel, add one ingress rule per browser:
+It prints an `https://….trycloudflare.com` address. Put it in `DOGHOT_VIEWER_URL` and recreate the container.
+
+### Fixed address
+
+With a locally managed tunnel:
+
+```sh
+cloudflared tunnel login                 # saves ~/.cloudflared/cert.pem
+cloudflared tunnel create doghot         # saves ~/.cloudflared/<id>.json
+cloudflared tunnel route dns doghot help.example.com
+```
 
 ```yaml
+# ~/.cloudflared/config.yml
+tunnel: doghot
+credentials-file: /home/you/.cloudflared/<id>.json
 ingress:
   - hostname: help.example.com
     service: http://127.0.0.1:7310
   - service: http_status:404
 ```
 
+With a tunnel managed in the Cloudflare dashboard instead, add the public hostname there and run `cloudflared tunnel run` with the tunnel token in the `TUNNEL_TOKEN` environment variable.
+
+`cert.pem`, the tunnel credentials file and the tunnel token give control of your tunnel. Never commit them or paste them into a chat. Publish only the viewer port, never the main one.

@@ -54,33 +54,12 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Some("hash-password") => {
-            if let Err(error) = run_hash_password() {
-                eprintln!("doghot hash-password: {error}");
-                std::process::exit(1);
-            }
-        }
         Some("--version") => println!("doghot {}", env!("CARGO_PKG_VERSION")),
         _ => {
-            eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot healthz | doghot hash-password | doghot --version");
+            eprintln!("usage: doghot serve [--config doghot.toml] | doghot ctl <action> | doghot healthz | doghot --version");
             std::process::exit(2);
         }
     }
-}
-
-/// Reads one password from stdin and prints the value for
-/// `DOGHOT_VIEWER_PASSWORD_HASH`.
-fn run_hash_password() -> Result<(), String> {
-    eprintln!("Type the password and press Enter:");
-    let mut line = String::new();
-    std::io::stdin()
-        .read_line(&mut line)
-        .map_err(|e| e.to_string())?;
-    println!(
-        "{}",
-        guard::handoff::hash_password(line.trim_end_matches(['\r', '\n']))?
-    );
-    Ok(())
 }
 
 fn run_healthz() -> Result<(), String> {

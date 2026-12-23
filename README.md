@@ -67,6 +67,11 @@ One cold-start Hermes task (search “Southern Copper” on `perdata.site`, read
   <img src="docs/assets/architecture.svg" width="100%" alt="Diagram: the agent talks MCP over HTTP to doghotd, a Rust daemon in a non-root container. doghotd drives Chromium over a CDP pipe and real X11 input through Xvnc; the profile persists in /data/profile.">
 </p>
 
+## Requirements
+
+- Linux x86_64 with Docker.
+- For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
+
 ## Quick start
 
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
@@ -105,7 +110,7 @@ If the image pull is refused, build the image from the release binary as describ
 - Audit trail (`/audit`) redacts typed text and query parameters.
 - Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
 
-Never expose the main port to the internet. The only part meant to be published is the optional remote help viewer, which has its own listener, password and closed door ([docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental)).
+Never expose the main port to the internet. The only part meant to be published is the optional remote help viewer, which has its own listener, one time codes and a closed door ([docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental)).
 
 ## Configuration
 
@@ -129,7 +134,11 @@ Core environment variables — the service settings are also configurable via TO
 
 ## Asking a person for help (experimental)
 
-When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and ends its turn. You sign in from your phone with your own password, solve it, press Done and reply in the chat; the agent continues on the same tab. Setup: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
+<p align="center">
+  <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link and a one time code in the chat, the person enters the code on their phone, solves it and presses Done, and the agent continues on the same tab.">
+</p>
+
+When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, solve it, press Done and reply in the chat; the agent continues on the same tab.
 
 ## Stability
 

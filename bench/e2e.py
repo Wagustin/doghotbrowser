@@ -5,7 +5,6 @@ import http.server
 import json
 import urllib.parse
 import socket
-import hashlib
 import os
 import pathlib
 import re
@@ -662,13 +661,8 @@ def persist():
 def viewer():
     """The published listener: nothing but the viewer, and only while asked for."""
     checks = result["checks"]
-    salt = b"e2e-salt"
-    stored = "pbkdf2-sha256:1000:%s:%s" % (
-        base64.b64encode(salt).decode(),
-        base64.b64encode(hashlib.pbkdf2_hmac("sha256", b"e2e-viewer-password", salt, 1000)).decode())
     checks["viewer_restart"] = restart({
-        "DOGHOT_VIEWER_ADDR": "127.0.0.1:7310", "DOGHOT_VIEWER_URL": "http://127.0.0.1:7310",
-        "DOGHOT_VIEWER_USER": "ana", "DOGHOT_VIEWER_PASSWORD_HASH": stored})
+        "DOGHOT_VIEWER_ADDR": "127.0.0.1:7310", "DOGHOT_VIEWER_URL": "http://127.0.0.1:7310"})
     origin = {"Origin": "http://127.0.0.1:7310"}
 
     def ask(method, path, body=None, headers=None):
@@ -679,10 +673,18 @@ def viewer():
         connection.close()
         return response.status, dict((k.lower(), v) for k, v in response.getheaders()), data
 
-    def login(password):
-        form = urllib.parse.urlencode({"username": "ana", "password": password})
+    def login(code):
+        form = urllib.parse.urlencode({"code": code})
         return ask("POST", "/viewer/login", form, dict(
             origin, **{"Content-Type": "application/x-www-form-urlencoded"}))
+
+    def refused(code, why):
+        return login(code)[1].get("location") == f"/?login={why}"
+
+    def new_code():
+        asked = run_js('return doghot.handoff("captcha");')
+        found = re.search(r"[A-Z2-9]{4}-[A-Z2-9]{4}", str(asked.get("result", "")))
+        return found.group(0) if found else ""
 
     private = ["/mcp", "/execute", "/query", "/reset"]
     checks["viewer_no_agent_api"] = all(ask("POST", p, "{}", origin)[0] in (404, 405) for p in private) \
@@ -690,28 +692,28 @@ def viewer():
     checks["viewer_refuses_human_token"] = ask(
         "POST", "/control", "", dict(origin, Authorization=f"Bearer {HUMAN_TOKEN}"))[0] == 401
     checks["viewer_foreign_host"] = ask("GET", "/", headers={"Host": "evil.test"})[0] == 421
-    checks["viewer_closed_first"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
-    asked = run_js('return doghot.handoff("captcha");')
-    checks["viewer_handoff_link"] = "http://127.0.0.1:7310" in str(asked.get("result", ""))
+    checks["viewer_closed_first"] = refused("AAAA-AAAA", "closed")
+    code = new_code()
+    checks["viewer_handoff_code"] = bool(code)
+    for _ in range(5):
+        login("0000-0000")
+    checks["viewer_guessing_closes"] = refused(code, "closed")
     # A real browser fills and submits the form, so its own Origin header is checked.
+    code = new_code()
     call("navigate", {"url": "http://127.0.0.1:7310/"})
     _, view = wait_view(lambda v: find_element(v, "button", "Sign in") is not None, 10)
-    user = find_element(view, "textbox", "User")
-    checks["viewer_browser_form"] = user is not None
-    if user:
-        call("click", {"target": f"#{user['id']}"})
-        call("type", {"text": "ana"})
-        call("key", {"combo": "Tab"})
-        call("type", {"text": "e2e-viewer-password"})
+    field = find_element(view, "textbox", "Code")
+    checks["viewer_browser_form"] = field is not None
+    if field:
+        call("click", {"target": f"#{field['id']}"})
+        call("type", {"text": code})
         call("key", {"combo": "Return"})
     _, view = wait_view(lambda v: find_element(v, "button", "Done, back to the agent") is not None, 15)
     checks["viewer_browser_login"] = find_element(view, "button", "Done, back to the agent") is not None
+    checks["viewer_code_works_once"] = refused(code, "closed")
     call("navigate", {"url": SITE + "/page.html"})
-    for _ in range(5):
-        login("wrong-password")
-    checks["viewer_guessing_closes"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
-    run_js('return doghot.handoff("captcha");')
-    status_code, headers, _ = login("e2e-viewer-password")
+    code = new_code()
+    status_code, headers, _ = login(code)
     cookie = headers.get("set-cookie", "").split(";")[0]
     checks["viewer_login"] = status_code == 303 and cookie.startswith("doghot_viewer=")
     mine = dict(origin, Cookie=cookie)
@@ -734,7 +736,7 @@ def viewer():
         checks["viewer_screen_cut"] = False
     stream.close()
     checks["viewer_session_over"] = ask("POST", "/watch", "", mine)[0] == 401
-    checks["viewer_closed_after"] = login("e2e-viewer-password")[1].get("location") == "/?login=closed"
+    checks["viewer_closed_after"] = refused(code, "closed")
     checks["viewer_agent_resumes"] = "human_in_control" not in json.dumps(call("view"))
 
 

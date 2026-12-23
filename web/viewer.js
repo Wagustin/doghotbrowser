@@ -299,7 +299,7 @@ function startRemote(state) {
   if (!state.loggedIn) {
     const failed = new URLSearchParams(location.search).get("login") === "failed";
     if (!state.open) showDoor("No help requested right now.", false);
-    else showDoor(failed ? "Wrong user or password." : "Sign in to help the agent.", true);
+    else showDoor(failed ? "Wrong code." : "Paste the code the agent sent you.", true);
     return;
   }
   history.replaceState(null, "", "/");
