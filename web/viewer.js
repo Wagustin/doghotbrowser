@@ -200,14 +200,15 @@ desktop.addEventListener("pointerdown", (e) => {
   softMode = document.body.classList.contains("remote") && e.pointerType !== "mouse";
   if (!controlled) takeControl();
   else if (!softMode) rfb.focus();
-});
+}, true);
 
-// iOS opens the keyboard only for a focus made inside the touch gesture.
+// iOS opens the keyboard only for a focus made inside the touch gesture, and
+// noVNC stops these events at the canvas, so listen on the way down.
 desktop.addEventListener("touchend", () => {
   if (!softMode) return;
   if (document.activeElement !== softKb) resetSoft();
   softKb.focus({ preventScroll: true });
-});
+}, true);
 
 // Keep the remote screen above the phone keyboard.
 window.visualViewport?.addEventListener("resize", () => {
@@ -362,9 +363,12 @@ function startRemote(state) {
   });
   // Switching back to the chat must not leave the agent locked out.
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && controlled) releaseControl();
+    if (!door.hidden) return;
+    if (document.hidden) releaseControl();
+    else takeControl();
   });
-  connectViewer("/watch", true, "Viewer mode (agent active)", true);
+  // The person is here to act, so the first tap must already click.
+  takeControl();
 }
 
 async function start() {
