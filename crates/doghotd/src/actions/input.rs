@@ -166,8 +166,9 @@ pub(super) fn reaches_browser_ui(symbols: &[u32]) -> bool {
     };
     // F6 focuses the address bar and F12 opens developer tools.
     has(&[0xffc3, 0xffc9])
+        || ((ctrl || alt) && has(&[0xffc1]))
         || (alt && letter("d"))
-        || (ctrl && letter("ltnuwq"))
+        || (ctrl && letter("ltnwq"))
         || (ctrl && shift && letter("ijc"))
 }
 /// Describes the DOM node under a screen point. CDP takes viewport CSS pixels, not screen pixels.
@@ -299,12 +300,15 @@ mod activation_tests {
             "ctrl+shift+j",
             "F12",
             "F6",
+            "ctrl+F4",
         ] {
             assert!(reaches(combo), "{combo}");
         }
         for combo in [
             "ctrl+a",
             "ctrl+c",
+            "ctrl+u",
+            "F4",
             "ctrl+k",
             "ctrl+Return",
             "alt+Left",

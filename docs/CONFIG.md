@@ -122,7 +122,7 @@ approval on fill regardless of these settings.
 | --- | --- | --- | --- |
 | `DOGHOT_GUARD_ACTIONS` | — | empty | CSV of action names matched case-insensitively against the accessible name of a click target |
 | `DOGHOT_GUARD_DOMAINS` | — | empty | CSV of domains where every click and Enter submit needs approval |
-| `DOGHOT_APPROVAL_TTL_SECS` | — | `60` | Pending-approval lifetime in seconds, 1–300 |
+| `DOGHOT_APPROVAL_TTL_SECS` | — | `45` | Pending-approval lifetime in seconds, 1–300; capped at `DOGHOT_SCRIPT_TIMEOUT_SECS` minus 10 s, at least 5 s |
 
 ## Vault
 

@@ -100,7 +100,7 @@ If the image pull is refused, build the image from the release binary as describ
 - The approval gate (off by default, `DOGHOT_GUARD_ACTIONS` / `DOGHOT_GUARD_DOMAINS`) is a speed bump for honest mistakes and simple injections, not a sandbox: labels come from the page. A guarded action holds the action queue until it is approved, denied or expires. Hermes vault items of kind `payment` always require approval.
 - Recipes persist across sessions, so a prompt-injected agent can save one that a later session runs. Review `recipes.list` after untrusted browsing.
 - Pages can download files without limit; put `/data` on a volume with a quota.
-- `upload` needs the file input itself as the target. Hidden file inputs are not supported yet.
+- `upload` accepts the file input, its button, or `file:N` (the Nth `input[type=file]` of the page; not inside iframes or shadow DOM).
 - Never run the container with `--network host`: the virtual display accepts input from anything sharing its network namespace.
 - Audit trail (`/audit`) redacts typed text and query parameters.
 - Vault providers, first configured provider with the credential wins: `DOGHOT_VAULT_FILE` (plain or age-encrypted JSON; `DOGHOT_VAULT_AGE_KEY` for age), `DOGHOT_VAULT_CMD` (an external CLI such as `op`, `bw` or `pass`) and `DOGHOT_VAULT_HERMES_DIR` (Hermes Fernet vault, mounted read-only; `DOGHOT_VAULT_HERMES_ITEMS` allowlist).
@@ -122,7 +122,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_HUMAN_PACE` (`fast` default, or `human`)
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
 - Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit private and loopback addresses; in the image, `file:` stays blocked by browser policy)
-- Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`60`)
+- Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`45`, capped at `DOGHOT_SCRIPT_TIMEOUT_SECS` minus 10 s, at least 5 s)
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)
 - `DOGHOT_EPHEMERAL` (delete the profile's `Default` directory at startup), `DOGHOT_INSECURE_DEV` (skip token validation, localhost only)
