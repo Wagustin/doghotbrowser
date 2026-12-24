@@ -33,7 +33,7 @@
 <text class="mono" x="56" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964">DOGHOTBROWSER</text>
 <text class="mono" x="1144" y="62" font-size="14" letter-spacing="1.6" fill="#6B6964" text-anchor="end">RUST / CHROMIUM / MCP</text>
 <text class="serif" x="54" y="112" font-size="48" fill="#1A1A1A">A browser your agent can keep.</text>
-<text class="sans" x="56" y="148" font-size="18" fill="#6B6964">One Rust daemon runs a real Chromium with a persistent profile. Real X11 input, no automation flags, about 166 MiB in use.</text>
+<text class="sans" x="56" y="148" font-size="18" fill="#6B6964">One Rust daemon runs a real Chromium with a persistent profile. Real X11 input, no injected page scripts, about 166 MiB in use.</text>
 <!-- page card -->
 <rect x="56" y="184" width="660" height="356" rx="10" fill="#fff" stroke="#DEDBD2"/>
 <line x1="56" y1="228.5" x2="716" y2="228.5" stroke="#DEDBD2"/>
