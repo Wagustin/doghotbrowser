@@ -12,8 +12,8 @@
 services:
   doghot:
     container_name: doghot
-    # ARM64 (Raspberry Pi, ARM servers, Apple Silicon): use the tag v1.0.2-multiarch.
-    image: ghcr.io/wagustin/doghotbrowser:v1.0.2
+    # ARM64 (Raspberry Pi, ARM servers, Apple Silicon): use the tag v1.0.3-multiarch.
+    image: ghcr.io/wagustin/doghotbrowser:v1.0.3
     ports:
       - "127.0.0.1:7300:7300"
       # Optional remote help viewer, see docs/CONFIG.md:
