@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-24
+
+### Fixed
+- Hibernation quits Chromium cleanly, so cookies set just before sleeping are kept.
+- The tab in use is no longer closed for memory, and memory is no longer counted once per tab.
 
 ### Added
 - ARM64 image for 1.0.1 (`v1.0.1-arm64`, `v1.0.1-multiarch`), built from the release tag and tested on an ARM runner. The amd64 image is unchanged.

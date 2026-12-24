@@ -74,12 +74,12 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 
 | Platform | Image tag | Tested |
 |---|---|---|
-| Linux x86_64 | `v1.0.1` | Yes, in CI (Ubuntu 24.04) |
-| Linux ARM64 (4 KiB pages) | `v1.0.1-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
-| Raspberry Pi (64-bit OS) | `v1.0.1-multiarch` | Not tested on the hardware |
-| macOS, Docker Desktop, Apple Silicon | `v1.0.1-multiarch` | Not tested |
-| macOS, Docker Desktop, Intel | `v1.0.1` | Not tested |
-| Windows, Docker Desktop with WSL 2, x86_64 | `v1.0.1` | Not tested |
+| Linux x86_64 | `v1.0.2` | Yes, in CI (Ubuntu 24.04) |
+| Linux ARM64 (4 KiB pages) | `v1.0.2-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
+| Raspberry Pi (64-bit OS) | `v1.0.2-multiarch` | Not tested on the hardware |
+| macOS, Docker Desktop, Apple Silicon | `v1.0.2-multiarch` | Not tested |
+| macOS, Docker Desktop, Intel | `v1.0.2` | Not tested |
+| Windows, Docker Desktop with WSL 2, x86_64 | `v1.0.2` | Not tested |
 
   "Not tested" means it uses the same Linux image and should work, but nobody has verified it. 32-bit ARM and Windows containers are not supported. Setup: [AGENTS.md](AGENTS.md#other-platforms).
 - For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
@@ -89,7 +89,7 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
 
 ```sh
-git clone --branch v1.0.1 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v1.0.2 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
 ```
 
@@ -103,10 +103,10 @@ docker run -d --name doghot --restart unless-stopped \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v1.0.1
+  ghcr.io/wagustin/doghotbrowser:v1.0.2
 ```
 
-On ARM64, including Apple Silicon, use the tag `v1.0.1-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
+On ARM64, including Apple Silicon, use the tag `v1.0.2-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
 
