@@ -14,64 +14,20 @@ pub use delta::{apply_budget, delta, marks_svg};
 pub use idmap::IdMap;
 pub use markdown::to_markdown;
 
-pub type Result<T> = std::result::Result<T, Error>;
-
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("CDP call failed: {0}")]
-    Cdp(String),
-}
-
-#[async_trait::async_trait]
-pub trait CdpCall: Send + Sync {
-    async fn call(&self, session: Option<&str>, method: &str, params: Value) -> Result<Value>;
-}
-
-pub async fn capture<C: CdpCall>(cdp: &C, session: Option<&str>, id: u64) -> Result<View> {
-    capture_with_ids(cdp, session, id, &mut IdMap::default()).await
-}
-
-pub async fn capture_with_ids<C: CdpCall>(
-    cdp: &C,
-    session: Option<&str>,
-    id: u64,
-    ids: &mut IdMap,
-) -> Result<View> {
-    capture_with_options(cdp, session, id, ids, false).await
-}
-
-pub async fn capture_with_options<C: CdpCall>(
-    cdp: &C,
-    session: Option<&str>,
+/// Builds the view of a page from Chromium's DOM snapshot, window bounds and
+/// layout metrics. Without `window` the page is placed at the screen origin.
+pub fn build_view(
+    snapshot: &Value,
+    window: Option<&Value>,
+    metrics: &Value,
     id: u64,
     ids: &mut IdMap,
     full_page: bool,
-) -> Result<View> {
-    let (snapshot_res, window_res, metrics_res) = tokio::join!(
-        cdp.call(
-            session,
-            "DOMSnapshot.captureSnapshot",
-            serde_json::json!({
-                "computedStyles": ["position", "visibility", "opacity", "pointer-events", "overflow"],
-                "includePaintOrder": true
-            }),
-        ),
-        cdp.call(session, "Browser.getWindowForTarget", serde_json::json!({})),
-        cdp.call(session, "Page.getLayoutMetrics", serde_json::json!({})),
-    );
-    let snapshot = snapshot_res?;
-    let window = match window_res {
-        Ok(window) => Some(window),
-        Err(error) => {
-            eprintln!("Could not get Chromium window bounds: {error}");
-            None
-        }
-    };
-    let metrics = metrics_res?;
-    let viewport_width = number(&metrics, &["cssVisualViewport", "clientWidth"]).unwrap_or(1280.0);
-    let viewport_height = number(&metrics, &["cssVisualViewport", "clientHeight"]).unwrap_or(800.0);
-    let scroll_x = number(&metrics, &["cssVisualViewport", "pageX"]).unwrap_or(0.0);
-    let scroll_y = number(&metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
+) -> View {
+    let viewport_width = number(metrics, &["cssVisualViewport", "clientWidth"]).unwrap_or(1280.0);
+    let viewport_height = number(metrics, &["cssVisualViewport", "clientHeight"]).unwrap_or(800.0);
+    let scroll_x = number(metrics, &["cssVisualViewport", "pageX"]).unwrap_or(0.0);
+    let scroll_y = number(metrics, &["cssVisualViewport", "pageY"]).unwrap_or(0.0);
     let snapshot_x = snapshot
         .pointer("/documents/0/scrollOffsetX")
         .and_then(Value::as_f64)
@@ -80,19 +36,14 @@ pub async fn capture_with_options<C: CdpCall>(
         .pointer("/documents/0/scrollOffsetY")
         .and_then(Value::as_f64)
         .unwrap_or(scroll_y);
-    let (off_x, off_y) = window
-        .as_ref()
-        .map(|w| screen_origin(w, &metrics))
-        .unwrap_or((0, 0));
+    let (off_x, off_y) = window.map(|w| screen_origin(w, metrics)).unwrap_or((0, 0));
     let screen_width = window
-        .as_ref()
         .and_then(|w| number(w, &["bounds", "width"]))
         .unwrap_or(viewport_width);
     let screen_height = window
-        .as_ref()
         .and_then(|w| number(w, &["bounds", "height"]))
         .unwrap_or(viewport_height);
-    let zoom = number(&metrics, &["cssVisualViewport", "zoom"]).unwrap_or(1.0);
+    let zoom = number(metrics, &["cssVisualViewport", "zoom"]).unwrap_or(1.0);
     let geometry = snapshot::Geometry {
         width: viewport_width,
         height: viewport_height,
@@ -103,16 +54,16 @@ pub async fn capture_with_options<C: CdpCall>(
         off_y,
         full_page,
     };
-    let mut parsed = snapshot::parse_snapshot(&snapshot, &geometry);
+    let mut parsed = snapshot::parse_snapshot(snapshot, &geometry);
     ids.assign(&parsed.doc_url, &mut parsed.elements);
     let scroll_height = if parsed.content_height > 0 {
         parsed.content_height
     } else {
-        number(&metrics, &["cssContentSize", "height"])
+        number(metrics, &["cssContentSize", "height"])
             .unwrap_or(0.0)
             .max(0.0) as u32
     };
-    Ok(View {
+    View {
         id,
         timestamp: String::new(),
         screen_width: screen_width as u32,
@@ -129,7 +80,7 @@ pub async fn capture_with_options<C: CdpCall>(
         text: parsed.text,
         dialog: parsed.dialog,
         pending: None,
-    })
+    }
 }
 
 fn number(value: &Value, path: &[&str]) -> Option<f64> {

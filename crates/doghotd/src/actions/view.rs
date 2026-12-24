@@ -1,6 +1,6 @@
-use crate::service::CdpAdapter;
+use crate::driver::{dialog, DriverHandle};
 use doghot_proto::{Delta, RestState, View};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -43,37 +43,30 @@ impl ViewCache {
 
     async fn capture_inner(
         &self,
-        cdp: &doghot_cdp::CdpClient,
+        driver: &DriverHandle,
         session: &str,
         full_page: bool,
     ) -> Result<View, String> {
-        if let Some(dlg) = super::dialog::open(session) {
+        if let Some(dlg) = dialog::open(session) {
             return Err(dlg.note());
         }
-        let adapter = CdpAdapter(cdp.clone(), session.to_owned());
         let mut ids = self.ids.lock().await;
-        let fut =
-            doghot_view::capture_with_options(&adapter, None, self.next_id(), &mut ids, full_page);
+        let fut = driver.capture(session, self.next_id(), &mut ids, full_page);
         tokio::time::timeout(std::time::Duration::from_secs(10), fut)
             .await
             .map_err(|_| "view capture timed out after 10s (page renderer busy)".to_owned())?
-            .map_err(|e| e.to_string())
     }
 
-    pub async fn capture(
-        &self,
-        cdp: &doghot_cdp::CdpClient,
-        session: &str,
-    ) -> Result<View, String> {
-        self.capture_inner(cdp, session, false).await
+    pub async fn capture(&self, driver: &DriverHandle, session: &str) -> Result<View, String> {
+        self.capture_inner(driver, session, false).await
     }
 
     pub async fn capture_full_page(
         &self,
-        cdp: &doghot_cdp::CdpClient,
+        driver: &DriverHandle,
         session: &str,
     ) -> Result<View, String> {
-        self.capture_inner(cdp, session, true).await
+        self.capture_inner(driver, session, true).await
     }
 }
 
@@ -82,38 +75,27 @@ pub(super) fn detect_blocked(view: &View) -> Option<&'static str> {
 }
 
 pub(super) async fn handle_view(
-    cdp: &doghot_cdp::CdpClient,
+    driver: &DriverHandle,
     session: &str,
     display: &Arc<doghot_x11::input::Display>,
     cache: &ViewCache,
     args: &Value,
 ) -> Result<super::ActionOutput, String> {
-    if let Some(dlg) = super::dialog::open(session) {
+    if let Some(dlg) = dialog::open(session) {
         return Err(dlg.note());
     }
     let mode = args["mode"].as_str().unwrap_or("full");
     let budget = args["budget"].as_u64().map(|b| b as usize).unwrap_or(0);
     let (px, py) = display.pointer();
     if mode == "screenshot" {
-        let resp = cdp
-            .call(
-                Some(session),
-                "Page.captureScreenshot",
-                json!({"format": "jpeg", "quality": 65}),
-            )
-            .await
-            .map_err(|e| e.to_string())?;
-        let data_b64 = resp["data"]
-            .as_str()
-            .ok_or("captureScreenshot returned no data")?
-            .to_owned();
+        let data_b64 = driver.screenshot(session).await?;
         return Ok(super::ActionOutput::Image {
             data_b64,
             mime_type: "image/jpeg".into(),
             summary: format!("screenshot jpeg | pointer=({px},{py})"),
         });
     }
-    let mut view = cache.capture(cdp, session).await?;
+    let mut view = cache.capture(driver, session).await?;
     view.state = match crate::rest_runtime::state() {
         "light" => RestState::Light,
         "deep" => RestState::Deep,

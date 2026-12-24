@@ -19,9 +19,11 @@ fn extract_locator(args: &Value) -> Option<select::Locator> {
         .or_else(|| args.get("target").and_then(select::Locator::from_value))
 }
 
-pub(in crate::code) async fn browser_pair(env: &BridgeEnv) -> (doghot_cdp::CdpClient, String) {
+pub(in crate::code) async fn browser_pair(
+    env: &BridgeEnv,
+) -> (crate::driver::DriverHandle, String) {
     let live = env.browser.read().await;
-    (live.cdp.clone(), live.session.clone())
+    (live.driver.clone(), live.session.clone())
 }
 
 async fn capture_prev(env: &BridgeEnv) -> Option<View> {
@@ -38,15 +40,15 @@ fn target_id_num(raw: &str) -> Option<u32> {
 }
 
 pub(in crate::code) async fn smart_click(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let prev = capture_prev(env).await;
     let prev_url = prev.as_ref().map(|v| v.url.clone()).unwrap_or_default();
-    let before_ids = tabs::target_id_set(&cdp).await;
+    let before_ids = tabs::target_id_set(&driver).await;
     let mut clicked_href: Option<String> = None;
     if let Some(loc) = extract_locator(args) {
         let timeout_ms = args["timeout"].as_u64().unwrap_or(5_000);
         let (found_view, el) =
-            wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms, false).await?;
+            wait::wait_actionable(&env.cache, &driver, &session, &loc, timeout_ms, false).await?;
         let el = popup::ensure_in_viewport(env, &found_view, &el, Some(&loc)).await?;
         clicked_href = el.href.clone();
         let mut click_args = args.clone();
@@ -72,22 +74,22 @@ pub(in crate::code) async fn smart_click(env: &BridgeEnv, args: &Value) -> Resul
             return Err(enrich_err(prev.as_ref(), err));
         }
     }
-    let mut next = match wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await {
+    let mut next = match wait::wait_settle(&env.cache, &driver, &session, &prev_url, 800).await {
         Ok(view) => view,
         // The click closed its own window, e.g. a login popup: show where it left us.
         Err(error) => {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            crate::actions::ensure_active_tab(&cdp, &env.browser).await?;
+            crate::actions::ensure_active_tab(&driver, &env.browser).await?;
             let (_, live) = browser_pair(env).await;
             if live == session {
                 return Err(error);
             }
-            wait::wait_settle(&env.cache, &cdp, &live, &prev_url, 800).await?
+            wait::wait_settle(&env.cache, &driver, &live, &prev_url, 800).await?
         }
     };
     let follow = args["followTab"].as_bool().unwrap_or(false);
     let new_tabs =
-        tabs::finish_click_tabs(env, &cdp, &before_ids, follow, &prev_url, &mut next).await?;
+        tabs::finish_click_tabs(env, &driver, &before_ids, follow, &prev_url, &mut next).await?;
     let recovered =
         popup::recover_vignette(env, &prev_url, clicked_href.as_deref(), &mut next).await?;
     let mut effect = build_effect("click", prev.as_ref(), &next);
@@ -100,13 +102,13 @@ pub(in crate::code) async fn smart_click(env: &BridgeEnv, args: &Value) -> Resul
 
 pub(super) async fn smart_fill(env: &BridgeEnv, args: &Value) -> Result<String, String> {
     let text = args["text"].as_str().ok_or("text is required")?;
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let prev = capture_prev(env).await;
     let prev_url = prev.as_ref().map(|v| v.url.clone()).unwrap_or_default();
     let target = if let Some(loc) = extract_locator(args) {
         let timeout_ms = args["timeout"].as_u64().unwrap_or(5_000);
         let (found_view, el) =
-            wait::wait_actionable(&env.cache, &cdp, &session, &loc, timeout_ms, true).await?;
+            wait::wait_actionable(&env.cache, &driver, &session, &loc, timeout_ms, true).await?;
         let el = popup::ensure_in_viewport(env, &found_view, &el, Some(&loc)).await?;
         format!("#{}", el.id)
     } else {
@@ -126,7 +128,7 @@ pub(super) async fn smart_fill(env: &BridgeEnv, args: &Value) -> Result<String, 
         type_args["wpm"] = json!(wpm);
     }
     run_prim(env, "type", &type_args).await?;
-    let next = wait::wait_settle(&env.cache, &cdp, &session, &prev_url, 800).await?;
+    let next = wait::wait_settle(&env.cache, &driver, &session, &prev_url, 800).await?;
     serde_json::to_string(&build_effect("fill", prev.as_ref(), &next)).map_err(|e| e.to_string())
 }
 
@@ -135,14 +137,14 @@ pub(super) async fn smart_dismiss_cookies(env: &BridgeEnv) -> Result<String, Str
 }
 
 pub(super) async fn run_wait_for(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let raw_cond = args.get("cond").unwrap_or(args);
     let cond = match raw_cond.as_str() {
         Some(s) => json!({"text": s}),
         None => raw_cond.clone(),
     };
     let timeout_ms = args["timeout"].as_u64().unwrap_or(10_000);
-    let res = wait::wait_for_cond(&env.cache, &cdp, &session, &cond, timeout_ms).await?;
+    let res = wait::wait_for_cond(&env.cache, &driver, &session, &cond, timeout_ms).await?;
     serde_json::to_string(&res).map_err(|e| e.to_string())
 }
 

@@ -172,7 +172,7 @@ fn release_input(display: &doghot_x11::input::Display) {
 async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
     let t0 = Instant::now();
     if !(tool.starts_with("recipes_") || matches!(tool, "audit_list" | "rest_status" | "handoff")) {
-        crate::actions::ensure_active_tab(&env_cdp(env).await, &env.browser).await?;
+        crate::actions::ensure_active_tab(&env_driver(env).await, &env.browser).await?;
     }
     let res = match tool {
         "view_json" => view_json(env, args).await,
@@ -203,7 +203,7 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
     let res = if unchecked {
         res
     } else {
-        crate::actions::check_landed(&env_cdp(env).await, &env.browser, &env.guard, &env.cache)
+        crate::actions::check_landed(&env_driver(env).await, &env.browser, &env.guard, &env.cache)
             .await
             .and(res)
     };
@@ -227,17 +227,17 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
     Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once. Call handoff only once and wait for their reply: a new call ends their session. Never type the code into any page."}).to_string())
 }
 
-async fn env_cdp(env: &BridgeEnv) -> doghot_cdp::CdpClient {
-    env.browser.read().await.cdp.clone()
+async fn env_driver(env: &BridgeEnv) -> crate::driver::DriverHandle {
+    env.browser.read().await.driver.clone()
 }
 
 pub(super) async fn run_prim(env: &BridgeEnv, tool: &str, args: &Value) -> Result<String, String> {
-    let (cdp, session) = {
+    let (driver, session) = {
         let live = env.browser.read().await;
-        (live.cdp.clone(), live.session.clone())
+        (live.driver.clone(), live.session.clone())
     };
     let ctx = ActionCtx {
-        cdp: &cdp,
+        driver: &driver,
         session: &session,
         browser: &env.browser,
         display: &env.display,

@@ -1,11 +1,10 @@
 use crate::{
+    driver::DriverHandle,
     rest::{self, RestController},
     rfb::RfbHub,
     service::browser::BrowserHandle,
 };
-use doghot_cdp::CdpClient;
 use doghot_rest::{RestConfig, RestInput, RestMachine};
-use serde_json::json;
 use std::{
     sync::{
         atomic::{AtomicI32, AtomicU8, Ordering},
@@ -14,9 +13,9 @@ use std::{
     time::Duration,
 };
 
-mod cdp;
 mod config;
 pub mod hibernate;
+mod tabs;
 #[cfg(test)]
 #[path = "rest_runtime/tests.rs"]
 mod tests;
@@ -47,16 +46,9 @@ pub fn deep_mode() -> &'static str {
         .unwrap_or("hibernate")
 }
 
-async fn publish_level(cdp: &CdpClient, level: u8) {
+async fn publish_level(driver: &DriverHandle, level: u8) {
     if REST_STATE.swap(level, Ordering::Relaxed) != level && level > 0 {
-        if let Err(error) = cdp
-            .call(
-                None,
-                "Memory.simulatePressureNotification",
-                json!({"level": "critical"}),
-            )
-            .await
-        {
+        if let Err(error) = driver.relieve_memory().await {
             eprintln!("rest memory pressure notification failed: {error}");
         }
         if level == 1 {
@@ -69,7 +61,7 @@ pub fn set_chromium_pid(pid: i32) {
     CHROMIUM_PID.store(pid, Ordering::Relaxed);
 }
 
-pub use cdp::{answer, pending_json};
+pub use tabs::{answer, pending_json};
 
 pub fn wake() {
     REST_STATE.store(0, Ordering::Relaxed);
@@ -123,9 +115,9 @@ pub fn start(
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 continue;
             }
-            let (cdp, pid) = {
+            let (driver, pid) = {
                 let live = browser.read().await;
-                (live.cdp.clone(), live.pid as i32)
+                (live.driver.clone(), live.pid as i32)
             };
             CHROMIUM_PID.store(pid, Ordering::Relaxed);
             controller.set_pid(pid);
@@ -150,17 +142,19 @@ pub fn start(
             }
             last_level = current;
             last_sample = std::time::Instant::now();
-            if let Ok(result) = cdp.call(None, "Target.getTargets", json!({})).await {
+            if let Ok(result) = driver.tabs().await {
                 let renderer_mb = crate::meminfo::snapshot(pid).renderer_pss_mb;
                 let human_busy = rfb.human_in_control();
                 let active = browser.read().await.target_id.clone();
-                let tabs = cdp::build_tabs(&result, renderer_mb, human_busy, &active);
+                let tabs = tabs::build_tabs(&result, renderer_mb, human_busy, &active);
                 let input = RestInput {
                     last_agent_ms: agent,
                     last_human_ms: human,
                     tabs,
                 };
-                let mut adapter = cdp::RestCdp { cdp: cdp.clone() };
+                let mut adapter = tabs::RestTabs {
+                    driver: driver.clone(),
+                };
                 let allow_sigstop = !use_hibernate;
                 match controller
                     .tick_with_pause(now, &input, &mut adapter, allow_sigstop)
@@ -174,7 +168,7 @@ pub fn start(
                         } else {
                             0
                         };
-                        publish_level(&cdp, level).await;
+                        publish_level(&driver, level).await;
                         let (latest_agent, latest_human) = rest::activity();
                         let still_idle =
                             now.saturating_sub(latest_agent.max(latest_human)) >= deep_after_ms;

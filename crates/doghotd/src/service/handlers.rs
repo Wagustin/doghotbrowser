@@ -1,4 +1,3 @@
-pub(crate) use super::browser::CdpAdapter;
 use crate::{
     actions::{ActionOutput, ViewCache},
     auth::TokenKind,
@@ -118,10 +117,10 @@ pub(super) async fn mcp_handler(
     {
         return Json(tool_error_result(id, error)).into_response();
     }
-    let (cdp, session) = {
+    let (driver, session) = {
         let live = state.browser.read().await;
         crate::rest_runtime::set_chromium_pid(live.pid as i32);
-        (live.cdp.clone(), live.session.clone())
+        (live.driver.clone(), live.session.clone())
     };
     let Some(disp) = state
         .display
@@ -136,7 +135,7 @@ pub(super) async fn mcp_handler(
         .into_response();
     };
     let ctx = crate::actions::ActionCtx {
-        cdp: &cdp,
+        driver: &driver,
         session: &session,
         browser: &state.browser,
         display: &disp,

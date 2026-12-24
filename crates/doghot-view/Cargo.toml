@@ -8,7 +8,4 @@ rust-version.workspace = true
 
 [dependencies]
 doghot-proto = { version = "1.0.0", path = "../doghot-proto" }
-async-trait = "0.1"
 serde_json.workspace = true
-thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt"] }

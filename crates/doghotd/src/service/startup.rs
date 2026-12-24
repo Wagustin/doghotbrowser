@@ -16,7 +16,6 @@ use axum::{
     Router,
 };
 use doghot_x11::server::{clean_x11_locks, XvncConfig, XvncServer};
-use serde_json::json;
 use std::{
     error::Error,
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -81,10 +80,10 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         xvnc.display_name()
     );
     browser.launch().await?;
-    let cdp = browser.cdp().ok_or("CDP pipe unavailable")?.clone();
+    let driver = browser.driver().ok_or("CDP pipe unavailable")?.clone();
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
-    let live = browser::attach(cdp.clone(), pid).await?;
-    crate::actions::dialog::spawn(cdp, &live.session);
+    let live = browser::attach(driver.clone(), pid).await?;
+    driver.watch_dialogs(&live.session);
     let handle: BrowserHandle = Arc::new(tokio::sync::RwLock::new(live));
     let rfb = RfbHub::default();
     let hibernate = Arc::new(HibernateCtrl::new(settings.rest.deep_mode.clone()));
@@ -115,16 +114,13 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             // In pause rest mode Chromium is stopped and could not handle the quit.
             let _ = crate::rest::resume_tree(pid);
             // A regular quit writes cookies and session data to disk; a signal may not.
-            let cdp = handle_clone.read().await.cdp.clone();
+            let driver = handle_clone.read().await.driver.clone();
             // Bounded: a hung browser must not eat the container stop grace period.
-            let _ = tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                cdp.call(None, "Browser.close", json!({})),
-            )
-            .await;
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), driver.close()).await;
             if !exited_within(pid, 50).await {
                 eprintln!(
-                    "doghot shutdown: Chromium did not quit after Browser.close; sending SIGTERM"
+                    "doghot shutdown: Chromium did not quit after {}; sending SIGTERM",
+                    crate::driver::cdp::CLOSE_COMMAND
                 );
                 // SAFETY: pid is our Chromium child.
                 unsafe { libc::kill(pid, libc::SIGTERM) };

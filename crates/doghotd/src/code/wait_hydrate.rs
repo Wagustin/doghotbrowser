@@ -1,7 +1,7 @@
 //! Auto-hydration polling after navigation and page-scope fallback helper.
 use crate::actions::ViewCache;
 use crate::code::select::{self, Locator};
-use doghot_cdp::CdpClient;
+use crate::driver::DriverHandle;
 use doghot_proto::{Element, View};
 use std::time::Duration;
 use tokio::time::{sleep, Instant};
@@ -34,12 +34,12 @@ fn is_stable(prev: &View, cur: &View) -> bool {
 
 pub(crate) async fn capture_hydrated(
     cache: &ViewCache,
-    cdp: &CdpClient,
+    driver: &DriverHandle,
     session: &str,
     wait_mode: &str,
     timeout_ms: u64,
 ) -> Result<View, String> {
-    let mut view = cache.capture(cdp, session).await?;
+    let mut view = cache.capture(driver, session).await?;
     if wait_mode == "none" || is_hydrated(&view) {
         cache.store(view.clone()).await;
         return Ok(view);
@@ -56,10 +56,10 @@ pub(crate) async fn capture_hydrated(
             break;
         }
         sleep(Duration::from_millis(250).min(rem)).await;
-        view = cache.capture(cdp, session).await?;
+        view = cache.capture(driver, session).await?;
         if is_hydrated(&view) {
             sleep(Duration::from_millis(200)).await;
-            if let Ok(settled) = cache.capture(cdp, session).await {
+            if let Ok(settled) = cache.capture(driver, session).await {
                 view = settled;
             }
             break;
@@ -80,12 +80,12 @@ pub(crate) async fn capture_hydrated(
 
 pub(in crate::code) async fn capture_and_resolve(
     cache: &ViewCache,
-    cdp: &CdpClient,
+    driver: &DriverHandle,
     session: &str,
     loc: &Locator,
     strict: bool,
 ) -> Result<(View, Result<Element, String>), String> {
-    let view = cache.capture(cdp, session).await?;
+    let view = cache.capture(driver, session).await?;
     let res = if strict {
         select::resolve_strict(&view, loc).cloned()
     } else {
@@ -94,7 +94,7 @@ pub(in crate::code) async fn capture_and_resolve(
     if res.is_ok() || res.as_ref().is_err_and(|e| e.contains("ambiguous locator")) {
         return Ok((view, res));
     }
-    let full = cache.capture_full_page(cdp, session).await?;
+    let full = cache.capture_full_page(driver, session).await?;
     let full_res = if strict {
         select::resolve_strict(&full, loc).cloned()
     } else {

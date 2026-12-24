@@ -33,21 +33,21 @@ pub(in crate::code) async fn run_find(
     let scope = args["scope"]
         .as_str()
         .or_else(|| args["locator"]["scope"].as_str());
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let (view, full_page) = if all {
         if scope == Some("viewport") {
-            (env.cache.capture(&cdp, &session).await?, false)
+            (env.cache.capture(&driver, &session).await?, false)
         } else {
-            (env.cache.capture_full_page(&cdp, &session).await?, true)
+            (env.cache.capture_full_page(&driver, &session).await?, true)
         }
     } else if scope == Some("page") {
-        (env.cache.capture_full_page(&cdp, &session).await?, true)
+        (env.cache.capture_full_page(&driver, &session).await?, true)
     } else {
-        let vp = env.cache.capture(&cdp, &session).await?;
+        let vp = env.cache.capture(&driver, &session).await?;
         if scope == Some("viewport") || select::resolve_one(&vp, &loc).is_ok() {
             (vp, false)
         } else {
-            let full = env.cache.capture_full_page(&cdp, &session).await?;
+            let full = env.cache.capture_full_page(&driver, &session).await?;
             if select::resolve_one(&full, &loc).is_ok() {
                 (full, true)
             } else {

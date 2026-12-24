@@ -2,6 +2,7 @@ mod actions;
 mod auth;
 mod code;
 mod ctl;
+mod driver;
 mod guard;
 mod http;
 mod mcp;

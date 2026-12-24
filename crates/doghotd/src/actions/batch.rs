@@ -15,12 +15,12 @@ pub(super) async fn handle_run(ctx: &ActionCtx<'_>, args: &Value) -> Result<Acti
     let mut last_output = ActionOutput::Text("ok (0 steps)".into());
     for (idx, (tool, step_args_opt)) in steps.iter().enumerate() {
         let step_args = step_args_opt.unwrap_or(&empty_args);
-        let (cdp, session) = {
+        let (driver, session) = {
             let live = ctx.browser.read().await;
-            (live.cdp.clone(), live.session.clone())
+            (live.driver.clone(), live.session.clone())
         };
         let step_ctx = ActionCtx {
-            cdp: &cdp,
+            driver: &driver,
             session: &session,
             browser: ctx.browser,
             display: ctx.display,

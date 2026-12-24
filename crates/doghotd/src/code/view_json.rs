@@ -2,15 +2,15 @@ use super::bridge::BridgeEnv;
 use serde_json::{json, Value};
 
 pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (cdp, session) = {
+    let (driver, session) = {
         let live = env.browser.read().await;
-        (live.cdp.clone(), live.session.clone())
+        (live.driver.clone(), live.session.clone())
     };
     let full_page = args["scope"].as_str() == Some("page");
     let mut view = if full_page {
-        env.cache.capture_full_page(&cdp, &session).await?
+        env.cache.capture_full_page(&driver, &session).await?
     } else {
-        env.cache.capture(&cdp, &session).await?
+        env.cache.capture(&driver, &session).await?
     };
     let budget = args["budget"].as_u64().map(|b| b as usize).unwrap_or(0);
     if budget > 0 {
@@ -62,11 +62,11 @@ pub(super) async fn view_json(env: &BridgeEnv, args: &Value) -> Result<String, S
 }
 
 pub(super) async fn read_markdown(env: &BridgeEnv, _args: &Value) -> Result<String, String> {
-    let (cdp, session) = {
+    let (driver, session) = {
         let live = env.browser.read().await;
-        (live.cdp.clone(), live.session.clone())
+        (live.driver.clone(), live.session.clone())
     };
-    let view = env.cache.capture_full_page(&cdp, &session).await?;
+    let view = env.cache.capture_full_page(&driver, &session).await?;
     env.cache.store(view.clone()).await;
     Ok(doghot_view::to_markdown(&view))
 }

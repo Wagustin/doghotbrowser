@@ -6,5 +6,4 @@ mod settings;
 mod startup;
 mod viewer;
 
-pub(crate) use handlers::CdpAdapter;
 pub(crate) use startup::serve;

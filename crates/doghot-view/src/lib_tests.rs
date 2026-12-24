@@ -1,26 +1,21 @@
 use super::*;
 
-struct Mock;
-
-#[async_trait::async_trait]
-impl CdpCall for Mock {
-    async fn call(&self, _: Option<&str>, method: &str, _: Value) -> Result<Value> {
-        let raw = match method {
-            "DOMSnapshot.captureSnapshot" => {
-                include_str!("../tests/fixtures/real_snapshot.json")
-            }
-            "Browser.getWindowForTarget" => {
-                r#"{"windowId":1,"bounds":{"left":0,"top":0,"width":1280,"height":800,"windowState":"normal"}}"#
-            }
-            _ => include_str!("../tests/fixtures/layout-metrics.json"),
-        };
-        serde_json::from_str(raw).map_err(|e| Error::Cdp(e.to_string()))
-    }
-}
-
-#[tokio::test]
-async fn parses_real_dom_snapshot_elements_and_text() {
-    let view = capture(&Mock, None, 1).await.unwrap();
+#[test]
+fn parses_real_dom_snapshot_elements_and_text() {
+    let parse = |raw: &str| serde_json::from_str::<Value>(raw).unwrap();
+    let snapshot = parse(include_str!("../tests/fixtures/real_snapshot.json"));
+    let window = parse(
+        r#"{"windowId":1,"bounds":{"left":0,"top":0,"width":1280,"height":800,"windowState":"normal"}}"#,
+    );
+    let metrics = parse(include_str!("../tests/fixtures/layout-metrics.json"));
+    let view = build_view(
+        &snapshot,
+        Some(&window),
+        &metrics,
+        1,
+        &mut IdMap::default(),
+        false,
+    );
     for (role, name) in [
         ("link", "Ownership link"),
         ("button", "Go now"),

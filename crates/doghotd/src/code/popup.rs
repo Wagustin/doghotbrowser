@@ -3,7 +3,7 @@ use super::bridge::{run_prim, BridgeEnv};
 use super::effect::{
     browser_pair, build_effect, is_vignette_redirect, is_vignette_url, smart_click,
 };
-use super::{select, wait, wait_hydrate};
+use super::{select, wait_hydrate};
 use doghot_proto::{Element, View};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -20,12 +20,12 @@ pub(in crate::code) async fn ensure_in_viewport(
         return Ok(el.clone());
     }
     let delta_y = el.rect.y - (sh / 3);
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     env.display
         .move_to(el.rect.x + (el.rect.width as i32 / 2), sh / 2);
     run_prim(env, "scroll", &json!({"dy": delta_y, "dx": 0})).await?;
     sleep(Duration::from_millis(150)).await;
-    let fresh = env.cache.capture(&cdp, &session).await?;
+    let fresh = env.cache.capture(&driver, &session).await?;
     let resolved = fresh
         .elements
         .iter()
@@ -45,16 +45,16 @@ pub(in crate::code) async fn recover_vignette(
     if !is_vignette_redirect(prev_url, &next.url) {
         return Ok(false);
     }
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let _ = run_prim(env, "key", &json!({"combo": "Escape"})).await;
     sleep(Duration::from_millis(250)).await;
-    *next = env.cache.capture(&cdp, &session).await?;
+    *next = env.cache.capture(&driver, &session).await?;
     if is_vignette_url(&next.url) {
         if let Some(id) = select::find_cookie_accept(next).map(|e| e.id) {
             env.cache.store(next.clone()).await;
             let _ = run_prim(env, "click", &json!({"target": format!("#{id}")})).await;
             sleep(Duration::from_millis(350)).await;
-            *next = env.cache.capture(&cdp, &session).await?;
+            *next = env.cache.capture(&driver, &session).await?;
         }
     }
     if is_vignette_url(&next.url) {
@@ -62,9 +62,9 @@ pub(in crate::code) async fn recover_vignette(
             clicked_href.filter(|h| h.starts_with("http://") || h.starts_with("https://"))
         {
             env.guard.net.check_url_resolved(href).await?;
-            wait::navigate_and_wait(&cdp, &session, href, "load", 15_000).await?;
-            *next =
-                wait_hydrate::capture_hydrated(&env.cache, &cdp, &session, "load", 3_500).await?;
+            driver.navigate(&session, href, "load", 15_000).await?;
+            *next = wait_hydrate::capture_hydrated(&env.cache, &driver, &session, "load", 3_500)
+                .await?;
         }
     }
     env.cache.store(next.clone()).await;
@@ -72,11 +72,11 @@ pub(in crate::code) async fn recover_vignette(
 }
 
 pub(in crate::code) async fn dismiss_popups(env: &BridgeEnv) -> Result<String, String> {
-    let (cdp, session) = browser_pair(env).await;
+    let (driver, session) = browser_pair(env).await;
     let mut last_val: Option<Value> = None;
     let mut count = 0u32;
     for _ in 0..2 {
-        let view = env.cache.capture(&cdp, &session).await?;
+        let view = env.cache.capture(&driver, &session).await?;
         let accept_id = select::find_cookie_accept(&view).map(|el| el.id);
         let has_modal = view.dialog.is_some() || is_vignette_url(&view.url);
         env.cache.store(view.clone()).await;
@@ -91,7 +91,7 @@ pub(in crate::code) async fn dismiss_popups(env: &BridgeEnv) -> Result<String, S
         if count == 0 && has_modal {
             let _ = run_prim(env, "key", &json!({"combo": "Escape"})).await;
             sleep(Duration::from_millis(300)).await;
-            let after = env.cache.capture(&cdp, &session).await?;
+            let after = env.cache.capture(&driver, &session).await?;
             let changed = after.dialog != view.dialog
                 || !is_vignette_url(&after.url)
                 || after.elements.len() != view.elements.len();

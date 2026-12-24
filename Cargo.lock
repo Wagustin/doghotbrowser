@@ -431,11 +431,8 @@ version = "1.0.3"
 name = "doghot-view"
 version = "1.0.3"
 dependencies = [
- "async-trait",
  "doghot-proto",
  "serde_json",
- "thiserror",
- "tokio",
 ]
 
 [[package]]

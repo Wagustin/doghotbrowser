@@ -1,4 +1,4 @@
-use doghot_cdp::{Allowlist, CdpClient};
+use crate::driver::{self, DriverHandle};
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
@@ -35,7 +35,7 @@ pub struct BrowserSupervisor {
     notifier: Option<Box<dyn Notifier>>,
     deaths: VecDeque<Instant>,
     child: Option<Child>,
-    cdp: Option<CdpClient>,
+    driver: Option<DriverHandle>,
     retry: u32,
 }
 
@@ -46,7 +46,7 @@ impl BrowserSupervisor {
             notifier,
             deaths: VecDeque::new(),
             child: None,
-            cdp: None,
+            driver: None,
             retry: 0,
         }
     }
@@ -112,10 +112,9 @@ impl BrowserSupervisor {
         }
         let read = unsafe { std::fs::File::from_raw_fd(from_chrome.0) };
         let write = unsafe { std::fs::File::from_raw_fd(to_chrome.1) };
-        self.cdp = Some(CdpClient::from_pipe(
+        self.driver = Some(driver::cdp::from_pipe(
             tokio::fs::File::from_std(read),
             tokio::fs::File::from_std(write),
-            Allowlist,
         ));
         Ok(())
     }
@@ -130,8 +129,8 @@ impl BrowserSupervisor {
         self.child.as_ref().map(Child::id)
     }
 
-    pub fn cdp(&self) -> Option<&CdpClient> {
-        self.cdp.as_ref()
+    pub fn driver(&self) -> Option<&DriverHandle> {
+        self.driver.as_ref()
     }
 
     #[cfg(test)]
@@ -141,13 +140,13 @@ impl BrowserSupervisor {
 
     /// Stops Chromium cleanly for hibernation without recording a crash exit.
     pub async fn shutdown_graceful(&mut self, timeout: Duration) {
-        let cdp = self.cdp.take();
+        let driver = self.driver.take();
         let Some(mut child) = self.child.take() else {
             return;
         };
         // A regular quit writes recent cookies to disk; a signal may not.
-        if let (Some(cdp), Ok(None)) = (cdp, child.try_wait()) {
-            let quit = cdp.call(None, "Browser.close", serde_json::json!({}));
+        if let (Some(driver), Ok(None)) = (driver, child.try_wait()) {
+            let quit = driver.close();
             let _ = tokio::time::timeout(Duration::from_secs(2), quit).await;
             let deadline = Instant::now() + timeout;
             while Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {

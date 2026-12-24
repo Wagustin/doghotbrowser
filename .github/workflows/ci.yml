@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 scripts/check_env_docs.py
       - run: python3 scripts/check_policy.py
+      - run: python3 scripts/check_driver_boundary.py
   gitleaks:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04

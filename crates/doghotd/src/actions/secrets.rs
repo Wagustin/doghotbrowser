@@ -1,11 +1,11 @@
 use crate::vault::{canonical_origin, origin_allowed, valid_fill_origins};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub(super) async fn handle_secrets(
     ctx: &super::ActionCtx<'_>,
     args: &Value,
 ) -> Result<String, String> {
-    let (cdp, display, vault, guard) = (ctx.cdp, ctx.display, ctx.vault, ctx.guard);
+    let (driver, display, vault, guard) = (ctx.driver, ctx.display, ctx.vault, ctx.guard);
     match args["operation"].as_str().unwrap_or("") {
         "list" => {
             let meta = vault.list()?;
@@ -50,7 +50,7 @@ pub(super) async fn handle_secrets(
             // Bind the secret to the element the agent named: click it, then check that what is
             // under the pointer is a fillable input of the right kind before any key is sent.
             let (x, y, w, _) =
-                super::input::resolve_target(target, cdp, ctx.session, ctx.cache).await?;
+                super::input::resolve_target(target, driver, ctx.session, ctx.cache).await?;
             super::input::move_pointer(display, x, y, w, ctx.pace).await;
             display.focus_under_pointer();
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
@@ -84,49 +84,24 @@ async fn check_target(
     field: &str,
 ) -> Result<(), String> {
     let err = || "credential target cannot be verified".to_owned();
-    let (cdp, session) = (ctx.cdp, ctx.session);
-    let (backend, frame, node) = super::input::hit_node(cdp, session, x, y)
-        .await
-        .ok_or_else(err)?;
+    let (driver, session) = (ctx.driver, ctx.session);
+    let hit = driver.hit(session, x, y).await.ok_or_else(err)?;
     // The origin check covers the top page only, so never fill inside a frame.
-    if frame != ctx.browser.read().await.target_id {
+    if hit.frame != ctx.browser.read().await.target_id {
         return Err(err());
     }
     // The keys go to the focused element, so the checked node must be the one holding focus.
-    let tree = cdp
-        .call(
-            Some(session),
-            "Accessibility.getPartialAXTree",
-            json!({"backendNodeId": backend, "fetchRelatives": false}),
-        )
-        .await
-        .map_err(|_| err())?;
-    let focused = tree["nodes"][0]["properties"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|p| p["name"] == "focused" && p["value"]["value"] == true);
-    if !focused {
+    if !driver.is_focused(session, hit.node).await {
         return Err(err());
     }
-    let tag = node["nodeName"].as_str().unwrap_or("").to_ascii_lowercase();
-    let attrs: Vec<&str> = node["attributes"]
-        .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let get = |name: &str| {
-        attrs
-            .chunks(2)
-            .find(|p| p[0].eq_ignore_ascii_case(name))
-            .map(|p| p.get(1).copied().unwrap_or(""))
-    };
-    if node["frameId"].is_string() || (tag != "input" && tag != "textarea") {
+    let tag = hit.tag.as_str();
+    if hit.embeds_frame || (tag != "input" && tag != "textarea") {
         return Err(err());
     }
-    if get("disabled").is_some() || get("readonly").is_some() {
+    if hit.attribute("disabled").is_some() || hit.attribute("readonly").is_some() {
         return Err(err());
     }
-    let kind = get("type").unwrap_or("text").to_ascii_lowercase();
+    let kind = hit.attribute("type").unwrap_or("text").to_ascii_lowercase();
     let fits = if field == "password" {
         tag == "input" && kind == "password"
     } else {
@@ -145,18 +120,9 @@ fn valid_field(field: &str) -> bool {
 
 async fn active_tab_url(ctx: &super::ActionCtx<'_>) -> Result<String, String> {
     let target_id = ctx.browser.read().await.target_id.clone();
-    let result = ctx
-        .cdp
-        .call(None, "Target.getTargets", json!({}))
-        .await
-        .map_err(|e| e.to_string())?;
-    let target = result["targetInfos"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|t| t["targetId"] == target_id)
-        .ok_or("no active browser tab")?;
-    Ok(target["url"].as_str().unwrap_or("").to_owned())
+    let tabs = ctx.driver.tabs().await?;
+    let tab = tabs.get(&target_id).ok_or("no active browser tab")?;
+    Ok(tab.url.clone())
 }
 
 #[cfg(test)]

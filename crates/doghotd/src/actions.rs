@@ -1,9 +1,10 @@
+use crate::driver::{dialog::open as open_dialog, DriverHandle, Hit, Node};
 use doghot_human::Pace;
 use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 
 mod batch;
-pub(crate) mod dialog;
+mod dialog;
 mod input;
 mod keyboard;
 mod secrets;
@@ -24,7 +25,7 @@ pub enum ActionOutput {
 }
 
 pub struct ActionCtx<'a> {
-    pub cdp: &'a doghot_cdp::CdpClient,
+    pub driver: &'a DriverHandle,
     pub session: &'a str,
     pub browser: &'a crate::service::browser::BrowserHandle,
     pub display: &'a Arc<doghot_x11::input::Display>,
@@ -34,7 +35,7 @@ pub struct ActionCtx<'a> {
     pub guard: &'a Arc<crate::guard::Guard>,
 }
 
-/// Serializes actions: X11 pointer/keyboard and the CDP session are global
+/// Serializes actions: X11 pointer/keyboard and the browser session are global
 /// state, so two actions at once would interleave their input.
 static ACTION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -44,7 +45,7 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
     let _lock = ACTION_LOCK.lock().await;
     let mut outcome = dispatch(ctx, name, args).await;
     if !matches!(name, "rest" | "secrets" | "downloads" | "wait") {
-        if let Err(reason) = check_landed(ctx.cdp, ctx.browser, ctx.guard, ctx.cache).await {
+        if let Err(reason) = check_landed(ctx.driver, ctx.browser, ctx.guard, ctx.cache).await {
             outcome = Err(reason);
         }
     }
@@ -67,7 +68,7 @@ pub async fn run(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Action
 /// A page can move itself (redirects, scripts, links), so the address is
 /// checked again before anything read from it reaches the agent.
 pub(crate) async fn check_landed(
-    cdp: &doghot_cdp::CdpClient,
+    driver: &DriverHandle,
     browser: &crate::service::browser::BrowserHandle,
     guard: &crate::guard::Guard,
     cache: &ViewCache,
@@ -76,18 +77,11 @@ pub(crate) async fn check_landed(
         let live = browser.read().await;
         (live.target_id.clone(), live.session.clone())
     };
-    let url = cdp
-        .call(None, "Target.getTargets", json!({}))
+    let url = driver
+        .tabs()
         .await
         .ok()
-        .and_then(|targets| {
-            targets["targetInfos"]
-                .as_array()?
-                .iter()
-                .find(|info| info["targetId"] == target_id.as_str())?["url"]
-                .as_str()
-                .map(str::to_owned)
-        })
+        .and_then(|tabs| tabs.get(&target_id).map(|tab| tab.url.clone()))
         .unwrap_or_default();
     let inner = url.strip_prefix("blob:").unwrap_or(&url);
     let internal = ["about:", "data:", "chrome-error:", "chrome://new"];
@@ -95,13 +89,7 @@ pub(crate) async fn check_landed(
         return Ok(());
     }
     if let Err(reason) = guard.net.check_url_resolved(inner).await {
-        let _ = cdp
-            .call(
-                Some(&session),
-                "Page.navigate",
-                json!({"url": "about:blank"}),
-            )
-            .await;
+        let _ = driver.show_blank(&session).await;
         cache.clear().await;
         return Err(format!(
             "blocked: {reason}; the page went there by itself and was closed"
@@ -110,25 +98,22 @@ pub(crate) async fn check_landed(
     Ok(())
 }
 async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<ActionOutput, String> {
-    tabs::ensure_active_target(ctx.cdp, ctx.browser).await?;
+    tabs::ensure_active_target(ctx.driver, ctx.browser).await?;
     if name == "run" {
         return batch::handle_run(ctx, args).await;
     }
     // ctx.session was captured before the check above, which may have
     // reattached to another tab: run with the live session.
     let session = ctx.browser.read().await.session.clone();
-    // Dialog events only arrive from sessions with the Page domain on, and popups and
-    // new tabs get fresh sessions. Enabling it twice is a no-op.
-    match dialog::open(&session) {
-        None => {
-            let _ = ctx.cdp.call(Some(&session), "Page.enable", json!({})).await;
-        }
+    // Popups and new tabs get fresh sessions, without dialog events yet.
+    match open_dialog(&session) {
+        None => ctx.driver.enable_events(&session).await,
         // These need the blocked renderer and would only hit the CDP timeout.
         Some(dlg) if matches!(name, "navigate" | "upload") => return Err(dlg.note()),
         Some(_) => {}
     }
     let ctx = ActionCtx {
-        cdp: ctx.cdp,
+        driver: ctx.driver,
         session: &session,
         browser: ctx.browser,
         display: ctx.display,
@@ -142,38 +127,26 @@ async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Actio
 
 /// Moves to a living tab when the active one closed itself, e.g. a login popup.
 pub(crate) async fn ensure_active_tab(
-    cdp: &doghot_cdp::CdpClient,
+    driver: &DriverHandle,
     browser: &crate::service::browser::BrowserHandle,
 ) -> Result<(), String> {
-    tabs::ensure_active_target(cdp, browser).await
+    tabs::ensure_active_target(driver, browser).await
 }
 
 pub async fn reset_session(
     browser: &crate::service::browser::BrowserHandle,
     cache: &ViewCache,
 ) -> Result<String, String> {
-    let (cdp, active_id) = {
+    let (driver, active_id) = {
         let mut live = browser.write().await;
         live.parked.clear();
-        (live.cdp.clone(), live.target_id.clone())
+        (live.driver.clone(), live.target_id.clone())
     };
-    tab_park::park_background_tabs(&cdp, browser, &active_id).await;
+    tab_park::park_background_tabs(&driver, browser, &active_id).await;
     browser.write().await.parked.clear();
     let session = browser.read().await.session.clone();
-    cdp.call(
-        Some(&session),
-        "Page.navigate",
-        json!({"url": "about:blank"}),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    let _ = cdp
-        .call(
-            None,
-            "Memory.simulatePressureNotification",
-            json!({"level": "critical"}),
-        )
-        .await;
+    driver.show_blank(&session).await?;
+    let _ = driver.relieve_memory().await;
     cache.clear().await;
     Ok("session reset to about:blank".into())
 }
@@ -183,26 +156,23 @@ pub(crate) async fn run_single(
     name: &str,
     args: &Value,
 ) -> Result<ActionOutput, String> {
-    let (cdp, session, display, pace) = (ctx.cdp, ctx.session, ctx.display, ctx.pace);
+    let (driver, session, display, pace) = (ctx.driver, ctx.session, ctx.display, ctx.pace);
     match name {
-        "view" => view::handle_view(cdp, session, display, ctx.cache, args).await,
+        "view" => view::handle_view(driver, session, display, ctx.cache, args).await,
         "navigate" => {
             let url = args["url"].as_str().ok_or("url is required")?;
             ctx.guard.net.check_url_resolved(url).await?;
             let wait_mode = args["wait"].as_str().unwrap_or("load");
             let timeout_ms = args["timeout"].as_u64().unwrap_or(15_000);
-            let ms = crate::code::wait::navigate_and_wait(cdp, session, url, wait_mode, timeout_ms)
-                .await?;
-            let _ = cdp
-                .call(Some(session), "Page.bringToFront", json!({}))
-                .await;
+            let ms = driver.navigate(session, url, wait_mode, timeout_ms).await?;
+            driver.bring_to_front(session).await;
             if display.pointer().1 < 100 {
                 display.move_to(640, 450);
             }
             display.focus_under_pointer();
             let (view_url, mut view_title, view_dialog, blocked, thin) =
                 match crate::code::wait_hydrate::capture_hydrated(
-                    ctx.cache, cdp, session, wait_mode, timeout_ms,
+                    ctx.cache, driver, session, wait_mode, timeout_ms,
                 )
                 .await
                 {
@@ -227,7 +197,7 @@ pub(crate) async fn run_single(
                 };
             if view_title.is_empty() {
                 let tid = ctx.browser.read().await.target_id.clone();
-                view_title = crate::code::effect::target_title(cdp, &tid).await;
+                view_title = crate::code::effect::target_title(driver, &tid).await;
             }
             let mut reply = json!({
                 "ok": true, "url": view_url, "title": view_title,
@@ -239,7 +209,7 @@ pub(crate) async fn run_single(
             }
             Ok(ActionOutput::Text(reply.to_string()))
         }
-        "tabs" => tabs::handle_tabs(cdp, ctx.browser, ctx.guard, args)
+        "tabs" => tabs::handle_tabs(driver, ctx.browser, ctx.guard, args)
             .await
             .map(ActionOutput::Text),
         "wait" => {
@@ -259,11 +229,12 @@ pub(crate) async fn run_single(
                     text.contains(' ').then_some("type with Space")
                 };
                 if let Some(detail) = detail {
-                    input::approve_activation(cdp, ctx.browser, ctx.guard, "type", detail).await?;
+                    input::approve_activation(driver, ctx.browser, ctx.guard, "type", detail)
+                        .await?;
                 }
             }
             if let Some(at) = args["at"].as_str().filter(|_| name == "scroll") {
-                let (x, y, w, _) = input::resolve_target(at, cdp, session, ctx.cache).await?;
+                let (x, y, w, _) = input::resolve_target(at, driver, session, ctx.cache).await?;
                 input::move_pointer(display, x, y, w, pace).await;
             }
             input::scroll_and_type(display, pace, name, args)
@@ -282,7 +253,7 @@ pub(crate) async fn run_single(
                 } else {
                     format!("key {combo}")
                 };
-                input::approve_activation(cdp, ctx.browser, ctx.guard, "key", &detail).await?;
+                input::approve_activation(driver, ctx.browser, ctx.guard, "key", &detail).await?;
             }
             let hold = Duration::from_millis(pace.key_hold_ms());
             for symbol in &symbols {
@@ -298,10 +269,10 @@ pub(crate) async fn run_single(
                 "key {combo} | pointer=({px},{py})"
             )))
         }
-        "dialog" => dialog::handle(cdp, session, args)
+        "dialog" => dialog::handle(driver, session, args)
             .await
             .map(ActionOutput::Text),
-        "rest" => handle_rest(cdp, args).await.map(ActionOutput::Text),
+        "rest" => handle_rest(driver, args).await.map(ActionOutput::Text),
         "secrets" => secrets::handle_secrets(ctx, args)
             .await
             .map(ActionOutput::Text),
@@ -328,82 +299,44 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
         return Err("file must be a regular file inside the upload dir".into());
     }
     let element = file_input(ctx, target).await?;
-    let mut params = json!({"files": [file.display().to_string()]});
-    params[element.0] = json!(element.1);
-    ctx.cdp
-        .call(Some(ctx.session), "DOM.setFileInputFiles", params)
-        .await
-        .map_err(|e| format!("DOM.setFileInputFiles failed: {e}"))?;
+    ctx.driver.set_file(ctx.session, element, &file).await?;
     Ok(format!("uploaded {} to {target}", file.display()))
 }
 
 /// Sites usually hide the real input behind a button, so besides the element
 /// under the target accept the only file input of the page, or `file:N`.
-async fn file_input(ctx: &ActionCtx<'_>, target: &str) -> Result<(&'static str, i64), String> {
+async fn file_input(ctx: &ActionCtx<'_>, target: &str) -> Result<Node, String> {
     let index = target
         .strip_prefix("file:")
         .and_then(|n| n.parse::<usize>().ok());
     if index.is_none() {
-        let (x, y, _, _) = input::resolve_target(target, ctx.cdp, ctx.session, ctx.cache).await?;
-        if let Some((backend, _, node)) = input::hit_node(ctx.cdp, ctx.session, x, y).await {
-            if is_file_input(&node) {
-                return Ok(("backendNodeId", backend));
+        let (x, y, _, _) =
+            input::resolve_target(target, ctx.driver, ctx.session, ctx.cache).await?;
+        if let Some(hit) = ctx.driver.hit(ctx.session, x, y).await {
+            if is_file_input(&hit) {
+                return Ok(hit.node);
             }
         }
     }
-    let document = ctx
-        .cdp
-        .call(Some(ctx.session), "DOM.getDocument", json!({"depth": 0}))
-        .await
-        .map_err(|e| e.to_string())?;
-    let found = ctx
-        .cdp
-        .call(
-            Some(ctx.session),
-            "DOM.querySelectorAll",
-            json!({"nodeId": document["root"]["nodeId"], "selector": "input[type=file]"}),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    let inputs = found["nodeIds"].as_array().map_or(&[][..], Vec::as_slice);
+    let inputs = ctx.driver.file_inputs(ctx.session).await?;
     let chosen = match index {
         Some(n) => inputs.get(n),
         None if inputs.len() == 1 => inputs.first(),
         None => None,
     };
-    chosen
-        .and_then(Value::as_i64)
-        .map(|node| ("nodeId", node))
-        .ok_or_else(|| {
-            format!(
-                "no file input under target; the page has {} file inputs, use target \"file:0\" onwards",
-                inputs.len()
-            )
-        })
+    chosen.copied().ok_or_else(|| {
+        format!(
+            "no file input under target; the page has {} file inputs, use target \"file:0\" onwards",
+            inputs.len()
+        )
+    })
 }
 
-/// DOM.describeNode reports attributes as a flat name/value array.
-fn is_file_input(node: &Value) -> bool {
-    if !node["nodeName"]
-        .as_str()
-        .unwrap_or_default()
-        .eq_ignore_ascii_case("input")
-    {
-        return false;
-    }
-    let attrs = node["attributes"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    attrs.chunks(2).any(|pair| {
-        pair.first()
-            .and_then(Value::as_str)
-            .is_some_and(|name| name.eq_ignore_ascii_case("type"))
-            && pair
-                .get(1)
-                .and_then(Value::as_str)
-                .is_some_and(|value| value.eq_ignore_ascii_case("file"))
-    })
+fn is_file_input(hit: &Hit) -> bool {
+    hit.tag == "input"
+        && hit
+            .attribute("type")
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("file"))
 }
 
 fn list_downloads() -> Result<String, String> {
@@ -423,13 +356,13 @@ fn list_downloads() -> Result<String, String> {
     serde_json::to_string(&files).map_err(|e| e.to_string())
 }
 
-async fn handle_rest(cdp: &doghot_cdp::CdpClient, args: &Value) -> Result<String, String> {
+async fn handle_rest(driver: &DriverHandle, args: &Value) -> Result<String, String> {
     match args["operation"].as_str().unwrap_or("status") {
         "status" => Ok(serde_json::to_string(&crate::rest_runtime::pending_json())
             .unwrap_or_else(|_| "[]".into())),
         "answer" => {
             crate::rest_runtime::answer(
-                cdp,
+                driver,
                 args["id"].as_str().ok_or("proposal id is required")?,
                 args["answer"].as_str().ok_or("answer is required")?,
             )
