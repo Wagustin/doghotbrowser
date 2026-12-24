@@ -153,7 +153,7 @@ pub fn start(
             if let Ok(result) = cdp.call(None, "Target.getTargets", json!({})).await {
                 let renderer_mb = crate::meminfo::snapshot(pid).renderer_pss_mb;
                 let human_busy = rfb.human_in_control();
-                let active = handle.read().await.target_id.clone();
+                let active = browser.read().await.target_id.clone();
                 let tabs = cdp::build_tabs(&result, renderer_mb, human_busy, &active);
                 let input = RestInput {
                     last_agent_ms: agent,
