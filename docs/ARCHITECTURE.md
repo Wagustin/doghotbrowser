@@ -14,14 +14,12 @@ browser profile in `/data/profile` and runtime state in `/data/state`; the
   window manager.
 - It starts a **headful Chromium** on that display with the persistent profile
   and Chromium's own sandbox. If Chromium exits, it is restarted with an
-  exponential backoff (1 s up to 32 s); after five exits in ten minutes a
-  configured notifier is told.
+  exponential backoff (1 s up to 32 s).
 - Chromium talks to the daemon over **CDP on a pipe**
   (`--remote-debugging-pipe`), not a TCP port. The daemon only sends methods
   on an allowlist; `Runtime.enable` is never called.
 - `doghot-human` turns targets into mouse paths, typing plans and scroll bursts;
-  `doghot-x11` delivers them through XTest and captures the screen through XShm,
-  so pages receive trusted input events.
+  `doghot-x11` delivers them through XTest, so pages receive trusted input events.
 - Code Mode scripts run on Boa, an embedded JavaScript engine, in a separate
   worker process with CPU and memory limits.
 - The viewer at `/` is a static page with noVNC and a sidebar for status, rest,

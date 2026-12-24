@@ -5,7 +5,6 @@ impl Allowlist {
     pub fn allows(&self, method: &str) -> bool {
         const METHODS: &[&str] = &[
             "Accessibility.getPartialAXTree",
-            "Accessibility.queryAXTree",
             "Browser.close",
             "Browser.getVersion",
             "Browser.getWindowForTarget",
@@ -23,14 +22,12 @@ impl Allowlist {
             "Page.navigate",
             "Page.bringToFront",
             "Page.setWebLifecycleState",
-            "Target.setDiscoverTargets",
             "Target.createTarget",
             "Target.getTargets",
             "Target.activateTarget",
             "Target.closeTarget",
             "Target.attachToTarget",
             "Target.detachFromTarget",
-            "Target.setAutoAttach",
             "Memory.simulatePressureNotification",
         ];
         METHODS.contains(&method)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3 — 2026-12-24
+
+### Changed
+- Pages get the notification and speech APIs like in any browser; notification prompts are denied by policy.
+
+### Removed
+- Unused noVNC pages, old benchmark scripts and three CDP methods nothing called.
+
 ## 1.0.2 — 2026-12-24
 
 ### Fixed

@@ -39,14 +39,6 @@ function updateOSBadges() {
   releaseHint.textContent = `Release keyboard: ${releaseShortcutLabel(os)}`;
 }
 
-function setDesktopAttr(viewOnly) {
-  const url = new URL(desktop.getAttribute("src") || "/vendor/novnc/vnc.html?autoconnect=false&path=vnc", location.origin);
-  url.searchParams.set("autoconnect", "true");
-  url.searchParams.set("view_only", viewOnly ? "true" : "false");
-  url.searchParams.set("resize", "scale");
-  desktop.setAttribute("src", url.toString());
-}
-
 function setControlUI(active, label) {
   controlled = active;
   desktop.dataset.controlled = active ? "true" : "false";
@@ -126,7 +118,6 @@ async function connectViewer(endpoint, viewOnly, activeLabel, silent = false) {
   }
   if (authBox && !tokenInput.value.trim()) authBox.hidden = true;
   connectionEl.textContent = "Connected";
-  setDesktopAttr(viewOnly);
   setControlUI(!viewOnly, activeLabel);
   if (!rfb && !connecting) mountRFB(viewOnly);
   return true;
@@ -144,7 +135,6 @@ async function releaseControl() {
   } catch {
     // Still drop local control state so keyboard returns to user.
   }
-  setDesktopAttr(true);
   setControlUI(false, "Viewer mode (agent active)");
 }
 

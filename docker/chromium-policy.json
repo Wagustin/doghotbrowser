@@ -1,6 +1,7 @@
 {
   "MetricsReportingEnabled": false,
   "SyncDisabled": true,
+  "DefaultNotificationsSetting": 2,
   "BrowserSignin": 0,
   "FirstRunExperience": false,
   "DefaultBrowserSettingEnabled": false,
