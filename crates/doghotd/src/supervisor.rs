@@ -141,10 +141,19 @@ impl BrowserSupervisor {
 
     /// Stops Chromium cleanly for hibernation without recording a crash exit.
     pub async fn shutdown_graceful(&mut self, timeout: Duration) {
-        self.cdp.take();
+        let cdp = self.cdp.take();
         let Some(mut child) = self.child.take() else {
             return;
         };
+        // A regular quit writes recent cookies to disk; a signal may not.
+        if let (Some(cdp), Ok(None)) = (cdp, child.try_wait()) {
+            let quit = cdp.call(None, "Browser.close", serde_json::json!({}));
+            let _ = tokio::time::timeout(Duration::from_secs(2), quit).await;
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
         if matches!(child.try_wait(), Ok(None)) {
             let pid = child.id() as libc::pid_t;
             // SAFETY: pid belongs to our direct child process and SIGTERM is graceful.

@@ -153,7 +153,8 @@ pub fn start(
             if let Ok(result) = cdp.call(None, "Target.getTargets", json!({})).await {
                 let renderer_mb = crate::meminfo::snapshot(pid).renderer_pss_mb;
                 let human_busy = rfb.human_in_control();
-                let tabs = cdp::build_tabs(&result, renderer_mb, human_busy);
+                let active = handle.read().await.target_id.clone();
+                let tabs = cdp::build_tabs(&result, renderer_mb, human_busy, &active);
                 let input = RestInput {
                     last_agent_ms: agent,
                     last_human_ms: human,
@@ -183,12 +184,9 @@ pub fn start(
                             && !human_busy
                             && !rfb.has_active_clients()
                             && pid > 0
-                            && hibernate::try_begin_hibernate(&hibernate)
+                            && !hibernate::try_begin_hibernate(&hibernate)
                         {
-                            // SAFETY: pid belongs to our Chromium child; SIGTERM is graceful.
-                            unsafe {
-                                libc::kill(pid, libc::SIGTERM);
-                            }
+                            // A wake request arrived first; try again on the next tick.
                         }
                     }
                     Err(error) => eprintln!("rest transition failed: {error}"),
