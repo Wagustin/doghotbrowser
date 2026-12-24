@@ -630,6 +630,16 @@ def jar_is_intact():
     return has_text(view, wanted)
 
 
+def asleep():
+    """Hibernation is reported first; Chromium takes a moment to quit cleanly."""
+    deadline = time.time() + 40
+    while time.time() < deadline:
+        if status().get("rest", {}).get("hibernated") and not chrome_pids():
+            return True
+        time.sleep(1)
+    return False
+
+
 def persist():
     """Cookies and storage must survive a restart and a hibernation. Runs last."""
     global SERVER
@@ -650,17 +660,11 @@ def persist():
     time.sleep(1)
     SERVER = start_server({"DOGHOT_REST_LIGHT_AFTER": "3s", "DOGHOT_REST_DEEP_AFTER": "8s"})
     checks["persist_after_restart"] = wait_healthz() and jar_is_intact()
-    deadline = time.time() + 40
-    while time.time() < deadline and not status().get("rest", {}).get("hibernated"):
-        time.sleep(1)
-    checks["persist_hibernated"] = (bool(status().get("rest", {}).get("hibernated"))
-                                    and not chrome_pids())
+    checks["persist_hibernated"] = asleep()
     checks["persist_after_wake"] = jar_is_intact()
     # Set right before sleeping: Chromium only writes cookies every 30 seconds.
     call("navigate", {"url": SITE + "/cookie.html#late"})
-    deadline = time.time() + 40
-    while time.time() < deadline and not status().get("rest", {}).get("hibernated"):
-        time.sleep(1)
+    checks["persist_hibernated_again"] = asleep()
     call("navigate", {"url": SITE + "/cookie.html"})
     _, view = wait_view(lambda v: has_text(v, "doghot_late=yes"), 10)
     checks["persist_late_cookie"] = has_text(view, "doghot_late=yes")
