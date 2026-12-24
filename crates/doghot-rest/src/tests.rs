@@ -140,4 +140,9 @@ fn expired_proposals_and_heavy_tabs_use_stable_target_id() {
     assert!(m
         .tick(13, &huge)
         .contains(&RestEffect::Discard("tab-9".into())));
+    let mut in_use = huge;
+    in_use.tabs[0].active = true;
+    assert!(!m
+        .tick(14, &in_use)
+        .contains(&RestEffect::Discard("tab-9".into())));
 }

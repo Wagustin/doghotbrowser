@@ -155,7 +155,8 @@ impl RestMachine {
                 continue;
             }
             if tab.memory_mb > self.cfg.kill_tab_mb {
-                if !tab.human_control {
+                // The tab in use is never dropped, however heavy.
+                if !tab.human_control && !tab.active {
                     effects.push(RestEffect::Discard(key.clone()));
                     self.proposals.remove(&key);
                 }

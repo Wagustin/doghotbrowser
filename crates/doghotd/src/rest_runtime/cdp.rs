@@ -64,19 +64,30 @@ impl crate::rest::CdpDiscard for RestCdp {
     }
 }
 
-pub(super) fn build_tabs(targets: &Value, renderer_mb: u64, human_control: bool) -> Vec<TabInfo> {
-    targets["targetInfos"]
+pub(super) fn build_tabs(
+    targets: &Value,
+    renderer_mb: u64,
+    human_control: bool,
+    active: &str,
+) -> Vec<TabInfo> {
+    let pages: Vec<&Value> = targets["targetInfos"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|item| item["type"] == "page")
+        .collect();
+    // Only the total is measured, so share it out; the whole sum on every tab
+    // would make them all look too heavy.
+    let each_mb = renderer_mb / pages.len().max(1) as u64;
+    pages
+        .into_iter()
         .enumerate()
         .map(|(index, item)| TabInfo {
             id: index as u32,
             target_id: item["targetId"].as_str().unwrap_or_default().to_owned(),
-            active: index == 0,
+            active: item["targetId"].as_str() == Some(active),
             human_control,
-            memory_mb: renderer_mb,
+            memory_mb: each_mb,
             ..Default::default()
         })
         .collect()
@@ -110,4 +121,23 @@ pub async fn answer(cdp: &CdpClient, id: &str, decision: &str) -> Result<String,
     }
     crate::rest::proposals::remove_id(id);
     Ok(format!("proposal {id}: {decision}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_tabs;
+    use serde_json::json;
+
+    #[test]
+    fn memory_is_shared_and_the_attached_tab_is_the_active_one() {
+        let targets = json!({"targetInfos": [
+            {"type": "page", "targetId": "a"},
+            {"type": "service_worker", "targetId": "w"},
+            {"type": "page", "targetId": "b"},
+        ]});
+        let tabs = build_tabs(&targets, 900, false, "b");
+        assert_eq!(tabs.len(), 2);
+        assert!(!tabs[0].active && tabs[1].active);
+        assert_eq!(tabs[0].memory_mb, 450);
+    }
 }

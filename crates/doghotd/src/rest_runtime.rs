@@ -184,9 +184,9 @@ pub fn start(
                             && !human_busy
                             && !rfb.has_active_clients()
                             && pid > 0
-                            && !hibernate::try_begin_hibernate(&hibernate)
                         {
-                            // A wake request arrived first; try again on the next tick.
+                            // The monitor then closes Chromium cleanly.
+                            let _ = hibernate::try_begin_hibernate(&hibernate);
                         }
                     }
                     Err(error) => eprintln!("rest transition failed: {error}"),

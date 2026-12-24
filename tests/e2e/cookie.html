@@ -8,6 +8,9 @@ if (location.hash === "#set") {
   document.cookie = "doghot_session=yes";
   localStorage.setItem("doghot_ls", "yes");
 }
+if (location.hash === "#late") {
+  document.cookie = "doghot_late=yes; max-age=86400";
+}
 const jar = document.cookie.split("; ").sort().join(",");
 document.querySelector("#jar").textContent = "jar: " + jar + " ls=" + localStorage.getItem("doghot_ls");
 </script>

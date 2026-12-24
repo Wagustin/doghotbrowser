@@ -656,6 +656,14 @@ def persist():
     checks["persist_hibernated"] = (bool(status().get("rest", {}).get("hibernated"))
                                     and not chrome_pids())
     checks["persist_after_wake"] = jar_is_intact()
+    # Set right before sleeping: Chromium only writes cookies every 30 seconds.
+    call("navigate", {"url": SITE + "/cookie.html#late"})
+    deadline = time.time() + 40
+    while time.time() < deadline and not status().get("rest", {}).get("hibernated"):
+        time.sleep(1)
+    call("navigate", {"url": SITE + "/cookie.html"})
+    _, view = wait_view(lambda v: has_text(v, "doghot_late=yes"), 10)
+    checks["persist_late_cookie"] = has_text(view, "doghot_late=yes")
 
 
 def viewer():
