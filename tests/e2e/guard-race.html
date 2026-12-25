@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>e2e guard race</title>
+<style>button { width: 200px; height: 60px }</style>
+<div id="box" style="position:relative"><button id="act" type="button"><span>Continue</span></button></div>
+<form id="form"><input aria-label="Amount"> <button id="send">Send</button></form>
+<div><input aria-label="Note"> <button type="button" id="pay">Guarded action</button></div>
+<div><textarea aria-label="Memo"></textarea> <button type="button" id="pay2">Guarded action</button></div>
+<h1 id="out">not clicked</h1>
+<script>
+// The part after "?" says what changes; the key x is the moment, unless it is the mouse.
+const mode = location.search.slice(1), $ = (id) => document.getElementById(id);
+const rename = (id) => { $(id).innerHTML = "<span>Guarded action</span>"; };
+const done = (event) => { event.preventDefault(); $("out").textContent = "clicked"; };
+$("act").onclick = (event) => { done(event); if (mode === "twice") rename("act"); };
+$("form").onsubmit = done;
+$("pay").onclick = $("pay2").onclick = done;
+if (mode === "hover") $("act").onmouseenter = () => rename("act");
+if (mode === "frame") $("box").innerHTML = `<iframe width="400" height="200" src="${
+  location.href.replace("127.0.0.1", "localhost").split("?")[0]}"></iframe>`;
+// The same as "late" on a page that is scrolled down.
+if (mode === "scrolled") {
+  document.body.style = "padding: 700px 0 2000px";
+  history.scrollRestoration = "manual";
+  onload = () => scrollTo(0, 500);
+}
+document.onkeydown = (event) => {
+  if (event.key !== "x") return;
+  if (mode === "late" || mode === "scrolled") rename("act");
+  if (mode === "form") rename("send");
+  if (mode === "elsewhere") rename("act");
+  if (mode === "cover") {
+    const cover = document.createElement("button");
+    cover.style = "position:absolute;left:0;top:0";
+    cover.textContent = "Guarded action";
+    cover.onclick = done;
+    $("box").append(cover);
+  }
+};
+</script>

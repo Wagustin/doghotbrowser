@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 — 2026-12-25
+
+### Security
+- `DOGHOT_GUARD_ACTIONS`: a button that changed its name after the page was read, or when the mouse reached it, was clicked without approval. The `cdp` driver trusted the name of the last read. Both drivers now move the mouse, read what is under it and only then press, and refuse when it cannot be read.
+- Enter, Space and typed line breaks now check the focused element and the buttons of its form, also after a tab inside the typed text.
+
+### Changed
+- With approvals on, both drivers refuse clicks and activating keys while a JavaScript dialog is open, and clicks inside frames from another site are refused by `cdp` when `DOGHOT_GUARD_ACTIONS` is set.
+
 ## 1.1.0 — 2026-12-25
 
 ### Added

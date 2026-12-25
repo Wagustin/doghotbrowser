@@ -55,12 +55,8 @@ pub(super) async fn handle_secrets(
             if (raw || driver.needs_point_check()) && driver.above_page(ctx.session, x, y).await {
                 return Err("credential target cannot be verified".into());
             }
-            super::input::approve_fill_click(ctx, &label, (x, y)).await?;
-            super::input::move_pointer(display, x, y, w, ctx.pace).await;
-            if !driver.takes_point(ctx.session, x, y) {
-                return Err("credential target cannot be verified".into());
-            }
-            display.focus_under_pointer();
+            // This click is checked and approved like any other.
+            super::input::aim(ctx, &label, (x, y), w).await?;
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
             display.button(1, true);
             tokio::time::sleep(hold).await;

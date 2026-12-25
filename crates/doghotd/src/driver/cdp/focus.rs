@@ -1,0 +1,109 @@
+//! What Enter or Space would press.
+use super::dom::{accessible_name, ax_node, join_names};
+use crate::driver::{Node, Press};
+use doghot_cdp::CdpClient;
+use serde_json::{json, Value};
+
+/// The buttons that submit the form around the focus, and those placed outside
+/// of the form they submit.
+const SUBMITS: &str =
+    "form:focus-within :is(button:not([type=button i],[type=reset i]),input[type=submit i],input[type=image i]),\
+     :is(button,input[type=submit i],input[type=image i])[form]";
+
+async fn call(
+    cdp: &CdpClient,
+    session: &str,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let reply = cdp.call(Some(session), method, params).await;
+    reply.map_err(|e| format!("what has the keyboard cannot be checked: {e}"))
+}
+
+async fn query(
+    cdp: &CdpClient,
+    session: &str,
+    root: &Value,
+    selector: &str,
+) -> Result<Vec<i64>, String> {
+    let params = json!({"nodeId": root, "selector": selector});
+    let found = call(cdp, session, "DOM.querySelectorAll", params).await?;
+    let ids = found["nodeIds"].as_array().ok_or("invalid element list")?;
+    Ok(ids.iter().filter_map(Value::as_i64).collect())
+}
+
+/// The focused element and the document or shadow tree it is in.
+async fn focused(cdp: &CdpClient, session: &str) -> Result<Option<(Value, i64)>, String> {
+    let document = call(cdp, session, "DOM.getDocument", json!({"depth": 0})).await?;
+    let mut roots = vec![document["root"]["nodeId"].clone()];
+    let (mut found, mut hidden) = (None, false);
+    while let Some(root) = roots.pop() {
+        // The innermost comes last. It may be the host of a shadow tree.
+        let focus = query(cdp, session, &root, ":focus-within").await?;
+        let look_in = match focus.last() {
+            Some(id) => vec![*id],
+            None if found.is_some() => continue,
+            None => query(cdp, session, &root, "iframe,frame").await?,
+        };
+        let mut inner = Vec::new();
+        for id in look_in {
+            let described = call(cdp, session, "DOM.describeNode", json!({"nodeId": id})).await?;
+            let node = &described["node"];
+            if focus.is_empty() {
+                let content = &node["contentDocument"]["backendNodeId"];
+                hidden |= content.is_null();
+                inner.push(content.clone());
+            } else {
+                let shadows = node["shadowRoots"].as_array().into_iter().flatten();
+                let shadows = shadows.filter(|shadow| shadow["shadowRootType"] != "user-agent");
+                inner.extend(shadows.map(|shadow| shadow["backendNodeId"].clone()));
+            }
+        }
+        if let Some(id) = focus.last() {
+            found = Some((root, *id));
+            roots.clear();
+        }
+        inner.retain(|id| !id.is_null());
+        if !inner.is_empty() {
+            let params = json!({"backendNodeIds": inner});
+            let method = "DOM.pushNodesByBackendIdsToFrontend";
+            let pushed = call(cdp, session, method, params).await?;
+            roots.extend(pushed["nodeIds"].as_array().into_iter().flatten().cloned());
+        }
+    }
+    if found.is_none() && hidden {
+        return Err(
+            "the keyboard may be in a frame that cannot be checked; click a field of the page first"
+                .into(),
+        );
+    }
+    Ok(found)
+}
+
+pub(super) async fn key_target(
+    cdp: &CdpClient,
+    session: &str,
+    press: Press,
+) -> Result<Option<String>, String> {
+    let node = |id| Node { key: "nodeId", id };
+    let Some((root, id)) = focused(cdp, session).await? else {
+        return Ok(Some(String::new()));
+    };
+    let ax = ax_node(cdp, session, node(id))
+        .await
+        .ok_or("what has the keyboard cannot be checked; nothing was sent")?;
+    let role = ax["role"]["value"].as_str().unwrap_or("");
+    let field = matches!(role, "textbox" | "searchbox" | "combobox" | "spinbutton");
+    let mut properties = ax["properties"].as_array().into_iter().flatten();
+    let lines = properties.any(|p| p["name"] == "multiline" && p["value"]["value"] == true);
+    if field && (press == Press::Space || lines) {
+        return Ok(None);
+    }
+    let mut names = vec![ax["name"]["value"].as_str().unwrap_or("").to_owned()];
+    if press == Press::Enter && !matches!(role, "button" | "link") {
+        for id in query(cdp, session, &root, SUBMITS).await? {
+            names.push(accessible_name(cdp, session, node(id)).await);
+        }
+    }
+    Ok(Some(join_names(names)))
+}

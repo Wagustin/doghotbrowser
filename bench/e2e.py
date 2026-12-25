@@ -126,6 +126,8 @@ def execute_code(code):
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return {"error": f"{error}: {error.read().decode(errors='replace')}"}
     except Exception as error:
         return {"error": str(error)}
 
@@ -282,6 +284,9 @@ def offscreen():
         'var target = doghot.find({role:"button",name:"Offscreen target",scope:"page"}); '
         'doghot.click(target.id);')
     checks["click_offscreen_autoscroll"] = bool(reply.get("ok"))
+    if not reply.get("ok"):
+        result["offscreen_reply"] = reply
+        print("offscreen click:", reply)
 
 
 def recovery():
@@ -551,7 +556,83 @@ def guard():
     checks["guard_approve_clicks"] = has_text(view, "clicked 1")
     _, reply, _ = guarded_click("/approve", "/guard.html?leave", wait=8)
     checks["guard_recheck_refuses"] = "page changed" in json.dumps(reply)
+    guard_races()
     checks["guard_no_stale"] = human("/approvals") == []
+
+
+def denied(tool, arguments):
+    """Runs an action and denies what it asks; returns the request, the reply and the view."""
+    reply = {}
+    worker = threading.Thread(target=lambda: reply.update(call(tool, arguments)))
+    worker.start()
+    pending = []
+    while worker.is_alive() and not pending:
+        pending = human("/approvals")
+        time.sleep(.2)
+    for item in pending:
+        human("/deny", {"id": item["id"]})
+    worker.join(40)
+    time.sleep(.5)
+    return json.dumps(pending), json.dumps(reply), view_now()[1]
+
+
+def guard_races():
+    """The page changes after it was read, or when the mouse arrives."""
+    checks = result["checks"]
+
+    def race_page(mode, role="button", name="Continue"):
+        call("navigate", {"url": f"{SITE}/guard-race.html?{mode}"})
+        _, view = wait_view(lambda v: find_element(v, role, name) is not None, 10)
+        return find_element(view, role, name)
+
+    def expect(name, outcome, asks):
+        asked, reply, view = outcome
+        good = ("Guarded action" in asked and "rejected_by_human" in reply
+                and has_text(view, "not clicked")) if asks else (
+                    asked == "[]" and has_text(view, "clicked") and not has_text(view, "not clicked"))
+        checks[f"guard_race_{name}"] = good
+        if not good:
+            result.setdefault("races", {})[name] = [asked, reply, view["texts"]]
+
+    for mode, asks in (("late", True), ("hover", True), ("cover", True), ("scrolled", True),
+                       ("none", False)):
+        target = race_page(mode)
+        call("key", {"combo": "x"})
+        expect(mode, denied("click", {"target": f"#{target['id']}"}), asks)
+    # A click on the text inside a button is a click on the button.
+    x, y, w, h = race_page("late")["rect"]
+    call("key", {"combo": "x"})
+    expect("inner_text", denied("click", {"target": f"{x + w // 2},{y + h // 2}"}), True)
+    for tool, arguments in (("key", {"combo": "space"}), ("key", {"combo": "Return"}),
+                            ("type", {"text": "a b"})):
+        race_page("late")
+        call("key", {"combo": "Tab"})
+        call("key", {"combo": "x"})
+        expect(f"focused_{tool}_{list(arguments.values())[0]}", denied(tool, arguments), True)
+    for mode, asks in (("form", True), ("elsewhere", False)):
+        for tool, arguments in (("key", {"combo": "Return"}), ("type", {"text": "a b\n"})):
+            field = race_page(mode, "textbox", "Amount")
+            denied("click", {"target": f"#{field['id']}"})
+            call("key", {"combo": "x"})
+            expect(f"{mode}_{tool}", denied(tool, arguments), asks)
+
+    # A tab inside the typed text moves the focus to the button.
+    for name, field, text in (("tab_space", "Note", "x\t "), ("tab_return", "Memo", "a\t\n")):
+        x, y, w, h = race_page("none", "textbox", field)["rect"]
+        call("click", {"target": f"{x + w // 2},{y + h // 2}"})
+        expect(name, denied("type", {"text": text}), True)
+
+    target = race_page("twice")
+    reply = json.dumps(call("click", {"target": f"#{target['id']}", "count": 2}))
+    checks["guard_race_second_click"] = "clicked 1 of 2 times" in reply
+    call("navigate", {"url": f"{SITE}/guard-race.html?frame"})
+    time.sleep(2)
+    view = view_now()[1]
+    x, y, _, h = find_element(view, "textbox", "Amount")["rect"]
+    reply = json.dumps(call("click", {"target": f"{x + 20},{y - 100}"}))
+    checks["guard_race_foreign_frame"] = "cannot be checked" in reply
+    if not checks["guard_race_foreign_frame"]:
+        result.setdefault("races", {})["frame"] = reply
 
 
 def start_server(extra=None):
@@ -588,19 +669,8 @@ def guard_domain():
             action = ("key", {"combo": "space"})
         else:
             action = ("drag", {"from": f"#{button['id']}", "to": f"#{button['id']}"})
-        reply = {}
-        worker = threading.Thread(target=lambda: reply.update(call(*action)))
-        worker.start()
-        deadline = time.time() + 10
-        pending = []
-        while time.time() < deadline and not pending:
-            pending = human("/approvals")
-            time.sleep(.3)
-        for item in pending:
-            human("/deny", {"id": item["id"]})
-        worker.join(40)
-        _, view = view_now()
-        checks[f"guard_domain_{kind}"] = ("rejected_by_human" in json.dumps(reply)
+        _, reply, view = denied(*action)
+        checks[f"guard_domain_{kind}"] = ("rejected_by_human" in reply
                                           and has_text(view, "not clicked"))
 
 

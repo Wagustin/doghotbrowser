@@ -65,3 +65,10 @@ async fn close_tab_targets_exact_target_id() {
     assert_eq!(calls[0].0, "Target.closeTarget");
     assert_eq!(calls[0].1["targetId"], "stable-id-42");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn names_that_cannot_be_read_are_an_error() {
+    let (driver, _) = mock_cdp(false);
+    assert!(driver.names_under("sess-1", 10, 10).await.is_err());
+    assert!(driver.key_target("sess-1", Press::Enter).await.is_err());
+}

@@ -1,5 +1,5 @@
 //! Chromium over the DevTools protocol on a pipe.
-use super::{Attached, Driver, DriverHandle, Hit, Node, Tab, TabList};
+use super::{Attached, Driver, DriverHandle, Hit, Node, Press, Tab, TabList};
 use doghot_cdp::{Allowlist, CdpClient};
 use doghot_proto::View;
 use serde_json::{json, Value};
@@ -10,6 +10,7 @@ mod capture;
 mod connect;
 mod dialog;
 mod dom;
+mod focus;
 mod navigate;
 #[cfg(test)]
 mod tests;
@@ -196,13 +197,18 @@ impl Driver for CdpDriver {
         dom::hit(&self.0, session, x, y).await
     }
 
-    async fn label_at(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String> {
-        let Some(hit) = dom::hit(&self.0, session, x, y).await else {
-            return Ok(None);
-        };
-        // The accessible name is what approval rules match on; the tag alone never does.
+    async fn label_at(&self, session: &str, x: i32, y: i32) -> Option<String> {
+        let hit = dom::hit(&self.0, session, x, y).await?;
         let name = dom::accessible_name(&self.0, session, hit.node).await;
-        Ok(Some(format!("{} {name:?}", hit.tag)))
+        Some(format!("{} {name:?}", hit.tag))
+    }
+
+    async fn names_under(&self, session: &str, x: i32, y: i32) -> Result<String, String> {
+        dom::names_under(&self.0, session, x, y).await
+    }
+
+    async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {
+        focus::key_target(&self.0, session, press).await
     }
 
     async fn is_focused(&self, session: &str, node: Node) -> bool {

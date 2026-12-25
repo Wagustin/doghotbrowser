@@ -42,6 +42,7 @@ pub(super) mod state {
     pub const CHECKED: u32 = 4;
     pub const EDITABLE: u32 = 7;
     pub const FOCUSED: u32 = 12;
+    pub const MULTI_LINE: u32 = 17;
     pub const SELECTED: u32 = 23;
     pub const SENSITIVE: u32 = 24;
     pub const SHOWING: u32 = 25;
@@ -256,21 +257,25 @@ impl A11y {
         self.call(node, ACCESSIBLE, "GetAttributes", &()).await
     }
 
+    pub async fn parent(&self, node: &Ref) -> Result<Ref, String> {
+        let property = (ACCESSIBLE, "Parent");
+        let value: OwnedValue = self
+            .call(node, "org.freedesktop.DBus.Properties", "Get", &property)
+            .await?;
+        let Value::Structure(parent) = &*value else {
+            return Err("the parent of an element is unknown".into());
+        };
+        let [Value::Str(name), Value::ObjectPath(path)] = parent.fields() else {
+            return Err("the parent of an element is unknown".into());
+        };
+        Ok((name.to_string(), path.to_owned().into()))
+    }
+
     /// The document `node` is in: the page or one of its frames.
     pub async fn document_of(&self, node: &Ref) -> Result<Ref, String> {
         let mut node = node.clone();
         for _ in 0..500 {
-            let property = (ACCESSIBLE, "Parent");
-            let value: OwnedValue = self
-                .call(&node, "org.freedesktop.DBus.Properties", "Get", &property)
-                .await?;
-            let Value::Structure(parent) = &*value else {
-                return Err("the parent of an element is unknown".into());
-            };
-            let [Value::Str(name), Value::ObjectPath(path)] = parent.fields() else {
-                return Err("the parent of an element is unknown".into());
-            };
-            node = (name.to_string(), path.to_owned().into());
+            node = self.parent(&node).await?;
             if self.role(&node).await? == role::DOCUMENT_WEB {
                 return Ok(node);
             }
@@ -317,6 +322,21 @@ impl A11y {
         roles: &[u32],
         max: i32,
     ) -> Result<Vec<Ref>, String> {
+        self.matches(root, roles, 0, max).await
+    }
+
+    /// The descendants that have the keyboard focus.
+    pub async fn focused(&self, root: &Ref) -> Result<Vec<Ref>, String> {
+        self.matches(root, &[], 1 << state::FOCUSED, 0).await
+    }
+
+    async fn matches(
+        &self,
+        root: &Ref,
+        roles: &[u32],
+        states: i32,
+        max: i32,
+    ) -> Result<Vec<Ref>, String> {
         const ALL: i32 = 1;
         const ANY: i32 = 2;
         const DOCUMENT_ORDER: u32 = 1;
@@ -325,7 +345,7 @@ impl A11y {
             bits[(role / 32) as usize] |= (1_u32 << (role % 32)) as i32;
         }
         let rule = (
-            vec![0_i32; 2],
+            vec![states, 0],
             ALL,
             HashMap::<&str, &str>::new(),
             ALL,

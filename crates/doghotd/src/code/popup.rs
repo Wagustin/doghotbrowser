@@ -24,15 +24,24 @@ pub(in crate::code) async fn ensure_in_viewport(
     env.display
         .move_to(el.rect.x + (el.rect.width as i32 / 2), sh / 2);
     run_prim(env, "scroll", &json!({"dy": delta_y, "dx": 0})).await?;
-    sleep(Duration::from_millis(150)).await;
-    let fresh = env.cache.capture(&driver, &session).await?;
-    let resolved = fresh
-        .elements
-        .iter()
-        .find(|e| e.id == el.id)
-        .cloned()
-        .or_else(|| loc.and_then(|l| select::resolve_one(&fresh, l).ok().cloned()));
-    env.cache.store(fresh).await;
+    // The scroll is animated: the element is where it is seen twice in a row.
+    let mut resolved: Option<Element> = None;
+    for _ in 0..10 {
+        sleep(Duration::from_millis(150)).await;
+        let fresh = env.cache.capture(&driver, &session).await?;
+        let now = fresh
+            .elements
+            .iter()
+            .find(|e| e.id == el.id)
+            .cloned()
+            .or_else(|| loc.and_then(|l| select::resolve_one(&fresh, l).ok().cloned()));
+        env.cache.store(fresh).await;
+        let still = matches!((&resolved, &now), (Some(a), Some(b)) if a.rect == b.rect);
+        resolved = now;
+        if still {
+            break;
+        }
+    }
     Ok(resolved.unwrap_or_else(|| el.clone()))
 }
 

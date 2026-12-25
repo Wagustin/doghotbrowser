@@ -226,30 +226,14 @@ pub(crate) async fn run_single(
         "move" | "click" | "drag" => input::click_or_drag(ctx, name, args)
             .await
             .map(ActionOutput::Text),
-        "scroll" | "type" => {
-            // A newline submits forms like Enter, and a space presses a focused button.
-            if let Some(text) = args["text"].as_str() {
-                let detail = if text.contains(['\n', '\r']) {
-                    Some("submit Enter")
-                } else {
-                    text.contains(' ').then_some("type with Space")
-                };
-                if let Some(detail) = detail {
-                    input::approve_activation(driver, ctx.browser, ctx.guard, "type", detail)
-                        .await?;
-                }
-            }
-            if let Some(at) = args["at"].as_str().filter(|_| name == "scroll") {
+        "scroll" => {
+            if let Some(at) = args["at"].as_str() {
                 let (x, y, w, _) = input::resolve_target(at, driver, session, ctx.cache).await?;
                 input::move_pointer(display, x, y, w, pace).await;
             }
-            if name == "type" {
-                driver.check_keys().await?;
-            }
-            input::scroll_and_type(display, pace, name, args)
-                .await
-                .map(ActionOutput::Text)
+            Ok(ActionOutput::Text(input::scroll(display, pace, args).await))
         }
+        "type" => input::type_checked(ctx, args).await.map(ActionOutput::Text),
         "key" => {
             let combo = args["combo"].as_str().ok_or("combo is required")?;
             let symbols = doghot_x11::keys::parse_combo(combo)?;
@@ -257,12 +241,13 @@ pub(crate) async fn run_single(
                 return Err("blocked: browser UI shortcut; use navigate() or tabs".into());
             }
             if input::combo_activates(&symbols) {
-                let detail = if symbols.iter().any(|&s| s == 0xff0d || s == 0xff8d) {
+                let press = input::press_of(&symbols);
+                let detail = if press == Some(crate::driver::Press::Enter) {
                     "submit Enter".to_owned()
                 } else {
                     format!("key {combo}")
                 };
-                input::approve_activation(driver, ctx.browser, ctx.guard, "key", &detail).await?;
+                input::approve_activation(ctx, "key", &detail, press, &mut None).await?;
                 driver.check_keys().await?;
             }
             let hold = Duration::from_millis(pace.key_hold_ms());

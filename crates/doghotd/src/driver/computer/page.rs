@@ -2,7 +2,7 @@
 //! allowed address before and after its text is read.
 use super::atspi::{all, role, state, A11y, Extents, Ref, States, Window};
 use crate::{
-    driver::{Hit, Node},
+    driver::{Hit, Node, Press},
     guard::net::NetPolicy,
 };
 use doghot_proto::{Element, Rect, RestState, State, TextBlock, View};
@@ -189,6 +189,45 @@ pub(super) async fn names_at(
     }
     let same = before[0].1 == url && documents(bus, page).await? == before;
     Ok(same.then_some(names))
+}
+
+/// The names of what the key would press: see `Driver::key_target`.
+pub(super) async fn key_target(
+    bus: &A11y,
+    page: &Ref,
+    press: Press,
+) -> Result<Option<String>, String> {
+    let focused = bus.focused(page).await?;
+    // The innermost comes last: a document can have the focus too.
+    let Some(node) = focused.last() else {
+        return Ok(Some(String::new()));
+    };
+    let (kind, name, states) = tokio::try_join!(bus.role(node), bus.name(node), bus.states(node))?;
+    let field = matches!(
+        kind,
+        role::ENTRY | role::PASSWORD_TEXT | role::COMBO_BOX | role::SPIN_BUTTON
+    );
+    if field && (press == Press::Space || states.has(state::MULTI_LINE)) {
+        return Ok(None);
+    }
+    let mut names = vec![name];
+    if press == Press::Enter && !matches!(kind, role::PUSH_BUTTON | role::LINK) {
+        // Without a form in the tree, any button of the document may be it.
+        let mut around = node.clone();
+        while bus.role(&around).await? != role::DOCUMENT_WEB {
+            around = bus.parent(&around).await?;
+            let tag = bus.attributes(&around).await?.remove("tag");
+            if tag.is_some_and(|tag| tag.eq_ignore_ascii_case("form")) {
+                break;
+            }
+        }
+        let buttons = bus.descendants(&around, &[role::PUSH_BUTTON], 0).await?;
+        for name in all(buttons.iter().map(|b| bus.name(b)).collect()).await {
+            names.push(name?);
+        }
+    }
+    names.retain(|name| !name.trim().is_empty());
+    Ok(Some(names.join(" | ")))
 }
 
 /// `None` when the element went away while reading.

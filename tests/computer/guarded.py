@@ -236,6 +236,33 @@ def approvals():
               "guarded:8000" in asked and "rejected_by_human" in seen, asked + seen)
 
 
+def races():
+    """The page changes after it was read, or when the mouse arrives."""
+    button = "const e = doghot.find({role: 'button', name: 'Continue'}); doghot.key('x');"
+    field = "doghot.click({role: 'textbox', name: 'Amount'}); doghot.key('x');"
+    focus = "doghot.key('Tab'); doghot.key('x');"
+    press = "return doghot.click('#' + e.id);"
+    for what, mode, code, asks in (
+            ("a button renamed after it was read", "late", button + press, True),
+            ("a button renamed when the mouse arrives", "hover", button + press, True),
+            ("a button covered after it was read", "cover", button + press, True),
+            ("a button that does not change", "none", button + press, False),
+            ("Space on a renamed button", "late", focus + "return doghot.key('space');", True),
+            ("Enter on a renamed button", "late", focus + "return doghot.key('Return');", True),
+            ("Enter in a form with a renamed button", "form", field + "return doghot.key('Return');", True),
+            ("a line break in that form", "form", field + "return doghot.type('a b\\n');", True),
+            ("Enter in a form without it", "elsewhere", field + "return doghot.key('Return');", False)):
+        page(f"site:8000/race?{mode}")
+        asked, seen = decide(code, "/deny")
+        if asks:
+            seen += script(READ)
+            good = "Pay" in asked and "rejected_by_human" in seen and "not clicked" in seen
+        else:
+            seen += until(READ, "# clicked")
+            good = asked == "null" and "# clicked" in seen
+        check(f"{what}: {'waits for approval' if asks else 'needs no approval'}", good, asked + seen)
+
+
 def spanish():
     page("site:8000/dialogs")
     script("return doghot.try(() => doghot.click({role: 'button', name: 'Confirm'}));")
@@ -250,12 +277,15 @@ def spanish():
 
 
 def main():
+    race = Path(__file__).parents[1] / "e2e/guard-race.html"
+    PAGES["/race"] = race.read_text().replace("Guarded action", "Pay")
     base.PAGES.update(PAGES)
     server = http.server.ThreadingHTTPServer(("0.0.0.0", 8000), base.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     start()
     secrets()
     approvals()
+    races()
     spanish()
     if base.FAILED:
         raise SystemExit(f"{len(base.FAILED)} checks failed")

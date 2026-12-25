@@ -3,7 +3,7 @@ use super::{
     target::{lookup_element, next_seed, parse_id, parse_xy},
     view::ViewCache,
 };
-use crate::driver::DriverHandle;
+use crate::driver::{DriverHandle, Press};
 use doghot_human::{mouse_path_with_pace, scroll_plan_with_pace, Pace, Point};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -69,8 +69,6 @@ pub(super) async fn click_or_drag(
         ctx.guard,
         ctx.pace,
     );
-    let origin = active_origin(driver, ctx.browser, guard).await?;
-    let strict = refuses_on_doubt(driver, guard);
     let key = if name == "drag" { "from" } else { "target" };
     let target = args[key]
         .as_str()
@@ -81,101 +79,126 @@ pub(super) async fn click_or_drag(
     if (raw || driver.needs_point_check()) && driver.above_page(session, x, y).await {
         return Err("target is outside the web page (browser toolbar)".into());
     }
-    let mut detail = label.clone();
-    if strict || (raw && !driver.needs_point_check()) {
-        if let Some(found) = driver.label_at(session, x, y).await? {
-            if raw {
-                label = found;
-                detail.clone_from(&label);
-            } else {
-                detail = format!("{label} | {found}");
-            }
-        }
-    }
-    if matches!(name, "click" | "drag") {
-        approve_click(ctx, &origin, &detail, (x, y)).await?;
-    }
-    move_pointer(display, x, y, target_w, pace).await;
     if name == "move" {
+        move_pointer(display, x, y, target_w, pace).await;
         return Ok(format!("moved to {label} at ({x},{y})"));
     }
-    let covered = || !driver.takes_point(session, x, y);
-    if covered() {
-        return Err("another browser window covers the target; nothing was clicked".into());
-    }
-    display.focus_under_pointer();
-    if name == "click" {
-        let button = if args["button"] == "right" { 3 } else { 1 };
-        let count = args["count"].as_u64().unwrap_or(1).clamp(1, 3);
-        let hold = Duration::from_millis(pace.click_hold_ms());
-        for index in 0..count {
-            if index > 0 {
-                tokio::time::sleep(hold).await;
-                // The first click may have opened a window here.
-                if covered() {
-                    break;
-                }
-            }
-            display.button(button, true);
-            tokio::time::sleep(hold).await;
-            display.button(button, false);
-        }
-        Ok(format!("clicked {label} at ({x},{y})"))
-    } else {
+    // Everything slow comes before the check of the click point.
+    let drop_at = if name == "drag" {
         let to = args["to"].as_str().ok_or("to is required")?;
         let (tx, ty, tw, _) = resolve_target(to, driver, session, cache).await?;
         if driver.needs_point_check() && driver.above_page(session, tx, ty).await {
             return Err("to is outside the web page (browser toolbar)".into());
         }
+        Some((tx, ty, tw))
+    } else {
+        None
+    };
+    let found = aim(ctx, &label, (x, y), target_w).await?;
+    if raw {
+        let named = match &found {
+            Some((_, names)) => Some(names.clone()).filter(|names| !names.is_empty()),
+            None => driver.label_at(session, x, y).await,
+        };
+        label = named.unwrap_or(label);
+    }
+    if let Some((tx, ty, tw)) = drop_at {
         let grab_ms = args["hold_ms"].as_u64().unwrap_or(45).min(1000);
         display.button(1, true);
         tokio::time::sleep(Duration::from_millis(grab_ms)).await;
         move_pointer(display, tx, ty, tw, pace).await;
         tokio::time::sleep(Duration::from_millis(30)).await;
         display.button(1, false);
-        Ok(format!("dragged ({x},{y}) -> ({tx},{ty})"))
+        return Ok(format!("dragged ({x},{y}) -> ({tx},{ty})"));
+    }
+    let button = if args["button"] == "right" { 3 } else { 1 };
+    let count = args["count"].as_u64().unwrap_or(1).clamp(1, 3);
+    let hold = Duration::from_millis(pace.click_hold_ms());
+    for index in 0..count {
+        if index > 0 {
+            tokio::time::sleep(hold).await;
+            // The first click may have opened a window here, or changed what is.
+            if !driver.takes_point(session, x, y) {
+                break;
+            }
+            if let Some(found) = &found {
+                let now = under_point(ctx, (x, y)).await?;
+                if now != *found && guard.approvals.needs_click_approval(&now.0, &now.1) {
+                    return Err(format!(
+                        "clicked {index} of {count} times; what is there now needs approval"
+                    ));
+                }
+            }
+        }
+        display.button(button, true);
+        tokio::time::sleep(hold).await;
+        display.button(button, false);
+    }
+    Ok(format!("clicked {label} at ({x},{y})"))
+}
+/// Time for the page to react to the mouse, and for the tree to show it.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// Names that cannot be read only matter when some rule looks at them.
+fn required<T: Default>(ctx: &super::ActionCtx<'_>, names: Result<T, String>) -> Result<T, String> {
+    if ctx.driver.needs_point_check() || ctx.guard.approvals.matches_names() {
+        names
+    } else {
+        Ok(names.unwrap_or_default())
     }
 }
-/// Asks a person when the click needs it.
-async fn approve_click(
+/// The site and the names of what a click at the point would reach right now.
+async fn under_point(
     ctx: &super::ActionCtx<'_>,
-    origin: &str,
-    detail: &str,
     (x, y): (i32, i32),
-) -> Result<(), String> {
-    let (driver, session, guard) = (ctx.driver, ctx.session, ctx.guard);
-    if !guard.approvals.needs_click_approval(origin, detail) {
-        return Ok(());
-    }
-    let before = driver.label_at(session, x, y).await?;
-    // What is under the point can include a filled secret shown as text.
-    let shown = guard.scrub.scrub(detail);
-    guard.approvals.request("click", origin, &shown).await?;
-    // The page may navigate or re-render while the human decides.
-    if active_origin(driver, ctx.browser, guard).await? != origin
-        || driver.label_at(session, x, y).await? != before
-    {
-        return Err("page changed while approval was pending; nothing was clicked".into());
-    }
-    Ok(())
+) -> Result<(String, String), String> {
+    let origin = active_origin(ctx.driver, ctx.browser, ctx.guard).await?;
+    let names = ctx.driver.names_under(ctx.session, x, y).await;
+    Ok((origin, required(ctx, names)?))
 }
-/// Filling a secret clicks its target before checking it, so with a driver
-/// that needs the point check that click is approved like any other.
-pub(super) async fn approve_fill_click(
+/// Puts the mouse on the point, ready to press. With approvals on it then looks
+/// at what is there, because a page can change after it was read or when the
+/// mouse arrives, asks a person if needed and returns what was found.
+pub(super) async fn aim(
     ctx: &super::ActionCtx<'_>,
     label: &str,
     (x, y): (i32, i32),
-) -> Result<(), String> {
-    if !refuses_on_doubt(ctx.driver, ctx.guard) {
-        return Ok(());
+    target_w: f32,
+) -> Result<Option<(String, String)>, String> {
+    let (driver, display, guard) = (ctx.driver, ctx.display, ctx.guard);
+    let arrive = || async {
+        move_pointer(display, x, y, target_w, ctx.pace).await;
+        // The path is rounded; the point that is checked must be the one pressed.
+        display.move_to(x, y);
+        if !driver.takes_point(ctx.session, x, y) {
+            return Err("another browser window covers the target; nothing was clicked");
+        }
+        display.focus_under_pointer();
+        Ok(())
+    };
+    arrive().await?;
+    if !guard.approvals.is_configured() {
+        return Ok(None);
     }
-    let origin = active_origin(ctx.driver, ctx.browser, ctx.guard).await?;
-    let found = ctx.driver.label_at(ctx.session, x, y).await?;
-    let detail = format!("{label} | {}", found.unwrap_or_default());
-    approve_click(ctx, &origin, &detail, (x, y)).await
-}
-fn refuses_on_doubt(driver: &DriverHandle, guard: &crate::guard::Guard) -> bool {
-    driver.needs_point_check() && guard.approvals.is_configured()
+    tokio::time::sleep(SETTLE).await;
+    let found = under_point(ctx, (x, y)).await?;
+    let detail = format!("{label} | {}", found.1);
+    if guard.approvals.needs_click_approval(&found.0, &detail) {
+        // What is under the point can include a filled secret shown as text.
+        let shown = guard.scrub.scrub(&detail);
+        guard.approvals.request("click", &found.0, &shown).await?;
+        // The person may have used the mouse, and the page may navigate or
+        // re-render while they decide.
+        arrive().await?;
+        tokio::time::sleep(SETTLE).await;
+        if under_point(ctx, (x, y)).await? != found {
+            return Err("page changed while approval was pending; nothing was clicked".into());
+        }
+    }
+    if display.pointer() != (x, y) {
+        return Err("the mouse was moved away; nothing was clicked".into());
+    }
+    Ok(Some(found))
 }
 async fn active_origin(
     driver: &DriverHandle,
@@ -187,7 +210,7 @@ async fn active_origin(
         (live.target_id.clone(), live.session.clone())
     };
     let tabs = driver.tabs().await;
-    let strict = refuses_on_doubt(driver, guard);
+    let strict = guard.approvals.is_configured();
     if let (true, Err(error)) = (strict, &tabs) {
         return Err(error.clone());
     }
@@ -224,35 +247,86 @@ pub(super) fn reaches_browser_ui(symbols: &[u32]) -> bool {
         || (ctrl && letter("ltnwq"))
         || (ctrl && shift && letter("ijc"))
 }
-pub(super) async fn scroll_and_type(
+pub(super) async fn scroll(
     display: &Arc<doghot_x11::input::Display>,
     pace: Pace,
-    name: &str,
+    args: &Value,
+) -> String {
+    let dx = args["dx"].as_i64().unwrap_or(0) as i32;
+    let dy = args["dy"].as_i64().unwrap_or(0) as i32;
+    let start = tokio::time::Instant::now();
+    let mut elapsed = 0_u64;
+    for step in scroll_plan_with_pace(dy, next_seed(), pace) {
+        display.scroll(dx, step.delta);
+        elapsed += step.delay_ms as u64;
+        let target = start + Duration::from_millis(elapsed);
+        if tokio::time::Instant::now() < target {
+            tokio::time::sleep_until(target).await;
+        }
+    }
+    let (px, py) = display.pointer();
+    format!("scrolled {dx},{dy} at ({px},{py})")
+}
+/// Types into the focused element. A line break submits forms like Enter and a
+/// space presses a focused button, so both may need approval.
+pub(super) async fn type_checked(
+    ctx: &super::ActionCtx<'_>,
     args: &Value,
 ) -> Result<String, String> {
-    if name == "scroll" {
-        let dx = args["dx"].as_i64().unwrap_or(0) as i32;
-        let dy = args["dy"].as_i64().unwrap_or(0) as i32;
-        let start = tokio::time::Instant::now();
-        let mut elapsed = 0_u64;
-        for step in scroll_plan_with_pace(dy, next_seed(), pace) {
-            display.scroll(dx, step.delta);
-            elapsed += step.delay_ms as u64;
-            let target = start + Duration::from_millis(elapsed);
-            if tokio::time::Instant::now() < target {
-                tokio::time::sleep_until(target).await;
-            }
-        }
-        let (px, py) = display.pointer();
-        return Ok(format!("scrolled {dx},{dy} at ({px},{py})"));
-    }
+    let (display, pace) = (ctx.display, ctx.pace);
     let text = args["text"].as_str().ok_or("text is required")?;
+    let wpm = args["wpm"].as_u64().map(|w| w as u32);
+    let enter = Some(Press::Enter);
+    let mut approved = None;
+    if text.contains(['\n', '\r']) {
+        approve_activation(ctx, "type", "submit Enter", enter, &mut approved).await?;
+    } else if text.contains(' ') {
+        let space = Some(Press::Space);
+        approve_activation(ctx, "type", "type with Space", space, &mut approved).await?;
+    }
+    ctx.driver.check_keys().await?;
     if args["clear"].as_bool().unwrap_or(false) {
         clear_focused(display, pace).await?;
     }
-    let count = type_text(display, text, pace, args["wpm"].as_u64().map(|w| w as u32)).await?;
+    let pieces = if ctx.guard.approvals.is_configured() {
+        keystroke_pieces(text)
+    } else {
+        vec![text]
+    };
+    let mut count = 0;
+    for (index, piece) in pieces.into_iter().enumerate() {
+        // A tab moved the focus, or the page may have changed while typing.
+        if index > 0 && piece.starts_with(['\n', '\r']) {
+            approve_activation(ctx, "type", "submit Enter", enter, &mut approved).await?;
+        } else if index > 0 && piece.contains(' ') {
+            let space = Some(Press::Space);
+            approve_activation(ctx, "type", "type with Space", space, &mut approved).await?;
+        }
+        count += type_text(display, piece, pace, wpm).await?;
+    }
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
+}
+/// Every line break is a piece of its own and every tab ends one, so that the
+/// focus is looked at again before anything that could press it.
+fn keystroke_pieces(text: &str) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for (at, c) in text.char_indices() {
+        let line_break = matches!(c, '\n' | '\r');
+        if line_break && at > start {
+            pieces.push(&text[start..at]);
+            start = at;
+        }
+        if line_break || c == '\t' {
+            pieces.push(&text[start..=at]);
+            start = at + 1;
+        }
+    }
+    if start < text.len() {
+        pieces.push(&text[start..]);
+    }
+    pieces
 }
 /// Return, keypad Enter and Space activate the focused control; Ctrl, Alt and
 /// Meta combinations reach access keys.
@@ -265,27 +339,68 @@ pub(super) fn combo_activates(symbols: &[u32]) -> bool {
     })
 }
 
+/// What Enter or Space, if the combination has one, does to the focused element.
+pub(super) fn press_of(symbols: &[u32]) -> Option<Press> {
+    if symbols.iter().any(|s| matches!(s, 0xff0d | 0xff8d)) {
+        Some(Press::Enter)
+    } else {
+        symbols.contains(&0x20).then_some(Press::Space)
+    }
+}
+
+/// Asks a person when the site, the action or what the key would press now
+/// needs it, unless `approved` holds that same answer. False when the key only
+/// types text in the focused field, or approvals are off.
 pub(super) async fn approve_activation(
-    driver: &DriverHandle,
-    browser: &crate::service::browser::BrowserHandle,
-    guard: &Arc<crate::guard::Guard>,
+    ctx: &super::ActionCtx<'_>,
     action: &str,
     detail: &str,
-) -> Result<(), String> {
-    let origin = active_origin(driver, browser, guard).await?;
-    if !guard.approvals.needs_click_approval(&origin, detail) {
-        return Ok(());
+    press: Option<Press>,
+    approved: &mut Option<(String, String)>,
+) -> Result<bool, String> {
+    let gate = &ctx.guard.approvals;
+    if !gate.is_configured() {
+        return Ok(false);
     }
-    guard.approvals.request(action, &origin, detail).await?;
-    if active_origin(driver, browser, guard).await? != origin {
+    let look = || async {
+        let origin = active_origin(ctx.driver, ctx.browser, ctx.guard).await?;
+        let pressed = match press {
+            Some(press) => required(ctx, ctx.driver.key_target(ctx.session, press).await)?,
+            None => None,
+        };
+        Ok::<_, String>((origin, pressed))
+    };
+    if press.is_some() {
+        tokio::time::sleep(SETTLE).await;
+    }
+    let found = look().await?;
+    let acts = found.1.is_some();
+    let detail = match &found.1 {
+        Some(names) if !names.is_empty() => format!("{detail} | {names}"),
+        _ => detail.to_owned(),
+    };
+    let wanted = (found.0.clone(), detail);
+    if !gate.needs_click_approval(&wanted.0, &wanted.1) || approved.as_ref() == Some(&wanted) {
+        return Ok(acts);
+    }
+    let shown = ctx.guard.scrub.scrub(&wanted.1);
+    gate.request(action, &wanted.0, &shown).await?;
+    if look().await? != found {
         return Err("page changed while approval was pending; nothing was sent".into());
     }
-    Ok(())
+    *approved = Some(wanted);
+    Ok(acts)
 }
 
 #[cfg(test)]
 mod activation_tests {
-    use super::combo_activates;
+    use super::{combo_activates, keystroke_pieces};
+
+    #[test]
+    fn every_line_break_starts_a_piece() {
+        assert_eq!(keystroke_pieces("ñ a\nb\n"), ["ñ a", "\n", "b", "\n"]);
+        assert_eq!(keystroke_pieces("x\t a\t\n\r"), ["x\t", " a\t", "\n", "\r"]);
+    }
 
     #[test]
     fn browser_ui_shortcuts_are_recognised() {

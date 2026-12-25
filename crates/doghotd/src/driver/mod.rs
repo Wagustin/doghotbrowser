@@ -91,11 +91,18 @@ impl Hit {
     }
 }
 
+/// The keys that act on the focused element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Press {
+    Enter,
+    Space,
+}
+
 /// `session` is the handle `connect` or `attach_tab` returned for a tab.
 #[async_trait::async_trait]
 pub(crate) trait Driver: Send + Sync {
     /// True when the driver may list covered elements or fail to read for a
-    /// moment. Approvals then look at the point itself and refuse on doubt.
+    /// moment. Every click point is then checked to be inside the page.
     fn needs_point_check(&self) -> bool {
         false
     }
@@ -156,8 +163,17 @@ pub(crate) trait Driver: Send + Sync {
     /// that needs the point check says so for any point outside the page.
     async fn above_page(&self, session: &str, x: i32, y: i32) -> bool;
     async fn hit(&self, session: &str, x: i32, y: i32) -> Option<Hit>;
-    /// What approval rules match on for a click at a screen point.
-    async fn label_at(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String>;
+    /// The element at a screen point, to tell what was clicked.
+    async fn label_at(&self, _session: &str, _x: i32, _y: i32) -> Option<String> {
+        None
+    }
+    /// The names of everything at a screen point right now, which approval
+    /// rules match on. Fails when it cannot be known.
+    async fn names_under(&self, session: &str, x: i32, y: i32) -> Result<String, String>;
+    /// The names of what the key would press right now: the focused element
+    /// and, for Enter in a field, the buttons of its form. `None` when the key
+    /// only types text. Fails when it cannot be known.
+    async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String>;
     async fn is_focused(&self, session: &str, node: Node) -> bool;
     async fn file_inputs(&self, session: &str) -> Result<Vec<Node>, String>;
     async fn set_file(&self, session: &str, node: Node, file: &Path) -> Result<(), String>;

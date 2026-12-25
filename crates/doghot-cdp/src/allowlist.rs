@@ -12,6 +12,7 @@ impl Allowlist {
             "DOM.describeNode",
             "DOM.getDocument",
             "DOM.getNodeForLocation",
+            "DOM.pushNodesByBackendIdsToFrontend",
             "DOM.querySelectorAll",
             "DOM.setFileInputFiles",
             "DOMSnapshot.captureSnapshot",

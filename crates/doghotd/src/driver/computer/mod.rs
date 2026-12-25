@@ -2,7 +2,7 @@
 //! moves the mouse and types. Experimental; what is missing answers an error.
 use super::{
     dialog::{record, OpenDialog},
-    Attached, Driver, DriverHandle, Hit, Node, Tab, TabList,
+    Attached, Driver, DriverHandle, Hit, Node, Press, Tab, TabList,
 };
 use crate::{guard::net::NetPolicy, supervisor::ChromiumConfig};
 use atspi::{state, A11y, Dialog, Ref, Window};
@@ -928,16 +928,22 @@ impl Driver for ComputerDriver {
         None
     }
 
-    async fn label_at(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String> {
+    async fn names_under(&self, session: &str, x: i32, y: i32) -> Result<String, String> {
         for _ in 0..3 {
             let window = no_dialog(self.window(session).await?)?;
             let (page, address) = window.page.ok_or("no web page is visible")?;
             let bus = self.bus().await?;
             if let Some(names) = page::names_at(bus, &self.net, &page, &address, (x, y)).await? {
-                return Ok((!names.is_empty()).then(|| names.join(" | ")));
+                return Ok(names.join(" | "));
             }
         }
         Err("the page kept changing address while it was read; nothing was clicked".into())
+    }
+
+    async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {
+        let window = no_dialog(self.window(session).await?)?;
+        let (page, _) = window.page.ok_or("no web page is visible")?;
+        page::key_target(self.bus().await?, &page, press).await
     }
 
     async fn is_focused(&self, session: &str, node: Node) -> bool {

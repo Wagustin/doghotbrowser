@@ -4,6 +4,8 @@ use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 use std::path::Path;
 
+const FRAMES: [&str; 5] = ["iframe", "frame", "fencedframe", "object", "embed"];
+
 /// Window bounds and layout metrics, which place the page on the screen.
 async fn geometry(cdp: &CdpClient, session: &str) -> Option<(Value, Value)> {
     let window = cdp
@@ -23,11 +25,14 @@ pub(super) async fn above_page(cdp: &CdpClient, session: &str, x: i32, y: i32) -
         .is_some_and(|(window, metrics)| doghot_view::screen_to_css(&window, &metrics, x, y).1 < 0)
 }
 
-/// CDP takes viewport CSS pixels, not screen pixels.
+/// DOM.getNodeForLocation takes CSS pixels of the whole document, not of the
+/// screen or of the part that is scrolled into view.
 pub(super) async fn hit(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Option<Hit> {
     let (window, metrics) = geometry(cdp, session).await?;
     let (cx, cy) = doghot_view::screen_to_css(&window, &metrics, x, y);
-    let params = json!({"x":cx,"y":cy,"includeUserAgentShadowDOM":false});
+    let scrolled = |axis: &str| metrics["cssVisualViewport"][axis].as_f64().unwrap_or(0.0);
+    let (dx, dy) = (cx + scrolled("pageX") as i32, cy + scrolled("pageY") as i32);
+    let params = json!({"x":dx,"y":dy,"includeUserAgentShadowDOM":false});
     let found = cdp
         .call(Some(session), "DOM.getNodeForLocation", params)
         .await
@@ -62,7 +67,7 @@ pub(super) async fn hit(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Optio
 }
 
 /// The accessibility entry of one element.
-async fn ax_node(cdp: &CdpClient, session: &str, node: Node) -> Option<Value> {
+pub(super) async fn ax_node(cdp: &CdpClient, session: &str, node: Node) -> Option<Value> {
     let mut params = json!({"fetchRelatives": false});
     params[node.key] = json!(node.id);
     let mut tree = cdp
@@ -77,6 +82,60 @@ pub(super) async fn accessible_name(cdp: &CdpClient, session: &str, node: Node) 
         .await
         .and_then(|ax| ax["name"]["value"].as_str().map(str::to_owned))
         .unwrap_or_default()
+}
+
+/// The names of the elements the page shows at the point and, read last, of the
+/// one that gets the click and those around it.
+pub(super) async fn names_under(
+    cdp: &CdpClient,
+    session: &str,
+    x: i32,
+    y: i32,
+) -> Result<String, String> {
+    let unknown = "what is under the pointer cannot be checked; nothing was clicked";
+    let view = super::capture::capture(cdp, session, 0, &mut Default::default(), false).await?;
+    let inside = |start: i32, size: u32, at: i32| at >= start && at - start <= size as i32;
+    let mut names: Vec<String> = view
+        .elements
+        .into_iter()
+        .filter(|e| inside(e.rect.x, e.rect.width, x) && inside(e.rect.y, e.rect.height, y))
+        .map(|e| e.name)
+        .collect();
+    let hit = hit(cdp, session, x, y).await.ok_or(unknown)?;
+    // Only a frame of another process hides what it has at the point.
+    if FRAMES.contains(&hit.tag.as_str()) {
+        return Err(unknown.into());
+    }
+    let mut params = json!({"fetchRelatives": true});
+    params[hit.node.key] = json!(hit.node.id);
+    let tree = cdp
+        .call(Some(session), "Accessibility.getPartialAXTree", params)
+        .await
+        .map_err(|_| unknown)?;
+    let nodes = tree["nodes"].as_array().ok_or(unknown)?;
+    let mut next = nodes.first();
+    for _ in 0..nodes.len() {
+        // The name of a document is its title, which says nothing about a click.
+        let Some(node) = next.filter(|node| node["role"]["value"] != "RootWebArea") else {
+            break;
+        };
+        names.push(node["name"]["value"].as_str().unwrap_or("").to_owned());
+        next = nodes
+            .iter()
+            .find(|other| other["nodeId"].is_string() && other["nodeId"] == node["parentId"]);
+    }
+    Ok(join_names(names))
+}
+
+/// Without blanks and repetitions.
+pub(super) fn join_names(names: Vec<String>) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    for name in names {
+        if !name.trim().is_empty() && !seen.contains(&name) {
+            seen.push(name);
+        }
+    }
+    seen.join(" | ")
 }
 
 pub(super) async fn is_focused(cdp: &CdpClient, session: &str, node: Node) -> bool {

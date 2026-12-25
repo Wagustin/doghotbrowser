@@ -194,9 +194,18 @@ The approval gate is off unless `DOGHOT_GUARD_ACTIONS` or
 expire after the TTL. Hermes vault items of kind `payment` always request
 approval on fill regardless of these settings.
 
+With approvals on, the mouse moves to the target first and what is under it
+is read again right before pressing; Enter, Space and typed line breaks read
+the focused element, and the buttons of its form, in the same way. With
+`DOGHOT_GUARD_ACTIONS`, an action is refused when that cannot be read, e.g.
+inside a frame from another site. Filling a secret clicks its field, so that
+click may need approval too. A page can still change its labels during the
+press itself or lie in them: list the sites that matter in
+`DOGHOT_GUARD_DOMAINS`.
+
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |
-| `DOGHOT_GUARD_ACTIONS` | — | empty | CSV of action names matched case-insensitively against the accessible name of a click target |
+| `DOGHOT_GUARD_ACTIONS` | — | empty | CSV of action names matched case-insensitively against the names of what a click, Enter or Space would press |
 | `DOGHOT_GUARD_DOMAINS` | — | empty | CSV of domains where every click and Enter submit needs approval |
 | `DOGHOT_APPROVAL_TTL_SECS` | — | `45` | Pending-approval lifetime in seconds, 1–300; capped at `DOGHOT_SCRIPT_TIMEOUT_SECS` minus 10 s, at least 5 s |
 

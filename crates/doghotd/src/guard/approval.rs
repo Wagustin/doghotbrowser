@@ -65,6 +65,11 @@ impl ApprovalGate {
         !(self.guard_actions.is_empty() && self.guard_domains.is_empty())
     }
 
+    /// True when some rule looks at names, so they must be known.
+    pub fn matches_names(&self) -> bool {
+        !self.guard_actions.is_empty()
+    }
+
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
         let lower_label = label.to_ascii_lowercase();
         let host = crate::vault::canonical_origin(origin)
