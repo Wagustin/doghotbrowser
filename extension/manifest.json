@@ -1,0 +1,6 @@
+{
+  "manifest_version": 3,
+  "name": "doghot",
+  "permissions": ["nativeMessaging", "tabs"],
+  "background": { "service_worker": "background.js" }
+}

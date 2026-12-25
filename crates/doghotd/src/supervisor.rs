@@ -59,8 +59,10 @@ impl BrowserSupervisor {
         if !profile_writable(&self.cfg.profile) {
             return Err(Error::Profile(self.cfg.profile.clone()));
         }
-        if self.cfg.driver == Kind::Computer {
-            return self.launch_computer();
+        match self.cfg.driver {
+            Kind::Computer => return self.launch_computer(),
+            Kind::Extension => return self.launch_extension(),
+            Kind::Cdp => {}
         }
         let (to_chrome, from_chrome) = cdp_pipes().map_err(Error::Pipe)?;
         let mut command = Command::new(&self.cfg.binary);
@@ -146,6 +148,32 @@ impl BrowserSupervisor {
         Ok(())
     }
 
+    /// Starts Chromium with our extension and no debugging channel.
+    fn launch_extension(&mut self) -> Result<()> {
+        driver::computer::set_download_dir(
+            &self.cfg.profile,
+            &crate::service::browser::download_dir(),
+        )?;
+        let state = crate::service::browser::state_dir();
+        let driver = driver::extension::new(&state).map_err(std::io::Error::other)?;
+        let child = Command::new(&self.cfg.binary)
+            .args(driver::extension::args(&self.cfg))
+            .env("DISPLAY", &self.cfg.display)
+            // Chromium hands it to the native host, which finds the socket there.
+            .env("DOGHOT_STATE_DIR", &state)
+            .env("LC_CTYPE", "C.UTF-8")
+            .envs(args::malloc_env())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        driver.started(child.id());
+        self.child = Some(child);
+        self.log_stderr();
+        self.driver = Some(driver);
+        Ok(())
+    }
+
     fn log_stderr(&mut self) {
         if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
             std::thread::spawn(move || {
@@ -196,7 +224,7 @@ impl BrowserSupervisor {
             }
         }
         if matches!(child.try_wait(), Ok(None)) {
-            if self.cfg.driver == Kind::Computer {
+            if !self.cfg.driver.uses_cdp() {
                 eprintln!("doghot: Chromium did not quit when asked; sending SIGTERM");
             }
             let pid = child.id() as libc::pid_t;

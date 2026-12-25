@@ -25,6 +25,13 @@ use std::{
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        // Chromium starts the native messaging host with the origin that asked.
+        Some(origin) if origin.starts_with("chrome-extension://") => {
+            if let Err(error) = driver::extension::host::run() {
+                eprintln!("doghot native host: {error}");
+                std::process::exit(1);
+            }
+        }
         Some("ctl") => {
             if let Err(error) = ctl::run(&args[1..]) {
                 eprintln!("doghot ctl: {error}");

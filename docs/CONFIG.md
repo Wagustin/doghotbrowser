@@ -68,7 +68,7 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_DISK_CACHE_MB` | `browser.disk_cache_mb` | `32` | Chromium disk cache size in MB; applied only under low memory |
 | `DOGHOT_RENDERER_LIMIT` | `browser.renderer_process_limit` | `2` | Renderer process cap; applied only under low memory |
 | `DOGHOT_EPHEMERAL` | — | unset | `1|true|yes` deletes `profile_dir/Default` at startup |
-| `DOGHOT_DRIVER` | — | `cdp` | `cdp` (DevTools protocol) or `computer` (experimental, see below); any other value stops startup |
+| `DOGHOT_DRIVER` | — | `cdp` | `cdp` (DevTools protocol), `computer` (experimental, see below) or `extension` (in development, do not use); any other value stops startup |
 
 ### Computer driver (experimental, incomplete)
 

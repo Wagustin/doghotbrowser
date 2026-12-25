@@ -16,12 +16,13 @@ if [ "$xvnc_running" -eq 0 ]; then
 fi
 rm -f "$DOGHOT_PROFILE_DIR/SingletonLock" \
   "$DOGHOT_PROFILE_DIR/SingletonSocket" "$DOGHOT_PROFILE_DIR/SingletonCookie"
-# Only the computer driver attaches files through the native file chooser.
+# Only the computer driver attaches files through the native file chooser, and
+# only the extension driver installs the extension.
 policy=/tmp/doghot-driver-policy.json
 rm -f "$policy"
-if [ "${DOGHOT_DRIVER:-}" = computer ]; then
-  ln -s /etc/chromium/computer-policy.json "$policy"
-else
-  echo '{}' > "$policy"
-fi
+case "${DOGHOT_DRIVER:-}" in
+  computer) ln -s /etc/chromium/computer-policy.json "$policy" ;;
+  extension) ln -s /etc/chromium/extension-policy.json "$policy" ;;
+  *) echo '{}' > "$policy" ;;
+esac
 exec /usr/local/bin/doghot serve --config "${DOGHOT_CONFIG:-/data/doghot.toml}"

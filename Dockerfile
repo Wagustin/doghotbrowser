@@ -2,6 +2,19 @@
 #
 # Run it with docker/seccomp-doghot.json and Docker's default AppArmor profile.
 # Do not use seccomp=unconfined.
+
+# Packs and signs the extension of DOGHOT_DRIVER=extension. Only the result
+# reaches the image: the key is gone and no Python is added.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS extension
+ARG BIN=target/release/doghot
+RUN apt-get update && apt-get install -y --no-install-recommends openssl python3
+COPY ${BIN} /usr/local/bin/doghot
+COPY extension /src/extension
+COPY docker/pack_extension.py /src/
+RUN chmod 0755 /usr/local/bin/doghot \
+    && version="$(doghot --version | cut -d' ' -f2)" \
+    && python3 /src/pack_extension.py /src/extension "$version" /out
+
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG BIN=target/release/doghot
@@ -36,6 +49,7 @@ RUN chmod 0755 /usr/local/bin/doghot /usr/local/bin/doghot-entrypoint
 COPY docker/chromium-policy.json /etc/chromium/policies/managed/doghot.json
 # Read last, so it wins; the entrypoint decides what the link leads to.
 COPY docker/computer-policy.json /etc/chromium/computer-policy.json
+COPY --from=extension /out/ /
 RUN ln -s /tmp/doghot-driver-policy.json /etc/chromium/policies/managed/zz-driver.json
 COPY web /app/web
 

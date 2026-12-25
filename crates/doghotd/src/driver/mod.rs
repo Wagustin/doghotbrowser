@@ -1,6 +1,7 @@
 //! What the daemon asks of the browser. Everything that speaks the DevTools
 //! protocol lives in `cdp`; the rest of the crate only knows this interface.
-//! `computer` is the experimental driver that does without that protocol.
+//! `computer` is the experimental driver that does without that protocol, and
+//! `extension`, still in development, reads through an extension of its own.
 use doghot_proto::View;
 use serde_json::Value;
 use std::{path::Path, sync::Arc, time::Duration};
@@ -8,6 +9,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 pub(crate) mod cdp;
 pub(crate) mod computer;
 pub(crate) mod dialog;
+pub(crate) mod extension;
 
 pub(crate) type DriverHandle = Arc<dyn Driver>;
 
@@ -16,15 +18,22 @@ pub enum Kind {
     #[default]
     Cdp,
     Computer,
+    Extension,
 }
 
 impl Kind {
+    /// The other drivers start Chromium without any debugging channel.
+    pub(crate) fn uses_cdp(self) -> bool {
+        self == Self::Cdp
+    }
+
     pub(crate) fn from_env() -> Result<Self, String> {
         match std::env::var("DOGHOT_DRIVER").unwrap_or_default().trim() {
             "" | "cdp" => Ok(Self::Cdp),
             "computer" => Ok(Self::Computer),
+            "extension" => Ok(Self::Extension),
             other => Err(format!(
-                "DOGHOT_DRIVER must be cdp or computer, not {other:?}"
+                "DOGHOT_DRIVER must be cdp, computer or extension, not {other:?}"
             )),
         }
     }
@@ -106,6 +115,8 @@ pub(crate) trait Driver: Send + Sync {
     fn needs_point_check(&self) -> bool {
         false
     }
+    /// Told the process id of the Chromium just started.
+    fn started(&self, _pid: u32) {}
     /// Puts the tab above any other window and gives it the keyboard, before
     /// the mouse or the keys are used.
     async fn ready(&self, _session: &str) -> Result<(), String> {
