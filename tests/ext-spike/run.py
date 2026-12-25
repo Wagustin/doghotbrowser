@@ -190,7 +190,7 @@ class Spike:
     """Xvnc and Chromium with the extension; no doghot, no D-Bus, no AT-SPI."""
     name = "spike-ext"
 
-    def __init__(self, argv, policy=None, wait=40, extra=()):
+    def __init__(self, argv, policy=None, wait=30, load=()):
         shutil.rmtree(WORK / "run", ignore_errors=True)
         (WORK / "run").mkdir()
         (WORK / "run").chmod(0o777)
@@ -200,7 +200,12 @@ class Spike:
         os.chmod(WORK / "run/ext.sock", 0o777)
         self.server.listen()
         threading.Thread(target=self.serve, daemon=True).start()
-        (WORK / "run/argv").write_text("\0".join([*argv[1:], *extra]))
+        args = [*argv[1:], "--enable-logging=stderr", "--vmodule=*extension*=1,*external*=1,*crx*=1,*native_messag*=1,*native_process*=1"]
+        if load:
+            # Chromium ignores --load-extension unless this feature is off.
+            args = [a + ",DisableLoadExtensionCommandLineSwitch" if a.startswith("--disable-features=") else a for a in args]
+            args.append("--load-extension=" + ",".join(f"/opt/spike/{name}" for name in load))
+        (WORK / "run/argv").write_text("\0".join(args))
         start = ("ln -s /etc/chromium/computer-policy.json /tmp/doghot-driver-policy.json; "
                  "Xvnc :0 -rfbunixpath /data/state/rfb.sock -localhost -rfbport -1 -geometry 1280x800 -depth 24 -ac "
                  "-extension GLX -extension COMPOSITE -SecurityTypes None >/dev/null 2>&1 & sleep 2; "
@@ -310,6 +315,9 @@ def build():
     (managed / "doghot.json").write_text(json.dumps(policy))
     (hosts / f"{HOST}.json").write_text(json.dumps({"name": HOST, "description": "spike", "path": "/opt/spike/host",
                                                     "type": "stdio", "allowed_origins": [f"chrome-extension://{ours}/"]}))
+    (out / "opt/spike/update.xml").write_text(
+        "<?xml version='1.0' encoding='UTF-8'?><gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>"
+        f"<app appid='{ours}'><updatecheck codebase='file:///opt/spike/ours.crx' version='1'/></app></gupdate>")
     host = out / "opt/spike/host"
     host.write_text("#!/bin/sh\nexec socat STDIO UNIX-CONNECT:/spike/ext.sock\n")
     host.chmod(0o755)
@@ -318,17 +326,18 @@ def build():
 
 
 def gates(argv, ours, released, policy):
-    """(a) and (b). Returns the flags that load the extension and a browser with it."""
-    by_flag = ("--load-extension=/opt/spike/ours,/opt/spike/rogue",)
-    for label, how in (("system-wide CRX", ()), ("--load-extension", by_flag)):
-        spike = Spike(argv, extra=how)
+    """(a) and (b). Returns the policy that loads the extension and a browser with it."""
+    forced = {**policy, "ExtensionInstallForcelist": [f"{ours};file:///opt/spike/update.xml"]}
+    for label, rules, load in (("system-wide CRX", policy, ("rogue",)), ("policy, local CRX", forced, ("rogue",)),
+                               ("--load-extension", policy, ("ours", "rogue"))):
+        spike = Spike(argv, rules, load=load)
         if spike.hello:
             break
         print(f"note  {label}: ours did not connect")
         spike.shot("gate")
-        print(sh("docker", "logs", spike.name, ok=False)[-2500:])
-        print(spike.x("sh", "-c", "grep -rhoE '\"disable_reasons\":.{0,60}' /data/profile/Default/*references | head; "
-                                  "ls /data/profile/Default/Extensions"))
+        log = sh("docker", "logs", spike.name, ok=False).splitlines()
+        print("\n".join(line[:400] for line in log if re.search("exten|crx|native", line, re.I) and "dbus" not in line)[-3500:])
+        print(spike.x("sh", "-c", "ls -l /usr/share/chromium/extensions /data/profile/Default/Extensions"))
         spike.stop()
     else:
         check("a/b: ours loads and talks by native messaging", False)
@@ -347,18 +356,16 @@ def gates(argv, ours, released, policy):
     check("a: it connects again after the host dies", len(spike.hello) == 2 and bool(spike.page(3)), len(spike.hello))
     spike.stop()
 
-    spike = Spike(argv, released, wait=12, extra=how)
+    spike = Spike(argv, released, wait=12, load=("ours", "rogue"))
     check("b: with the released policy ours stays out too", not spike.hello, spike.hello)
     spike.stop()
-    free = {k: v for k, v in policy.items() if not k.startswith("ExtensionInstall")}
-    spike = Spike(argv, free, extra=how)
+    free = {k: v for k, v in rules.items() if k not in ("ExtensionInstallBlocklist", "ExtensionInstallAllowlist")}
+    spike = Spike(argv, free, load=load)
     page = spike.go("/plain") if spike.hello else {}
     check("b: control, without the blocklist the other one does load", page.get("rogue") == "yes", page)
     spike.stop()
-    spike = Spike(argv, extra=how or ("--load-extension=/opt/spike/rogue",))
-    page = spike.go("/plain") if spike.hello else {"rogue": "?"}
-    check("b: the other one stays out by command line too", page["rogue"] == "", page)
-    return how, spike
+    how = (rules, load if "ours" in load else ())
+    return how, Spike(argv, rules, load=how[1])
 
 
 def honest(spike):
@@ -480,7 +487,7 @@ def ram(argvs, how):
             print(f"      computer: {took} s {text[-160:]}", flush=True)
             sh("docker", "rm", "-fv", current.name)
 
-            spike = Spike(argv, extra=how)
+            spike = Spike(argv, how[0], load=how[1])
             time.sleep(6)
             idle = memory(spike.name)
             started = time.time()
