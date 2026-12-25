@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [main, v0.2-lite]
+    branches: [main, v0.2-lite, 'aprobar-**']
     paths: [Dockerfile, .dockerignore, docker/**, extension/**, crates/**, web/**, Cargo.toml, Cargo.lock, .github/workflows/image-test.yml, bench/image_smoke.py, bench/ram.py, tests/image/**]
   pull_request:
     paths: [Dockerfile, .dockerignore, docker/**, extension/**, crates/**, web/**, Cargo.toml, Cargo.lock, .github/workflows/image-test.yml, bench/image_smoke.py, bench/ram.py, tests/image/**]
@@ -30,6 +30,8 @@ jobs:
           trap 'rm -f docker/doghot-test-bin' EXIT
           docker build --build-arg BIN=docker/doghot-test-bin --build-arg CHROMIUM_VERSION=debian-trixie \
             --label org.opencontainers.image.source=https://github.com/Wagustin/doghotbrowser -t doghot:test .
+      - name: Test approvals from afar
+        run: python3 tests/image/approve.py doghot:test
       - name: Test security matrix
         run: |
           set -e

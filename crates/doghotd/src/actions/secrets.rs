@@ -56,7 +56,7 @@ pub(super) async fn handle_secrets(
                 return Err("credential target cannot be verified".into());
             }
             // This click is checked and approved like any other.
-            super::input::aim(ctx, &label, (x, y), w).await?;
+            super::input::aim(ctx, &label, (x, y), w, None).await?;
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
             display.button(1, true);
             tokio::time::sleep(hold).await;

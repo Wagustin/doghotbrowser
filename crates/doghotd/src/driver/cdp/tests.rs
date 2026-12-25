@@ -72,3 +72,20 @@ async fn names_that_cannot_be_read_are_an_error() {
     assert!(driver.names_under("sess-1", 10, 10).await.is_err());
     assert!(driver.key_target("sess-1", Press::Enter).await.is_err());
 }
+
+#[test]
+fn a_load_is_told_by_its_loader_and_full_address() {
+    let tree = serde_json::json!({
+        "frame": {"id": "top", "loaderId": "L1", "url": "https://a.test/x", "urlFragment": "#1"},
+        "childFrames": [{"frame": {"id": "sub", "loaderId": "L2", "url": "https://a.test/y"}}],
+    });
+    let loads = super::dom::loads;
+    assert_eq!(loads(&tree, "top").unwrap(), "L1 https://a.test/x#1");
+    assert_eq!(loads(&tree, "").unwrap(), "L1 https://a.test/x#1");
+    assert_eq!(
+        loads(&tree, "sub").unwrap(),
+        "L1 https://a.test/x#1\nL2 https://a.test/y"
+    );
+    assert!(loads(&tree, "gone").is_none());
+    assert!(loads(&serde_json::json!({"frame": {"id": "top"}}), "top").is_none());
+}

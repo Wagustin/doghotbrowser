@@ -160,6 +160,9 @@ pub(super) async fn switch_session(
         let old =
             (live.target_id != target_id && !live.session.is_empty()).then(|| live.session.clone());
         live.session = session;
+        if live.target_id != target_id {
+            live.tab_mark = crate::service::browser::next_tab_mark();
+        }
         live.target_id = target_id.to_owned();
         old
     };

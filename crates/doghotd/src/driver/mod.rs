@@ -91,6 +91,13 @@ pub(crate) struct Hit {
     attributes: Vec<String>,
 }
 
+impl Node {
+    /// Tells one element of a document from another.
+    pub fn id(self) -> i64 {
+        self.id
+    }
+}
+
 impl Hit {
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
@@ -181,6 +188,12 @@ pub(crate) trait Driver: Send + Sync {
     /// The names of everything at a screen point right now, which approval
     /// rules match on. Fails when it cannot be known.
     async fn names_under(&self, session: &str, x: i32, y: i32) -> Result<String, String>;
+    /// Tells one load of a document from another, with its full address, and
+    /// that of the frame at the point. `None` when the driver cannot, or when
+    /// what is at the point is in a frame it cannot see into.
+    async fn document(&self, _session: &str, _x: i32, _y: i32) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     /// The names of what the key would press right now: the focused element
     /// and, for Enter in a field, the buttons of its form. `None` when the key
     /// only types text. Fails when it cannot be known.

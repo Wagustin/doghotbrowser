@@ -1,9 +1,10 @@
 //! Live human-in-the-loop approval gate for sensitive clicks and credentials.
+use super::permit::{Gesture, Point, Slot, State, Subject};
 use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::Mutex,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::oneshot;
 
@@ -40,6 +41,9 @@ pub struct ApprovalGate {
     guard_domains: Vec<String>,
     ttl: Duration,
     pending: Mutex<HashMap<String, (PendingApproval, oneshot::Sender<bool>)>>,
+    /// The one permission a person can answer after the action has returned,
+    /// with what they are shown.
+    permit: Mutex<(Slot, Option<PendingApproval>)>,
 }
 
 impl ApprovalGate {
@@ -57,6 +61,7 @@ impl ApprovalGate {
                 crate::code::mode::ScriptLimits::from_env().timeout,
             ),
             pending: Mutex::new(HashMap::new()),
+            permit: Mutex::default(),
         }
     }
 
@@ -118,7 +123,53 @@ impl ApprovalGate {
         }
     }
 
+    fn permit(&self) -> std::sync::MutexGuard<'_, (Slot, Option<PendingApproval>)> {
+        self.permit.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The point a standing question was asked about, for the same gesture.
+    pub(crate) fn asked_points(
+        &self,
+        tab: u64,
+        gesture: &Gesture,
+    ) -> Option<(Point, Option<Point>)> {
+        self.permit().0.points(tab, gesture, Instant::now())
+    }
+
+    /// Ok when a person has already approved exactly this. Otherwise the
+    /// question stands and the action must not be done. Never waits.
+    pub(crate) fn ask(&self, subject: &Subject, shown: &str) -> Result<(), String> {
+        let mut permit = self.permit();
+        let (state, asked) = permit.0.ask(subject, Instant::now(), random_id)?;
+        let id = asked.id.clone();
+        if permit.1.as_ref().is_none_or(|entry| entry.id != id) {
+            permit.1 = Some(PendingApproval {
+                id,
+                action: subject.gesture.action.to_owned(),
+                origin: subject.origin.clone(),
+                detail: shown.chars().take(120).collect(),
+                created_at: now_secs(),
+            });
+        }
+        match state {
+            State::Approved => Ok(()),
+            State::Rejected => Err("rejected_by_human".into()),
+            State::Pending => Err("approval_needed: nothing was done. Ask the person to \
+                 approve it, end your turn, and after they answer repeat exactly the same \
+                 action (the approval lasts 10 minutes and works once)."
+                .into()),
+        }
+    }
+
+    /// Uses the approval up, right before the action.
+    pub(crate) fn spend(&self, subject: &Subject) -> bool {
+        self.permit().0.spend(subject, Instant::now())
+    }
+
     pub fn resolve(&self, id: &str, approved: bool) -> bool {
+        if self.permit().0.resolve(id, approved, Instant::now()) {
+            return true;
+        }
         let entry = self
             .pending
             .lock()
@@ -132,12 +183,23 @@ impl ApprovalGate {
     }
 
     pub fn pending(&self) -> Vec<PendingApproval> {
-        self.pending
+        let mut list: Vec<PendingApproval> = self
+            .pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .values()
             .map(|(p, _)| p.clone())
-            .collect()
+            .collect();
+        let mut permit = self.permit();
+        let waiting = permit.0.waiting(Instant::now()).map(|p| p.id.clone());
+        list.extend(
+            permit
+                .1
+                .iter()
+                .filter(|entry| Some(&entry.id) == waiting.as_ref())
+                .cloned(),
+        );
+        list
     }
 }
 
@@ -190,6 +252,7 @@ mod tests {
             guard_domains: vec!["banco.test".into()],
             ttl: Duration::from_millis(80),
             pending: Mutex::new(HashMap::new()),
+            permit: Mutex::default(),
         });
         assert!(gate.needs_click_approval("https://example.com", "Eliminar cuenta"));
         assert!(gate.needs_click_approval("https://banco.test", "OK"));
@@ -222,6 +285,7 @@ mod tests {
             guard_domains: vec![],
             ttl: Duration::from_secs(30),
             pending: Mutex::new(HashMap::new()),
+            permit: Mutex::default(),
         });
         let waiting = gate.clone();
         let handle =
@@ -240,6 +304,7 @@ mod tests {
             guard_domains: vec!["example.com".into()],
             ttl: Duration::from_secs(1),
             pending: Mutex::new(HashMap::new()),
+            permit: Mutex::default(),
         };
         assert!(gate.needs_click_approval("https://shop.example.com/path", "Search"));
         assert!(!gate.needs_click_approval("https://notexample.com", "Search"));

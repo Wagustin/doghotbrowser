@@ -66,6 +66,48 @@ pub(super) async fn hit(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Optio
     })
 }
 
+/// The load and address of the page and, when the point is in one, of the frame.
+pub(super) async fn document(
+    cdp: &CdpClient,
+    session: &str,
+    x: i32,
+    y: i32,
+) -> Result<Option<String>, String> {
+    let unknown = "the page cannot be told apart from another; nothing was clicked";
+    let tree = cdp
+        .call(Some(session), "Page.getFrameTree", json!({}))
+        .await
+        .map_err(|_| unknown)?;
+    let hit = hit(cdp, session, x, y).await.ok_or(unknown)?;
+    // The hit is the frame itself only when another process has its content,
+    // which can then be replaced without the page noticing.
+    if FRAMES.contains(&hit.tag.as_str()) {
+        return Ok(None);
+    }
+    Ok(Some(loads(&tree["frameTree"], &hit.frame).ok_or(unknown)?))
+}
+
+/// What identifies the top document and, if different, the one of `frame`.
+pub(super) fn loads(tree: &Value, frame: &str) -> Option<String> {
+    fn one(frame: &Value) -> Option<String> {
+        let text = |key: &str| frame[key].as_str().unwrap_or_default();
+        let load = frame["loaderId"].as_str().filter(|id| !id.is_empty())?;
+        Some(format!("{load} {}{}", text("url"), text("urlFragment")))
+    }
+    fn find<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
+        if tree["frame"]["id"] == id {
+            return Some(&tree["frame"]);
+        }
+        let children = tree["childFrames"].as_array()?;
+        children.iter().find_map(|child| find(child, id))
+    }
+    let top = one(&tree["frame"])?;
+    if frame.is_empty() || tree["frame"]["id"] == frame {
+        return Some(top);
+    }
+    Some(format!("{top}\n{}", one(find(tree, frame)?)?))
+}
+
 /// The accessibility entry of one element.
 pub(super) async fn ax_node(cdp: &CdpClient, session: &str, node: Node) -> Option<Value> {
     let mut params = json!({"fetchRelatives": false});

@@ -194,6 +194,17 @@ The approval gate is off unless `DOGHOT_GUARD_ACTIONS` or
 expire after the TTL. Hermes vault items of kind `payment` always request
 approval on fill regardless of these settings.
 
+With `DOGHOT_VIEWER_URL` set, a `click` or `drag` that needs approval does not
+wait, on the `cdp` driver: it returns `approval_needed` and presses nothing.
+Once a person approves, the agent repeats the same action. The approval lasts 10
+minutes, works once, and is for that tab, that load of the page and its full
+address, that button, click count, element, point and what is under it, and the
+same for where a drag ends; anything else is a new question. Keys, text, secret
+fills and clicks inside a frame of another site still wait.
+
+It cannot tell apart a list that reuses its elements for other rows, or see an
+amount that changes next to an unchanged button.
+
 With approvals on, the mouse moves to the target first and what is under it
 is read again right before pressing; Enter, Space and typed line breaks read
 the focused element, and the buttons of its form, in the same way. With

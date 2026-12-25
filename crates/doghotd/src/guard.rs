@@ -5,6 +5,7 @@ pub mod approval;
 pub mod audit;
 pub mod handoff;
 pub mod net;
+pub(crate) mod permit;
 pub mod scrub;
 
 pub struct Guard {

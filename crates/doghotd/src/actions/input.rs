@@ -4,6 +4,7 @@ use super::{
     view::ViewCache,
 };
 use crate::driver::{DriverHandle, Press};
+use crate::guard::permit::{Aim, Drop, Gesture, Subject};
 use doghot_human::{mouse_path_with_pace, scroll_plan_with_pace, Pace, Point};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -25,6 +26,25 @@ pub(super) async fn resolve_target(
     let view = cache.capture(driver, session).await?;
     cache.store(view.clone()).await;
     lookup_element(&view, id).ok_or_else(|| "element not found in current view".into())
+}
+/// The target as the agent named it, and whether a point is still inside it.
+async fn named(
+    target: &str,
+    held: Option<(i32, i32)>,
+    cache: &ViewCache,
+) -> Result<(Aim, bool), String> {
+    if let Some((x, y)) = parse_xy(target)? {
+        return Ok((Aim::Point(x, y), held == Some((x, y))));
+    }
+    let id = parse_id(target)?;
+    let inside = match (held, cache.get().await) {
+        (Some((x, y)), Some(view)) => view.elements.iter().any(|e| {
+            let at = |start: i32, size: u32, p: i32| p > start && p - start < size as i32;
+            e.id == id && at(e.rect.x, e.rect.width, x) && at(e.rect.y, e.rect.height, y)
+        }),
+        _ => false,
+    };
+    Ok((Aim::Element(id), inside))
 }
 pub(super) async fn move_pointer(
     display: &Arc<doghot_x11::input::Display>,
@@ -73,8 +93,49 @@ pub(super) async fn click_or_drag(
     let target = args[key]
         .as_str()
         .ok_or("target must be a view id or x,y")?;
-    let (x, y, target_w, mut label) = resolve_target(target, driver, session, cache).await?;
+    let (mut x, mut y, target_w, mut label) =
+        resolve_target(target, driver, session, cache).await?;
     let raw = parse_xy(target)?.is_some();
+    let button = if args["button"] == "right" { 3 } else { 1 };
+    let count = args["count"].as_u64().unwrap_or(1).clamp(1, 3);
+    let mut drop_at = None;
+    let mut to = None;
+    if name == "drag" {
+        let target = args["to"].as_str().ok_or("to is required")?;
+        let (tx, ty, tw, _) = resolve_target(target, driver, session, cache).await?;
+        to = Some(target);
+        drop_at = Some((tx, ty, tw));
+    }
+    // With a person far away the action does not wait for them: it is asked
+    // about, returns, and is repeated once they have answered.
+    let mut gesture = None;
+    if name != "move" && guard.viewer.config().is_some() {
+        let drag = name == "drag";
+        let asked = Gesture {
+            action: if drag { "drag" } else { "click" },
+            button: if drag { 1 } else { button },
+            count: if drag { 1 } else { count },
+            from: named(target, None, cache).await?.0,
+            to: match to {
+                Some(target) => Some(named(target, None, cache).await?.0),
+                None => None,
+            },
+        };
+        // Elements are not clicked at a fixed spot: take the one asked about,
+        // as long as the element is still there.
+        let tab = ctx.browser.read().await.tab_mark;
+        if let Some((point, drop_point)) = guard.approvals.asked_points(tab, &asked) {
+            if named(target, Some(point), cache).await?.1 {
+                (x, y) = point;
+            }
+            if let (Some(at), Some(target), Some(held)) = (&mut drop_at, to, drop_point) {
+                if named(target, Some(held), cache).await?.1 {
+                    (at.0, at.1) = held;
+                }
+            }
+        }
+        gesture = Some(asked);
+    }
     // Raw coordinates above the viewport would operate the address bar.
     if (raw || driver.needs_point_check()) && driver.above_page(session, x, y).await {
         return Err("target is outside the web page (browser toolbar)".into());
@@ -84,17 +145,13 @@ pub(super) async fn click_or_drag(
         return Ok(format!("moved to {label} at ({x},{y})"));
     }
     // Everything slow comes before the check of the click point.
-    let drop_at = if name == "drag" {
-        let to = args["to"].as_str().ok_or("to is required")?;
-        let (tx, ty, tw, _) = resolve_target(to, driver, session, cache).await?;
+    if let Some((tx, ty, _)) = drop_at {
         if driver.needs_point_check() && driver.above_page(session, tx, ty).await {
             return Err("to is outside the web page (browser toolbar)".into());
         }
-        Some((tx, ty, tw))
-    } else {
-        None
-    };
-    let found = aim(ctx, &label, (x, y), target_w).await?;
+    }
+    let deferred = gesture.map(|gesture| (gesture, drop_at.map(|(tx, ty, _)| (tx, ty))));
+    let (found, approved) = aim(ctx, &label, (x, y), target_w, deferred).await?;
     if raw {
         let named = match &found {
             Some((_, names)) => Some(names.clone()).filter(|names| !names.is_empty()),
@@ -111,8 +168,6 @@ pub(super) async fn click_or_drag(
         display.button(1, false);
         return Ok(format!("dragged ({x},{y}) -> ({tx},{ty})"));
     }
-    let button = if args["button"] == "right" { 3 } else { 1 };
-    let count = args["count"].as_u64().unwrap_or(1).clamp(1, 3);
     let hold = Duration::from_millis(pace.click_hold_ms());
     for index in 0..count {
         if index > 0 {
@@ -120,6 +175,18 @@ pub(super) async fn click_or_drag(
             // The first click may have opened a window here, or changed what is.
             if !driver.takes_point(session, x, y) {
                 break;
+            }
+            // The approval was for this load, even if the next one looks alike.
+            if let Some((load, node)) = &approved {
+                let reloaded = match load {
+                    Some(load) => driver.document(session, x, y).await?.as_ref() != Some(load),
+                    None => false,
+                };
+                if reloaded || driver.hit(session, x, y).await.map(|h| h.node.id()) != *node {
+                    return Err(format!(
+                        "clicked {index} of {count} times; the page changed after it"
+                    ));
+                }
             }
             if let Some(found) = &found {
                 let now = under_point(ctx, (x, y)).await?;
@@ -156,15 +223,30 @@ async fn under_point(
     let names = ctx.driver.names_under(ctx.session, x, y).await;
     Ok((origin, required(ctx, names)?))
 }
+/// The load of the document and the element a person approved, where known.
+type Approved = (Option<String>, Option<i64>);
+/// The element that would get a press at the point.
+async fn node_at(ctx: &super::ActionCtx<'_>, (x, y): (i32, i32)) -> Result<i64, String> {
+    let hit = ctx.driver.hit(ctx.session, x, y).await;
+    let hit = hit.ok_or("what is under the pointer cannot be checked; nothing was clicked")?;
+    Ok(hit.node.id())
+}
 /// Puts the mouse on the point, ready to press. With approvals on it then looks
 /// at what is there, because a page can change after it was read or when the
 /// mouse arrives, asks a person if needed and returns what was found.
+///
+/// With `deferred`, the gesture and where it ends, it never waits for that
+/// person: it fails until they have approved.
+///
+/// When approval was needed it also returns the load of the document, if it
+/// was asked from afar, and the element that was approved.
 pub(super) async fn aim(
     ctx: &super::ActionCtx<'_>,
     label: &str,
     (x, y): (i32, i32),
     target_w: f32,
-) -> Result<Option<(String, String)>, String> {
+    deferred: Option<(Gesture, Option<(i32, i32)>)>,
+) -> Result<(Option<(String, String)>, Option<Approved>), String> {
     let (driver, display, guard) = (ctx.driver, ctx.display, ctx.guard);
     let arrive = || async {
         move_pointer(display, x, y, target_w, ctx.pace).await;
@@ -178,27 +260,81 @@ pub(super) async fn aim(
     };
     arrive().await?;
     if !guard.approvals.is_configured() {
-        return Ok(None);
+        return Ok((None, None));
     }
     tokio::time::sleep(SETTLE).await;
     let found = under_point(ctx, (x, y)).await?;
     let detail = format!("{label} | {}", found.1);
+    let mut permit = None;
+    let mut approved = None;
     if guard.approvals.needs_click_approval(&found.0, &detail) {
         // What is under the point can include a filled secret shown as text.
         let shown = guard.scrub.scrub(&detail);
-        guard.approvals.request("click", &found.0, &shown).await?;
-        // The person may have used the mouse, and the page may navigate or
-        // re-render while they decide.
-        arrive().await?;
-        tokio::time::sleep(SETTLE).await;
-        if under_point(ctx, (x, y)).await? != found {
-            return Err("page changed while approval was pending; nothing was clicked".into());
+        // Both ends of a drag must be in documents that can be told apart.
+        let loads = match &deferred {
+            Some((_, drop_point)) => {
+                let from = driver.document(ctx.session, x, y).await?;
+                let to = match drop_point {
+                    Some((tx, ty)) => Some(driver.document(ctx.session, *tx, *ty).await?),
+                    None => None,
+                };
+                match (from, to) {
+                    (Some(from), None) => Some((from, None)),
+                    (Some(from), Some(Some(to))) => Some((from, Some(to))),
+                    _ => None,
+                }
+            }
+            None => None,
+        };
+        if let (Some((gesture, drop_point)), Some((load, drop_load))) = (deferred, loads) {
+            let subject = Subject {
+                tab: ctx.browser.read().await.tab_mark,
+                document: load,
+                gesture,
+                point: (x, y),
+                node: node_at(ctx, (x, y)).await?,
+                drop: match drop_point.zip(drop_load) {
+                    Some((point, document)) => Some(Drop {
+                        point,
+                        node: node_at(ctx, point).await?,
+                        document,
+                        names: under_point(ctx, point).await?.1,
+                    }),
+                    None => None,
+                },
+                origin: found.0.clone(),
+                names: found.1.clone(),
+            };
+            let shown = match &subject.drop {
+                Some(to) => format!("{shown} -> {}", guard.scrub.scrub(&to.names)),
+                None => shown,
+            };
+            guard.approvals.ask(&subject, &shown)?;
+            permit = Some(subject);
+        } else {
+            guard.approvals.request("click", &found.0, &shown).await?;
+            // The person may have used the mouse, and the page may navigate or
+            // re-render while they decide.
+            arrive().await?;
+            tokio::time::sleep(SETTLE).await;
+            if under_point(ctx, (x, y)).await? != found {
+                return Err("page changed while approval was pending; nothing was clicked".into());
+            }
+            let node = driver.hit(ctx.session, x, y).await.map(|h| h.node.id());
+            approved = Some((None, node));
         }
     }
     if display.pointer() != (x, y) {
         return Err("the mouse was moved away; nothing was clicked".into());
     }
-    Ok(Some(found))
+    // Spent last, once nothing else can stop the click.
+    if let Some(subject) = permit {
+        if !guard.approvals.spend(&subject) {
+            return Err("the approval ran out; nothing was clicked".into());
+        }
+        approved = Some((Some(subject.document), Some(subject.node)));
+    }
+    Ok((Some(found), approved))
 }
 async fn active_origin(
     driver: &DriverHandle,

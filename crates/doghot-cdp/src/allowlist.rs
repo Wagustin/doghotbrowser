@@ -18,6 +18,7 @@ impl Allowlist {
             "DOMSnapshot.captureSnapshot",
             "Page.captureScreenshot",
             "Page.enable",
+            "Page.getFrameTree",
             "Page.getLayoutMetrics",
             "Page.handleJavaScriptDialog",
             "Page.navigate",

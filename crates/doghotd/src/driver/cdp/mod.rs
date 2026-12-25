@@ -207,6 +207,10 @@ impl Driver for CdpDriver {
         dom::names_under(&self.0, session, x, y).await
     }
 
+    async fn document(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String> {
+        dom::document(&self.0, session, x, y).await
+    }
+
     async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {
         focus::key_target(&self.0, session, press).await
     }

@@ -10,8 +10,16 @@ pub(crate) struct Live {
     pub driver: DriverHandle,
     pub session: String,
     pub target_id: String,
+    /// New with every browser and every change of tab; see `next_tab_mark`.
+    pub tab_mark: u64,
     pub pid: u32,
     pub parked: Vec<ParkedTab>,
+}
+
+/// A number never given before in this process.
+pub(crate) fn next_tab_mark() -> u64 {
+    static MARK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    MARK.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 pub(crate) type BrowserHandle = std::sync::Arc<tokio::sync::RwLock<Live>>;
@@ -70,6 +78,7 @@ pub(crate) async fn attach(driver: DriverHandle, pid: u32) -> Result<Live, Strin
         driver,
         session: first.session,
         target_id: first.tab,
+        tab_mark: next_tab_mark(),
         pid,
         parked: Vec::new(),
     })
