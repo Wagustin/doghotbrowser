@@ -183,7 +183,8 @@ class Current:
         args = [flags if a == "JSFLAGS" else a for a in line.replace(flags, "JSFLAGS").split()]
         if len(args) < 5:
             raise SystemExit(f"no Chromium command line: {args}")
-        return [a for a in args if not a.startswith("--force-renderer-accessibility")]
+        # --disable-default-apps also stops the installs from /usr/share/chromium/extensions.
+        return [a for a in args if not a.startswith("--force-renderer-accessibility") and a != "--disable-default-apps"]
 
 
 class Spike:
@@ -200,7 +201,7 @@ class Spike:
         os.chmod(WORK / "run/ext.sock", 0o777)
         self.server.listen()
         threading.Thread(target=self.serve, daemon=True).start()
-        args = [*argv[1:], "--enable-logging=stderr", "--vmodule=*extension*=1,*external*=1,*crx*=1,*native_messag*=1,*native_process*=1"]
+        args = [*argv[1:], "--enable-logging=stderr"]
         if load:
             # Chromium ignores --load-extension unless this feature is off.
             args = [a + ",DisableLoadExtensionCommandLineSwitch" if a.startswith("--disable-features=") else a for a in args]
@@ -315,9 +316,6 @@ def build():
     (managed / "doghot.json").write_text(json.dumps(policy))
     (hosts / f"{HOST}.json").write_text(json.dumps({"name": HOST, "description": "spike", "path": "/opt/spike/host",
                                                     "type": "stdio", "allowed_origins": [f"chrome-extension://{ours}/"]}))
-    (out / "opt/spike/update.xml").write_text(
-        "<?xml version='1.0' encoding='UTF-8'?><gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>"
-        f"<app appid='{ours}'><updatecheck codebase='file:///opt/spike/ours.crx' version='1'/></app></gupdate>")
     host = out / "opt/spike/host"
     host.write_text("#!/bin/sh\nexec socat STDIO UNIX-CONNECT:/spike/ext.sock\n")
     host.chmod(0o755)
@@ -326,29 +324,12 @@ def build():
 
 
 def gates(argv, ours, released, policy):
-    """(a) and (b). Returns (policy, flags to drop) and a browser with the extension."""
-    forced = {**policy, "ExtensionInstallForcelist": [f"{ours};file:///opt/spike/update.xml"]}
-    apps, net = "--disable-default-apps", "--disable-background-networking"
-    works = []
-    # Chromium's own flags may stop it from installing anything, so find which.
-    for drop in ((apps,), (net,), (apps, net)):
-        for label, rules in (("system-wide CRX", policy), ("forced by policy, local CRX", forced)):
-            spike = Spike([a for a in argv if a not in drop], rules, wait=20)
-            print(f"note  {label} without {drop}: hello={spike.hello}", flush=True)
-            if spike.hello == [ours]:
-                works.append((drop, label, rules))
-            else:
-                log = sh("docker", "logs", spike.name, ok=False).splitlines()
-                print("\n".join(line[:300] for line in log if re.search("exten|crx|native", line, re.I) and "dbus" not in line)[-1500:])
-            spike.stop()
-    check("a/b: ours loads and talks by native messaging", bool(works))
-    if not works:
-        return None, None
-    drop, label, rules = works[0]
-    argv[:] = [a for a in argv if a not in drop]
-    how = (rules, drop)
-    print(f"using {label} without {drop}")
-    spike = Spike(argv, rules, load=("rogue",))
+    """(a) and (b). Returns a browser with the extension, or None."""
+    spike = Spike(argv)
+    check("a/b: ours loads and talks by native messaging", spike.hello == [ours], spike.hello)
+    if not spike.hello:
+        spike.stop()
+        return None
     page = spike.go("/plain")
     check("b: the other extension stays out", page["rogue"] == "", page)
     time.sleep(45)
@@ -362,15 +343,19 @@ def gates(argv, ours, released, policy):
     check("a: it connects again after the host dies", len(spike.hello) == 2 and bool(spike.page(3)), len(spike.hello))
     spike.stop()
 
-    spike = Spike(argv, released, wait=12, load=("ours", "rogue"))
+    spike = Spike(argv, released, wait=12)
     check("b: with the released policy ours stays out too", not spike.hello, spike.hello)
     spike.stop()
-    free = {k: v for k, v in rules.items() if k not in ("ExtensionInstallBlocklist", "ExtensionInstallAllowlist")}
-    spike = Spike(argv, free, load=("rogue",))
+    spike = Spike(argv, wait=8, load=("rogue",))
+    log = sh("docker", "logs", spike.name, ok=False)
+    check("b: --load-extension is refused", "unpacked extensions is disabled by the administrator" in log)
+    spike.stop()
+    free = {k: v for k, v in policy.items() if k not in ("ExtensionInstallBlocklist", "ExtensionInstallAllowlist")}
+    spike = Spike(argv, free)
     page = spike.go("/plain") if spike.hello else {}
     check("b: control, without the blocklist the other one does load", page.get("rogue") == "yes", page)
     spike.stop()
-    return how, Spike(argv, rules)
+    return Spike(argv)
 
 
 def honest(spike):
@@ -476,7 +461,7 @@ def dialogs(spike):
                   f"{text} told={told} {found}")
 
 
-def ram(argvs, how):
+def ram(argvs):
     table = {}
     for compact, argv in argvs.items():
         for _ in range(3):
@@ -492,7 +477,7 @@ def ram(argvs, how):
             print(f"      computer: {took} s {text[-160:]}", flush=True)
             sh("docker", "rm", "-fv", current.name)
 
-            spike = Spike([a for a in argv if a not in how[1]], how[0])
+            spike = Spike(argv)
             time.sleep(6)
             idle = memory(spike.name)
             started = time.time()
@@ -520,8 +505,8 @@ def main():
         argvs[compact] = current.argv()
         sh("docker", "rm", "-fv", current.name)
     print("flags: " + " ".join(argvs["false"]))
-    how, spike = gates(list(argvs["false"]), *ids)
-    if FAILED or how is None:
+    spike = gates(argvs["false"], *ids)
+    if FAILED or spike is None:
         print("NO-GO: native messaging or the policy failed")
         return 1
     for part in (honest, guards, dialogs):
@@ -530,7 +515,7 @@ def main():
         except (SystemExit, OSError, TypeError, KeyError) as error:
             check(f"{part.__name__} finished", False, repr(error))
     spike.stop()
-    ram(argvs, how)
+    ram(argvs)
     print("FAILED: " + "; ".join(FAILED) if FAILED else "ALL OK")
     return bool(FAILED)
 
