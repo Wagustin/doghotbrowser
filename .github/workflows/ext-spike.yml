@@ -1,0 +1,33 @@
+name: Extension spike
+
+on:
+  push:
+    branches: [ext-spike]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ext-spike
+  cancel-in-progress: true
+
+jobs:
+  spike:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Pull the released image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull -q ghcr.io/wagustin/doghotbrowser:v1.1.0
+      - run: python3 -u tests/ext-spike/run.py ghcr.io/wagustin/doghotbrowser:v1.1.0
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ext-spike-shots
+          path: /tmp/ext-spike/shots
+          if-no-files-found: ignore
