@@ -326,23 +326,29 @@ def build():
 
 
 def gates(argv, ours, released, policy):
-    """(a) and (b). Returns the policy that loads the extension and a browser with it."""
+    """(a) and (b). Returns (policy, flags to drop) and a browser with the extension."""
     forced = {**policy, "ExtensionInstallForcelist": [f"{ours};file:///opt/spike/update.xml"]}
-    for label, rules, load in (("system-wide CRX", policy, ("rogue",)), ("policy, local CRX", forced, ("rogue",)),
-                               ("--load-extension", policy, ("ours", "rogue"))):
-        spike = Spike(argv, rules, load=load)
-        if spike.hello:
-            break
-        print(f"note  {label}: ours did not connect")
-        spike.shot("gate")
-        log = sh("docker", "logs", spike.name, ok=False).splitlines()
-        print("\n".join(line[:400] for line in log if re.search("exten|crx|native", line, re.I) and "dbus" not in line)[-3500:])
-        print(spike.x("sh", "-c", "ls -l /usr/share/chromium/extensions /data/profile/Default/Extensions"))
-        spike.stop()
-    else:
-        check("a/b: ours loads and talks by native messaging", False)
+    apps, net = "--disable-default-apps", "--disable-background-networking"
+    works = []
+    # Chromium's own flags may stop it from installing anything, so find which.
+    for drop in ((apps,), (net,), (apps, net)):
+        for label, rules in (("system-wide CRX", policy), ("forced by policy, local CRX", forced)):
+            spike = Spike([a for a in argv if a not in drop], rules, wait=20)
+            print(f"note  {label} without {drop}: hello={spike.hello}", flush=True)
+            if spike.hello == [ours]:
+                works.append((drop, label, rules))
+            else:
+                log = sh("docker", "logs", spike.name, ok=False).splitlines()
+                print("\n".join(line[:300] for line in log if re.search("exten|crx|native", line, re.I) and "dbus" not in line)[-1500:])
+            spike.stop()
+    check("a/b: ours loads and talks by native messaging", bool(works))
+    if not works:
         return None, None
-    check(f"a/b: ours loads and talks by native messaging ({label})", spike.hello == [ours], spike.hello)
+    drop, label, rules = works[0]
+    argv[:] = [a for a in argv if a not in drop]
+    how = (rules, drop)
+    print(f"using {label} without {drop}")
+    spike = Spike(argv, rules, load=("rogue",))
     page = spike.go("/plain")
     check("b: the other extension stays out", page["rogue"] == "", page)
     time.sleep(45)
@@ -360,12 +366,11 @@ def gates(argv, ours, released, policy):
     check("b: with the released policy ours stays out too", not spike.hello, spike.hello)
     spike.stop()
     free = {k: v for k, v in rules.items() if k not in ("ExtensionInstallBlocklist", "ExtensionInstallAllowlist")}
-    spike = Spike(argv, free, load=load)
+    spike = Spike(argv, free, load=("rogue",))
     page = spike.go("/plain") if spike.hello else {}
     check("b: control, without the blocklist the other one does load", page.get("rogue") == "yes", page)
     spike.stop()
-    how = (rules, load if "ours" in load else ())
-    return how, Spike(argv, rules, load=how[1])
+    return how, Spike(argv, rules)
 
 
 def honest(spike):
@@ -487,7 +492,7 @@ def ram(argvs, how):
             print(f"      computer: {took} s {text[-160:]}", flush=True)
             sh("docker", "rm", "-fv", current.name)
 
-            spike = Spike(argv, how[0], load=how[1])
+            spike = Spike([a for a in argv if a not in how[1]], how[0])
             time.sleep(6)
             idle = memory(spike.name)
             started = time.time()
@@ -515,7 +520,7 @@ def main():
         argvs[compact] = current.argv()
         sh("docker", "rm", "-fv", current.name)
     print("flags: " + " ".join(argvs["false"]))
-    how, spike = gates(argvs["false"], *ids)
+    how, spike = gates(list(argvs["false"]), *ids)
     if FAILED or how is None:
         print("NO-GO: native messaging or the policy failed")
         return 1
