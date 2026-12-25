@@ -44,7 +44,7 @@ pub fn snapshot(_root_pid: i32) -> MemorySnapshot {
 }
 
 #[cfg(target_os = "linux")]
-fn collect_tree(root_pid: i32) -> Vec<i32> {
+pub(crate) fn collect_tree(root_pid: i32) -> Vec<i32> {
     use std::collections::{HashMap, HashSet};
     let mut by_ppid: HashMap<i32, Vec<i32>> = HashMap::new();
     let Ok(entries) = std::fs::read_dir("/proc") else {
@@ -121,7 +121,7 @@ fn parse_kb(rest: &str) -> u64 {
 }
 
 #[cfg(target_os = "linux")]
-fn is_renderer(pid: i32) -> bool {
+pub(crate) fn is_renderer(pid: i32) -> bool {
     std::fs::read(format!("/proc/{pid}/cmdline"))
         .map(|bytes| String::from_utf8_lossy(&bytes).contains("--type=renderer"))
         .unwrap_or(false)

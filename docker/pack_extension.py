@@ -71,7 +71,9 @@ def main(source, version, out):
           {"name": HOST, "description": "doghot", "path": "/usr/local/bin/doghot", "type": "stdio",
            "allowed_origins": [f"chrome-extension://{ident}/"]})
     write(out / "etc/chromium/extension-policy.json",
-          {"ExtensionInstallAllowlist": [ident], "NativeMessagingAllowlist": [HOST]})
+          {"ExtensionInstallAllowlist": [ident], "NativeMessagingAllowlist": [HOST],
+           # Typing an address must not load it ahead or send it to the search engine.
+           "NetworkPredictionOptions": 2, "SearchSuggestEnabled": False})
     print(ident)
 
 

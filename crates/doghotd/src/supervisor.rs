@@ -155,7 +155,7 @@ impl BrowserSupervisor {
             &crate::service::browser::download_dir(),
         )?;
         let state = crate::service::browser::state_dir();
-        let driver = driver::extension::new(&state).map_err(std::io::Error::other)?;
+        let driver = driver::extension::new(&self.cfg, &state).map_err(std::io::Error::other)?;
         let child = Command::new(&self.cfg.binary)
             .args(driver::extension::args(&self.cfg))
             .env("DISPLAY", &self.cfg.display)

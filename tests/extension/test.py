@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE, OTHER = sys.argv[1:3]
+IMAGE, OTHER = (sys.argv[1:3] + [""])[:2]
 NAME = "doghot-extension"
 VOLUME = "doghot-extension-data"
 AGENT = "extension-test-agent-token-0000000"
@@ -91,6 +91,7 @@ def start(driver, image=IMAGE):
 
 def stop():
     docker("stop", "-t", "20", NAME)
+    check("Chromium quit when asked", "did not quit when asked" not in log(), log())
     docker("rm", NAME)
 
 

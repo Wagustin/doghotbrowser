@@ -65,14 +65,38 @@ impl Drop for Forget<'_> {
     }
 }
 
+/// Returns when there has been no link for too long: `first` for the first one,
+/// `lost` after having had one.
+async fn missed(mut up: watch::Receiver<u64>, first: Duration, lost: Duration) {
+    let mut limit = first;
+    loop {
+        if !matches!(
+            timeout(limit, up.wait_for(|link| *link != 0)).await,
+            Ok(Ok(_))
+        ) {
+            return;
+        }
+        limit = lost;
+        if up.wait_for(|link| *link == 0).await.is_err() {
+            return;
+        }
+    }
+}
+
 pub(crate) struct Link {
     shared: Arc<Shared>,
     accepting: Option<tokio::task::JoinHandle<()>>,
+    watching: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl Drop for Link {
     fn drop(&mut self) {
-        if let Some(task) = &self.accepting {
+        let watching = self
+            .watching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        for task in self.accepting.take().into_iter().chain(watching) {
             task.abort();
         }
     }
@@ -216,11 +240,39 @@ impl Link {
         Ok(Self {
             shared,
             accepting: Some(accepting),
+            watching: Mutex::default(),
         })
+    }
+
+    /// Ends a Chromium whose extension stays away, so the monitor starts another.
+    pub fn watch(&self, browser: u32) {
+        let up = self.shared.up.subscribe();
+        let task = tokio::spawn(async move {
+            missed(up, Duration::from_secs(45), Duration::from_secs(15)).await;
+            eprintln!("doghot: the browser extension stayed away; restarting Chromium");
+            // Only while it is still our child: the number could be reused.
+            if parent_of(browser as i32) == Some(std::process::id()) {
+                // SAFETY: a signal to our own child.
+                unsafe {
+                    libc::kill(browser as libc::pid_t, libc::SIGTERM);
+                }
+            }
+        });
+        *self.watching.lock().unwrap_or_else(|e| e.into_inner()) = Some(task);
     }
 
     pub fn expect(&self, browser: u32) {
         self.shared.browser.store(browser, Ordering::SeqCst);
+    }
+
+    /// The process id of our Chromium.
+    pub fn browser(&self) -> u32 {
+        self.shared.browser.load(Ordering::SeqCst)
+    }
+
+    /// Which link is in use: another number means the earlier one was lost.
+    pub fn generation(&self) -> u64 {
+        *self.shared.up.borrow()
     }
 
     /// Waits for the extension to be there.
@@ -246,6 +298,10 @@ impl Link {
         // In its own task: a request given up must not leave half a frame.
         tokio::spawn(async move {
             let mut writer = shared.writer.lock().await;
+            // Given up, or lost with an earlier link: it must not happen later.
+            if !shared.pending().contains_key(&id) {
+                return;
+            }
             let sent = match writer.as_mut() {
                 Some((_, to)) => to.write_all(&bytes).await.is_ok(),
                 None => false,
@@ -281,6 +337,7 @@ mod tests {
         let link = Arc::new(Link {
             shared,
             accepting: None,
+            watching: Mutex::default(),
         });
         link.ready(Duration::from_secs(1)).await.unwrap();
         (link, extension, daemon_out)
@@ -322,6 +379,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_request_given_up_before_it_is_written_never_leaves() {
+        let (link, _extension, mut requests) = linked().await;
+        let held = link.shared.writer.lock().await;
+        let late = asking(&link, 50);
+        assert!(late.await.unwrap().is_err());
+        drop(held);
+        let _next = asking(&link, 2000);
+        let sent = read_frame(&mut requests).await.unwrap();
+        assert_eq!(sent["id"], 2);
+    }
+
+    #[tokio::test]
+    async fn a_request_for_a_replaced_link_is_not_sent_to_the_new_one() {
+        let (link, _extension, _requests) = linked().await;
+        let held = link.shared.writer.lock().await;
+        let waiting = asking(&link, 2000);
+        while link.shared.pending().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        // What a new hello does to what was waiting.
+        link.shared.pending().clear();
+        drop(held);
+        assert_eq!(waiting.await.unwrap().unwrap_err(), LOST);
+    }
+
+    #[tokio::test]
     async fn a_lost_link_fails_what_was_waiting() {
         let (link, extension, mut requests) = linked().await;
         let answer = asking(&link, 2000);
@@ -329,6 +412,22 @@ mod tests {
         drop(extension);
         assert_eq!(answer.await.unwrap().unwrap_err(), LOST);
         assert!(link.ready(Duration::from_millis(50)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_link_that_stays_away_is_noticed() {
+        let (up, receiver) = watch::channel(0);
+        let short = Duration::from_millis(50);
+        missed(receiver, short, short).await;
+        let task = tokio::spawn(missed(up.subscribe(), Duration::from_secs(5), short));
+        up.send_replace(1);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(!task.is_finished());
+        up.send_replace(0);
+        timeout(Duration::from_secs(1), task)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]

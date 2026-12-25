@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
   "name": "doghot",
-  "permissions": ["nativeMessaging", "tabs"],
+  "permissions": ["nativeMessaging", "tabs", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" }
 }

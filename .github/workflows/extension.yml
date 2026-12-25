@@ -16,7 +16,7 @@ concurrency:
 jobs:
   extension:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@stable
@@ -28,3 +28,15 @@ jobs:
           docker build --build-arg BIN=docker-bin/doghot -t doghot:test .
           docker build --no-cache-filter extension --build-arg BIN=docker-bin/doghot -t doghot:again .
       - run: /usr/bin/python3 tests/extension/test.py doghot:test doghot:again
+      - name: Compare the requests with those of typing
+        if: ${{ !cancelled() }}
+        run: /usr/bin/python3 tests/extension/headers.py doghot:test
+      - name: Navigation, tabs and hostile pages
+        if: ${{ !cancelled() }}
+        run: |
+          printf 'FROM doghot:test\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends xdotool x11-apps\nUSER 10001:10001\n' \
+            | docker build -t doghot:xtools -
+          /usr/bin/python3 tests/extension/pages.py doghot:xtools
+      - name: Memory against cdp
+        if: ${{ !cancelled() }}
+        run: /usr/bin/python3 tests/extension/ram.py doghot:test
