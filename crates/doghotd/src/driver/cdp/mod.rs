@@ -14,9 +14,6 @@ mod navigate;
 #[cfg(test)]
 mod tests;
 
-/// How `Driver::close` asks Chromium to quit; the shutdown log names it.
-pub(crate) const CLOSE_COMMAND: &str = "Browser.close";
-
 struct CdpDriver(CdpClient);
 
 /// Talks to a Chromium started with `--remote-debugging-pipe`.
@@ -63,7 +60,7 @@ impl Driver for CdpDriver {
     }
 
     async fn close(&self) {
-        let _ = self.run(None, CLOSE_COMMAND, json!({})).await;
+        let _ = self.run(None, "Browser.close", json!({})).await;
     }
 
     async fn relieve_memory(&self) -> Result<(), String> {
@@ -199,8 +196,13 @@ impl Driver for CdpDriver {
         dom::hit(&self.0, session, x, y).await
     }
 
-    async fn accessible_name(&self, session: &str, node: Node) -> String {
-        dom::accessible_name(&self.0, session, node).await
+    async fn label_at(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String> {
+        let Some(hit) = dom::hit(&self.0, session, x, y).await else {
+            return Ok(None);
+        };
+        // The accessible name is what approval rules match on; the tag alone never does.
+        let name = dom::accessible_name(&self.0, session, hit.node).await;
+        Ok(Some(format!("{} {name:?}", hit.tag)))
     }
 
     async fn is_focused(&self, session: &str, node: Node) -> bool {

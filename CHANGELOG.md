@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 — 2026-12-25
+
+### Added
+- Experimental `DOGHOT_DRIVER=computer`: Chromium starts without any debugging flag, so `navigator.webdriver` is false. Pages are read through the accessibility tree and driven with the X11 mouse and keyboard. The default driver is still `cdp` and works as before.
+
+### Limits of the computer driver
+- Approvals are weaker than with `cdp`: the accessibility tree can lag the page for an instant.
+- No WebGL, and large pages use more memory.
+- Tested on local test pages only, not on real accounts.
+
 ## 1.0.4 — 2026-12-24
 
 ### Changed

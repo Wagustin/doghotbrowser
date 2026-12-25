@@ -33,6 +33,17 @@ impl NetPolicy {
         }
     }
 
+    /// Checks where an open page is. Pages without an address of their own,
+    /// such as `about:blank` or an error page, are fine.
+    pub async fn check_page(&self, url: &str) -> Result<(), String> {
+        let inner = url.strip_prefix("blob:").unwrap_or(url);
+        let internal = ["about:", "data:", "chrome-error:", "chrome://new"];
+        if inner.is_empty() || internal.iter().any(|prefix| inner.starts_with(prefix)) {
+            return Ok(());
+        }
+        self.check_url_resolved(inner).await
+    }
+
     /// `check_url` plus a DNS lookup, so a public name cannot point inside.
     pub async fn check_url_resolved(&self, raw: &str) -> Result<(), String> {
         self.check_url(raw)?;

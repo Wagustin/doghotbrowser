@@ -66,7 +66,13 @@ impl Display {
             .unwrap_or((0, 0))
     }
 
+    /// Gives the keys to the window under the pointer, or to the one chosen
+    /// with `bring_up`.
     pub fn focus_under_pointer(&self) {
+        match crate::windows::chosen() {
+            0 => {}
+            id => return self.focus(id),
+        }
         if let Ok(cookie) = self.connection.query_pointer(self.root) {
             if let Ok(reply) = cookie.reply() {
                 if reply.child != 0 {

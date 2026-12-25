@@ -9,6 +9,7 @@ pub struct ChromiumConfig {
     pub width: u32,
     pub height: u32,
     pub opts: doghot_proto::ChromiumConfig,
+    pub driver: crate::driver::Kind,
 }
 
 impl ChromiumConfig {
@@ -21,6 +22,7 @@ impl ChromiumConfig {
             width: 1280,
             height: 800,
             opts: doghot_proto::ChromiumConfig::default(),
+            driver: crate::driver::Kind::default(),
         }
     }
 }

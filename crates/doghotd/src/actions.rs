@@ -83,12 +83,7 @@ pub(crate) async fn check_landed(
         .ok()
         .and_then(|tabs| tabs.get(&target_id).map(|tab| tab.url.clone()))
         .unwrap_or_default();
-    let inner = url.strip_prefix("blob:").unwrap_or(&url);
-    let internal = ["about:", "data:", "chrome-error:", "chrome://new"];
-    if inner.is_empty() || internal.iter().any(|prefix| inner.starts_with(prefix)) {
-        return Ok(());
-    }
-    if let Err(reason) = guard.net.check_url_resolved(inner).await {
+    if let Err(reason) = guard.net.check_page(&url).await {
         let _ = driver.show_blank(&session).await;
         cache.clear().await;
         return Err(format!(
@@ -109,7 +104,9 @@ async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Actio
     match open_dialog(&session) {
         None => ctx.driver.enable_events(&session).await,
         // These need the blocked renderer and would only hit the CDP timeout.
-        Some(dlg) if matches!(name, "navigate" | "upload") => return Err(dlg.note()),
+        Some(dlg) if name == "navigate" || (name == "upload" && !dlg.is_chooser()) => {
+            return Err(dlg.note())
+        }
         Some(_) => {}
     }
     let ctx = ActionCtx {
@@ -137,11 +134,14 @@ pub async fn reset_session(
     browser: &crate::service::browser::BrowserHandle,
     cache: &ViewCache,
 ) -> Result<String, String> {
-    let (driver, active_id) = {
+    let driver = {
         let mut live = browser.write().await;
         live.parked.clear();
-        (live.driver.clone(), live.target_id.clone())
+        live.driver.clone()
     };
+    // The active tab may be a popup that closed itself.
+    tabs::ensure_active_target(&driver, browser).await?;
+    let active_id = browser.read().await.target_id.clone();
     tab_park::park_background_tabs(&driver, browser, &active_id).await;
     browser.write().await.parked.clear();
     let session = browser.read().await.session.clone();
@@ -157,6 +157,12 @@ pub(crate) async fn run_single(
     args: &Value,
 ) -> Result<ActionOutput, String> {
     let (driver, session, display, pace) = (ctx.driver, ctx.session, ctx.display, ctx.pace);
+    if matches!(
+        name,
+        "move" | "click" | "drag" | "scroll" | "type" | "key" | "secrets"
+    ) {
+        driver.ready(session).await?;
+    }
     match name {
         "view" => view::handle_view(driver, session, display, ctx.cache, args).await,
         "navigate" => {
@@ -237,6 +243,9 @@ pub(crate) async fn run_single(
                 let (x, y, w, _) = input::resolve_target(at, driver, session, ctx.cache).await?;
                 input::move_pointer(display, x, y, w, pace).await;
             }
+            if name == "type" {
+                driver.check_keys().await?;
+            }
             input::scroll_and_type(display, pace, name, args)
                 .await
                 .map(ActionOutput::Text)
@@ -254,6 +263,7 @@ pub(crate) async fn run_single(
                     format!("key {combo}")
                 };
                 input::approve_activation(driver, ctx.browser, ctx.guard, "key", &detail).await?;
+                driver.check_keys().await?;
             }
             let hold = Duration::from_millis(pace.key_hold_ms());
             for symbol in &symbols {
@@ -298,9 +308,44 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
     if !file.starts_with(&root) || !file.is_file() {
         return Err("file must be a regular file inside the upload dir".into());
     }
+    if ctx.driver.uses_file_chooser() {
+        choose_file(ctx, target, &file).await?;
+        return Ok(format!("uploaded {} to {target}", file.display()));
+    }
     let element = file_input(ctx, target).await?;
     ctx.driver.set_file(ctx.session, element, &file).await?;
     Ok(format!("uploaded {} to {target}", file.display()))
+}
+
+/// Clicks the target like `click` does, approvals included, and picks the file
+/// in the chooser that opens.
+async fn choose_file(
+    ctx: &ActionCtx<'_>,
+    target: &str,
+    file: &std::path::Path,
+) -> Result<(), String> {
+    let (driver, session) = (ctx.driver, ctx.session);
+    // One left open may belong to another input.
+    driver.dismiss_file_chooser(session).await?;
+    driver.ready(session).await?;
+    let target = match target.strip_prefix("file:") {
+        Some(index) => {
+            let inputs = driver.file_inputs(session).await?;
+            let input = index.parse().ok().and_then(|n: usize| inputs.get(n));
+            let input = input.ok_or_else(|| {
+                format!(
+                    "the page has {} visible file inputs without a file; for any other \
+                     use the button or label that opens it as target",
+                    inputs.len()
+                )
+            })?;
+            let (x, y) = driver.point_of(session, *input).await?;
+            format!("{x},{y}")
+        }
+        None => target.to_owned(),
+    };
+    input::click_or_drag(ctx, "click", &json!({"target": target})).await?;
+    driver.choose_file(session, file).await
 }
 
 /// Sites usually hide the real input behind a button, so besides the element
@@ -384,5 +429,6 @@ mod tests {
         assert_eq!(parse_id("7").unwrap(), 7);
         assert!(parse_id("not-an-id").is_err());
         assert!(parse_xy("bad,10").is_err());
+        assert!(parse_xy("10,65546").is_err());
     }
 }

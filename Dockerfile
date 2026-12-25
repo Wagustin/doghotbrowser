@@ -21,7 +21,7 @@ ENV DOGHOT_DISPLAY=:0 \
     HOME=/tmp
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates chromium fonts-liberation \
+      at-spi2-core ca-certificates chromium dbus-daemon fonts-liberation \
       fonts-noto-color-emoji tigervnc-standalone-server xauth tini \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/doghot doghot \
@@ -34,6 +34,9 @@ COPY ${BIN} /usr/local/bin/doghot
 COPY docker/entrypoint.sh /usr/local/bin/doghot-entrypoint
 RUN chmod 0755 /usr/local/bin/doghot /usr/local/bin/doghot-entrypoint
 COPY docker/chromium-policy.json /etc/chromium/policies/managed/doghot.json
+# Read last, so it wins; the entrypoint decides what the link leads to.
+COPY docker/computer-policy.json /etc/chromium/computer-policy.json
+RUN ln -s /tmp/doghot-driver-policy.json /etc/chromium/policies/managed/zz-driver.json
 COPY web /app/web
 
 VOLUME ["/data"]

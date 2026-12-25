@@ -1,4 +1,4 @@
-use crate::driver::{self, DriverHandle};
+use crate::driver::{self, DriverHandle, Kind};
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
@@ -36,6 +36,8 @@ pub struct BrowserSupervisor {
     deaths: VecDeque<Instant>,
     child: Option<Child>,
     driver: Option<DriverHandle>,
+    /// Only for the computer driver; must outlive its Chromium.
+    session_bus: Option<driver::computer::SessionBus>,
     retry: u32,
 }
 
@@ -47,6 +49,7 @@ impl BrowserSupervisor {
             deaths: VecDeque::new(),
             child: None,
             driver: None,
+            session_bus: None,
             retry: 0,
         }
     }
@@ -55,6 +58,9 @@ impl BrowserSupervisor {
         std::fs::create_dir_all(&self.cfg.profile)?;
         if !profile_writable(&self.cfg.profile) {
             return Err(Error::Profile(self.cfg.profile.clone()));
+        }
+        if self.cfg.driver == Kind::Computer {
+            return self.launch_computer();
         }
         let (to_chrome, from_chrome) = cdp_pipes().map_err(Error::Pipe)?;
         let mut command = Command::new(&self.cfg.binary);
@@ -95,16 +101,7 @@ impl BrowserSupervisor {
                 child.id()
             );
         }
-        if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
-            std::thread::spawn(move || {
-                for line in BufReader::new(stderr)
-                    .lines()
-                    .map_while(std::result::Result::ok)
-                {
-                    eprintln!("chromium: {line}");
-                }
-            });
-        }
+        self.log_stderr();
         // SAFETY: parent closes child ends and takes exclusive ownership of remaining fds.
         unsafe {
             libc::close(to_chrome.0);
@@ -117,6 +114,49 @@ impl BrowserSupervisor {
             tokio::fs::File::from_std(write),
         ));
         Ok(())
+    }
+
+    /// Starts Chromium with its accessibility tree on and no debugging channel.
+    fn launch_computer(&mut self) -> Result<()> {
+        driver::computer::set_download_dir(
+            &self.cfg.profile,
+            &crate::service::browser::download_dir(),
+        )?;
+        // No page is left that could still read what was attached.
+        let _ = std::fs::remove_dir_all(crate::service::browser::staging_dir());
+        let bus = driver::computer::SessionBus::start()?;
+        let driver =
+            driver::computer::new(&self.cfg, &bus.address).map_err(std::io::Error::other)?;
+        let child = Command::new(&self.cfg.binary)
+            .args(driver::computer::args(&self.cfg))
+            .env("DISPLAY", &self.cfg.display)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("ACCESSIBILITY_ENABLED", "1")
+            // Without it Chromium loses file names that are not plain ASCII.
+            .env("LC_CTYPE", "C.UTF-8")
+            .envs(args::malloc_env())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        self.child = Some(child);
+        self.log_stderr();
+        self.session_bus = Some(bus);
+        self.driver = Some(driver);
+        Ok(())
+    }
+
+    fn log_stderr(&mut self) {
+        if let Some(stderr) = self.child.as_mut().and_then(|child| child.stderr.take()) {
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr)
+                    .lines()
+                    .map_while(std::result::Result::ok)
+                {
+                    eprintln!("chromium: {line}");
+                }
+            });
+        }
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -140,6 +180,8 @@ impl BrowserSupervisor {
 
     /// Stops Chromium cleanly for hibernation without recording a crash exit.
     pub async fn shutdown_graceful(&mut self, timeout: Duration) {
+        // Held until Chromium is gone.
+        let _session_bus = self.session_bus.take();
         let driver = self.driver.take();
         let Some(mut child) = self.child.take() else {
             return;
@@ -154,6 +196,9 @@ impl BrowserSupervisor {
             }
         }
         if matches!(child.try_wait(), Ok(None)) {
+            if self.cfg.driver == Kind::Computer {
+                eprintln!("doghot: Chromium did not quit when asked; sending SIGTERM");
+            }
             let pid = child.id() as libc::pid_t;
             // SAFETY: pid belongs to our direct child process and SIGTERM is graceful.
             unsafe {

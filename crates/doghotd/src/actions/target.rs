@@ -17,9 +17,11 @@ pub(super) fn parse_xy(target: &str) -> Result<Option<(i32, i32)>, String> {
     let Some((x, y)) = target.split_once(',') else {
         return Ok(None);
     };
+    // X11 takes 16 bits; more would wrap around to another point.
+    let number = |text: &str| text.trim().parse::<i16>().map(i32::from);
     Ok(Some((
-        x.trim().parse().map_err(|_| "invalid x coordinate")?,
-        y.trim().parse().map_err(|_| "invalid y coordinate")?,
+        number(x).map_err(|_| "invalid x coordinate")?,
+        number(y).map_err(|_| "invalid y coordinate")?,
     )))
 }
 

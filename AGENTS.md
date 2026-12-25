@@ -26,9 +26,9 @@ If a `doghot` container or volume already exists, stop and ask the owner. If por
 ## Install
 
 ```sh
-git clone --branch v1.0.4 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v1.1.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
-docker pull ghcr.io/wagustin/doghotbrowser:v1.0.4 && echo IMAGE=ghcr.io/wagustin/doghotbrowser:v1.0.4
+docker pull ghcr.io/wagustin/doghotbrowser:v1.1.0 && echo IMAGE=ghcr.io/wagustin/doghotbrowser:v1.1.0
 ```
 
 `git` may warn that the tag `is not a commit` and mention a detached HEAD; both are harmless.
@@ -36,7 +36,7 @@ docker pull ghcr.io/wagustin/doghotbrowser:v1.0.4 && echo IMAGE=ghcr.io/wagustin
 If the pull fails with `denied` or `unauthorized`, build the image from the release binary instead (no Rust toolchain needed; the build takes a few minutes because it installs Chromium). Run this in the repository root:
 
 ```sh
-V=1.0.4
+V=1.1.0
 F=doghotbrowser-$V-x86_64-unknown-linux-gnu
 mkdir -p docker-bin && cd docker-bin
 curl -fsSLO https://github.com/Wagustin/doghotbrowser/releases/download/v$V/$F.tar.gz
@@ -46,14 +46,14 @@ tar -xzf $F.tar.gz && mv $F doghot && cd ..
 docker build --build-arg BIN=docker-bin/doghot -t doghotbrowser:v$V .
 ```
 
-Stop if `sha256sum -c` does not print `OK`. Use the image name that succeeded as `IMAGE` in the next step: `ghcr.io/wagustin/doghotbrowser:v1.0.4` or `doghotbrowser:v1.0.4`.
+Stop if `sha256sum -c` does not print `OK`. Use the image name that succeeded as `IMAGE` in the next step: `ghcr.io/wagustin/doghotbrowser:v1.1.0` or `doghotbrowser:v1.1.0`.
 
 ## Run
 
 Create two different tokens in a file only the owner can read, then start the container from the repository root. `.env` is in `.gitignore`; do not move it into a tracked path.
 
 ```sh
-IMAGE=ghcr.io/wagustin/doghotbrowser:v1.0.4   # only if you built it yourself: doghotbrowser:v1.0.4
+IMAGE=ghcr.io/wagustin/doghotbrowser:v1.1.0   # only if you built it yourself: doghotbrowser:v1.1.0
 umask 077
 [ -e .env ] || printf 'DOGHOT_TOKEN_AGENT=%s\nDOGHOT_TOKEN_HUMAN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run -d --name doghot --restart unless-stopped \
@@ -87,17 +87,17 @@ Only Linux x86_64 and Linux ARM64 are tested, both in CI on Ubuntu 24.04. Docker
 Follow the same steps with this image in both `docker pull` and `IMAGE=`:
 
 ```sh
-IMAGE=ghcr.io/wagustin/doghotbrowser:v1.0.4-multiarch
+IMAGE=ghcr.io/wagustin/doghotbrowser:v1.1.0-multiarch
 docker pull "$IMAGE"
 docker image inspect -f '{{.Architecture}}' "$IMAGE"   # must print arm64
 ```
 
-- Do not use `v1.0.4` on ARM64: it contains x86_64 only. The release binary is x86_64 too, so the build fallback above does not apply. If the pull fails, report it.
+- Do not use `v1.1.0` on ARM64: it contains x86_64 only. The release binary is x86_64 too, so the build fallback above does not apply. If the pull fails, report it.
 - A 64-bit OS is required. Check `getconf PAGESIZE` on the Linux host: CI covers 4096. Some Raspberry Pi 5 kernels use 16384, which is untested.
 
 ### macOS
 
-Start Docker Desktop and use the Terminal. Intel Macs use `v1.0.4`; Apple Silicon uses `v1.0.4-multiarch`.
+Start Docker Desktop and use the Terminal. Intel Macs use `v1.1.0`; Apple Silicon uses `v1.1.0-multiarch`.
 
 - Port check, instead of `ss`: `lsof -nP -iTCP:7300 -sTCP:LISTEN || echo "port 7300 is free"`
 - If `sha256sum` is missing: `shasum -a 256 -c SHA256SUMS`
@@ -120,9 +120,9 @@ Get-NetTCPConnection -LocalPort 7300 -State Listen -ErrorAction SilentlyContinue
 Install and run:
 
 ```powershell
-git clone -c core.autocrlf=input --branch v1.0.4 https://github.com/Wagustin/doghotbrowser.git
+git clone -c core.autocrlf=input --branch v1.1.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
-$IMAGE = "ghcr.io/wagustin/doghotbrowser:v1.0.4"
+$IMAGE = "ghcr.io/wagustin/doghotbrowser:v1.1.0"
 docker pull $IMAGE
 function New-Token {
   $b = New-Object byte[] 32

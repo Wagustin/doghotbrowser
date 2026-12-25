@@ -1,0 +1,5 @@
+{
+  "AllowFileSelectionDialogs": true,
+  "DefaultFileSystemReadGuardSetting": 2,
+  "DefaultFileSystemWriteGuardSetting": 2
+}

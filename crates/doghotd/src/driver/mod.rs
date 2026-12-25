@@ -1,13 +1,34 @@
 //! What the daemon asks of the browser. Everything that speaks the DevTools
 //! protocol lives in `cdp`; the rest of the crate only knows this interface.
+//! `computer` is the experimental driver that does without that protocol.
 use doghot_proto::View;
 use serde_json::Value;
 use std::{path::Path, sync::Arc, time::Duration};
 
 pub(crate) mod cdp;
+pub(crate) mod computer;
 pub(crate) mod dialog;
 
 pub(crate) type DriverHandle = Arc<dyn Driver>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Cdp,
+    Computer,
+}
+
+impl Kind {
+    pub(crate) fn from_env() -> Result<Self, String> {
+        match std::env::var("DOGHOT_DRIVER").unwrap_or_default().trim() {
+            "" | "cdp" => Ok(Self::Cdp),
+            "computer" => Ok(Self::Computer),
+            other => Err(format!(
+                "DOGHOT_DRIVER must be cdp or computer, not {other:?}"
+            )),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tab {
@@ -73,6 +94,20 @@ impl Hit {
 /// `session` is the handle `connect` or `attach_tab` returned for a tab.
 #[async_trait::async_trait]
 pub(crate) trait Driver: Send + Sync {
+    /// True when the driver may list covered elements or fail to read for a
+    /// moment. Approvals then look at the point itself and refuse on doubt.
+    fn needs_point_check(&self) -> bool {
+        false
+    }
+    /// Puts the tab above any other window and gives it the keyboard, before
+    /// the mouse or the keys are used.
+    async fn ready(&self, _session: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// False when a click at that screen point would go to another window.
+    fn takes_point(&self, _session: &str, _x: i32, _y: i32) -> bool {
+        true
+    }
     /// Waits for a fresh browser to answer, attaches to its first page and
     /// sends downloads to `downloads`.
     async fn connect(&self, downloads: &Path) -> Result<Attached, String>;
@@ -113,14 +148,38 @@ pub(crate) trait Driver: Send + Sync {
     /// A JPEG in base64.
     async fn screenshot(&self, session: &str) -> Result<String, String>;
 
-    /// True when a screen point falls on the browser's own toolbar.
+    /// Fails when the keyboard would operate the browser instead of the page.
+    async fn check_keys(&self) -> Result<(), String> {
+        Ok(())
+    }
+    /// True when a screen point falls on the browser's own toolbar. A driver
+    /// that needs the point check says so for any point outside the page.
     async fn above_page(&self, session: &str, x: i32, y: i32) -> bool;
     async fn hit(&self, session: &str, x: i32, y: i32) -> Option<Hit>;
-    /// Empty when the element has no name or it cannot be read.
-    async fn accessible_name(&self, session: &str, node: Node) -> String;
+    /// What approval rules match on for a click at a screen point.
+    async fn label_at(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String>;
     async fn is_focused(&self, session: &str, node: Node) -> bool;
     async fn file_inputs(&self, session: &str) -> Result<Vec<Node>, String>;
     async fn set_file(&self, session: &str, node: Node, file: &Path) -> Result<(), String>;
+
+    /// True when files are attached by clicking what asks for them and then
+    /// calling `choose_file`, instead of with `set_file`.
+    fn uses_file_chooser(&self) -> bool {
+        false
+    }
+    async fn choose_file(&self, _session: &str, _file: &Path) -> Result<(), String> {
+        Err("this driver has no file chooser".into())
+    }
+    async fn dismiss_file_chooser(&self, _session: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// Closes every file chooser: called while a person has the control, since
+    /// a chooser shows the files of the machine.
+    fn deny_file_choosers(&self) {}
+    /// The middle of an element on the screen.
+    async fn point_of(&self, _session: &str, _node: Node) -> Result<(i32, i32), String> {
+        Err("this driver does not place elements".into())
+    }
 
     /// Records in `dialog` the dialogs the page opens, until the browser goes away.
     fn watch_dialogs(&self, session: &str);

@@ -44,6 +44,13 @@ pub(crate) fn upload_dir() -> std::path::PathBuf {
     file_dir("DOGHOT_UPLOAD_DIR", "uploads")
 }
 
+/// Where the computer driver puts each file it attaches, alone in a directory.
+pub(crate) fn staging_dir() -> std::path::PathBuf {
+    let state = STATE_DIR.get().map(|dir| dir.as_path());
+    let state = state.unwrap_or(std::path::Path::new("/data/state"));
+    state.join("attached")
+}
+
 /// Records the state dir and creates the upload and download dirs.
 pub(crate) fn init_file_dirs(state_dir: &std::path::Path) {
     let _ = STATE_DIR.set(state_dir.to_path_buf());

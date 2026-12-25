@@ -60,6 +60,11 @@ impl ApprovalGate {
         }
     }
 
+    /// True when some action or domain needs a person's approval.
+    pub fn is_configured(&self) -> bool {
+        !(self.guard_actions.is_empty() && self.guard_domains.is_empty())
+    }
+
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
         let lower_label = label.to_ascii_lowercase();
         let host = crate::vault::canonical_origin(origin)

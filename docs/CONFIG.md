@@ -68,6 +68,80 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_DISK_CACHE_MB` | `browser.disk_cache_mb` | `32` | Chromium disk cache size in MB; applied only under low memory |
 | `DOGHOT_RENDERER_LIMIT` | `browser.renderer_process_limit` | `2` | Renderer process cap; applied only under low memory |
 | `DOGHOT_EPHEMERAL` | — | unset | `1|true|yes` deletes `profile_dir/Default` at startup |
+| `DOGHOT_DRIVER` | — | `cdp` | `cdp` (DevTools protocol) or `computer` (experimental, see below); any other value stops startup |
+
+### Computer driver (experimental, incomplete)
+
+`DOGHOT_DRIVER=computer` starts Chromium without any remote debugging flag. It
+reads the page through the accessibility tree (AT-SPI) and acts with the X11
+mouse and keyboard. Use it only to try it out, in a separate container.
+
+- Works: `navigate`, `read`, `view`, `find`, `findAll`, `url`, `title`, and
+  mouse and keyboard actions, plus `tabs`, `dialog`, `downloads` and
+  hibernation.
+- Popups and other windows are tabs like the rest: list, activate and close
+  them with `tabs`. Every action raises the window of the active tab first and
+  is refused if another window covers the point. When a popup closes, the tab
+  that was active before it is used again.
+- Chromium only describes the selected tab of each window. The others are
+  listed with the address and title last seen, empty if they never were. The
+  same goes for a window behind another one whose page moved meanwhile.
+- The address bar of a popup is read-only, so `navigate` and `reset` in a popup
+  open a normal tab in its place and close it.
+- Chromium runs without GPU, whatever `DOGHOT_DISABLE_GPU` says, so there is no
+  WebGL.
+- If the accessibility bus drops the connection it is opened again. If the bus
+  itself ended, Chromium is closed and started again with the same pages.
+- JavaScript dialogs are reported and wait for `dialog`. Nothing accepts them
+  on its own; they are only dismissed when their page is closed for having a
+  blocked address or by `reset`, which also agree to leave the page. Accepting a prompt without a text keeps the
+  text it came with. `navigate` answers an error while a dialog is open or
+  when one opens during it: answer the dialog, then navigate again.
+- Dialogs are recognised by their English titles. The Chromium
+  of the image has no translations, so they stay in English with `--lang=es`
+  too; a Chromium of your own that has them must run in English.
+- Downloads go to `DOGHOT_DOWNLOAD_DIR` through the profile's preferences,
+  updated before each start. Opening the address of a download directly
+  answers a timeout, because the page does not change. Files Chromium holds
+  for confirmation stay with a temporary name.
+- `upload` takes the same files as with `cdp` (inside `DOGHOT_UPLOAD_DIR`, links
+  resolved). It clicks the target, with the approvals of any click, and types
+  the path in the native file chooser, where it is read back before accepting.
+  The file is first linked or copied, alone, into a new directory of
+  `<state_dir>/attached`, which is emptied when Chromium starts.
+  The target must be the visible button, label or input that opens the chooser;
+  `file:N` only counts visible inputs without a file yet. On any problem the chooser is closed and
+  an error returned. Choosers of folders are not supported.
+- When a click opens the file chooser, every action answers that it is open
+  until `upload` or `dialog(false)`. The agent can neither type nor click in it.
+- The image only allows native file choosers with this driver. They can show
+  every file the container can read, `/data` included, so any chooser is closed
+  while a person has the control in the viewer, who therefore cannot attach
+  files. One may still be visible for a moment.
+- Screenshots (`view` with mode `screenshot`) are a JPEG of the visible page
+  without the toolbar, with frames of a blocked address painted black. As with
+  `cdp`, they show whatever the page shows: password fields as dots, but also a
+  secret that the page itself reveals. Refused while a dialog is open.
+- Secrets are only typed into an enabled field of the page itself, never of a
+  frame, that has the focus, while the address bar shows the host of the page.
+  Sites with accented or other non-ASCII domains are refused. A password stops
+  half way if its field or its window loses the focus.
+- Approvals look at everything under the point to click, covered or not, so
+  they may ask more often than with `cdp`. When the page or its address cannot
+  be read, or a dialog is open, the action is refused instead. The click that
+  `secrets.fill` makes on its target counts as a click.
+- Points outside the visible page are refused, also for elements scrolled out of
+  it. Text, Enter, Space and Ctrl or Alt keys are refused while the address bar
+  has the keyboard.
+- The address block covers the page and every frame in it, checked before and
+  after each read. Text in frames with a blocked address is left out.
+- Reads at most 2,000 nodes per page and says so when it cuts. Password fields
+  never report a value.
+- Links have no `href`, scroll positions are always 0, elements covered by
+  others are still listed, and the end of loading is estimated.
+- Chromium closes by closing its windows, popups first, also to hibernate; the
+  popups are not opened again. If that does not
+  work, for example because a dialog is open, it gets SIGTERM. `DOGHOT_MEMORY_MERGE` has no effect.
 
 ## Rest
 

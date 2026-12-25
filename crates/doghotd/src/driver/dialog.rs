@@ -10,7 +10,20 @@ pub(crate) struct OpenDialog {
 }
 
 impl OpenDialog {
+    /// The kind of a native file chooser, which is no JavaScript dialog but
+    /// blocks the page like one.
+    pub(super) const CHOOSER: &'static str = "file chooser";
+
+    pub(crate) fn is_chooser(&self) -> bool {
+        self.kind == Self::CHOOSER
+    }
+
     pub(crate) fn note(&self) -> String {
+        if self.is_chooser() {
+            return "a file chooser is open: use doghot.upload(target, path) on what opened it to \
+                    attach a file, or doghot.dialog(false) to dismiss it"
+                .into();
+        }
         format!(
             "JavaScript dialog open: {} {:?}. Use dialog to accept or dismiss it.",
             self.kind, self.message

@@ -36,6 +36,8 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         &settings,
         std::env::var("DOGHOT_INSECURE_DEV").ok().as_deref() == Some("1"),
     )?;
+    let driver_kind = crate::driver::Kind::from_env()?;
+    let vault = Arc::new(crate::vault::Vault::from_config(&settings.vault));
     std::fs::create_dir_all(&settings.profile_dir)?;
     std::fs::create_dir_all(&settings.state_dir)?;
     browser::init_file_dirs(&settings.state_dir);
@@ -72,6 +74,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             width: settings.width,
             height: settings.height,
             opts: settings.browser,
+            driver: driver_kind,
         },
         None,
     );
@@ -80,7 +83,10 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         xvnc.display_name()
     );
     browser.launch().await?;
-    let driver = browser.driver().ok_or("CDP pipe unavailable")?.clone();
+    let driver = browser
+        .driver()
+        .ok_or("browser driver unavailable")?
+        .clone();
     let pid = browser.child_id().ok_or("Chromium process unavailable")?;
     let live = browser::attach(driver.clone(), pid).await?;
     driver.watch_dialogs(&live.session);
@@ -118,10 +124,7 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
             // Bounded: a hung browser must not eat the container stop grace period.
             let _ = tokio::time::timeout(std::time::Duration::from_secs(2), driver.close()).await;
             if !exited_within(pid, 50).await {
-                eprintln!(
-                    "doghot shutdown: Chromium did not quit after {}; sending SIGTERM",
-                    crate::driver::cdp::CLOSE_COMMAND
-                );
+                eprintln!("doghot shutdown: Chromium did not quit when asked; sending SIGTERM");
                 // SAFETY: pid is our Chromium child.
                 unsafe { libc::kill(pid, libc::SIGTERM) };
                 exited_within(pid, 20).await;
@@ -138,12 +141,23 @@ async fn run(path: &str) -> Result<(), Box<dyn Error>> {
         health.clone(),
         hibernate,
     );
+    if driver_kind == crate::driver::Kind::Computer {
+        let (handle, rfb) = (handle.clone(), rfb.clone());
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                if rfb.is_human_active() {
+                    handle.read().await.driver.deny_file_choosers();
+                }
+            }
+        });
+    }
     let state = AppState {
         browser: handle,
         display,
         view_cache: crate::actions::ViewCache::default(),
         pace: doghot_human::Pace::parse(&settings.human.pace),
-        vault: Arc::new(crate::vault::Vault::from_config(&settings.vault)),
+        vault,
         guard,
         mode,
         tokens: crate::auth::Tokens::new(settings.agent_token, settings.human_token),

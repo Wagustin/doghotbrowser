@@ -84,6 +84,9 @@ impl Display {
 
     /// Send a keysym, temporarily mapping it if the server does not provide it.
     pub fn key(&self, keysym: u32, down: bool) -> Result<()> {
+        if down && self.keys_go_to_chooser() {
+            return Err(Error::Reply("a file chooser has the keyboard".into()));
+        }
         let mut map = self
             .keyboard
             .lock()

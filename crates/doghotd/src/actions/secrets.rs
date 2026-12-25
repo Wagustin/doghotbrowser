@@ -49,9 +49,17 @@ pub(super) async fn handle_secrets(
             }
             // Bind the secret to the element the agent named: click it, then check that what is
             // under the pointer is a fillable input of the right kind before any key is sent.
-            let (x, y, w, _) =
+            let (x, y, w, label) =
                 super::input::resolve_target(target, driver, ctx.session, ctx.cache).await?;
+            let raw = super::target::parse_xy(target)?.is_some();
+            if (raw || driver.needs_point_check()) && driver.above_page(ctx.session, x, y).await {
+                return Err("credential target cannot be verified".into());
+            }
+            super::input::approve_fill_click(ctx, &label, (x, y)).await?;
             super::input::move_pointer(display, x, y, w, ctx.pace).await;
+            if !driver.takes_point(ctx.session, x, y) {
+                return Err("credential target cannot be verified".into());
+            }
             display.focus_under_pointer();
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
             display.button(1, true);
@@ -65,13 +73,36 @@ pub(super) async fn handle_secrets(
                 return Err("origin changed while filling".into());
             }
             super::keyboard::clear_focused(display, ctx.pace).await?;
-            super::input::type_text(display, &secret, ctx.pace, None).await?;
+            if field == "password" && driver.needs_point_check() {
+                type_watched(ctx, &secret, (x, y)).await?;
+            } else {
+                super::input::type_text(display, &secret, ctx.pace, None).await?;
+            }
             let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());
             // Never return the secret value or its length.
             Ok(format!("filled {field} for '{id}' on {origin}"))
         }
         _ => Err("secrets operation must be list or fill".into()),
     }
+}
+
+/// Types a password one key at a time and stops when its field loses the focus,
+/// because a page or a dialog can take the keyboard half way.
+async fn type_watched(
+    ctx: &super::ActionCtx<'_>,
+    secret: &str,
+    (x, y): (i32, i32),
+) -> Result<(), String> {
+    let lost = "the field lost the keyboard; the password was typed only in part";
+    let hit = ctx.driver.hit(ctx.session, x, y).await.ok_or(lost)?;
+    for ch in secret.chars() {
+        if !ctx.driver.is_focused(ctx.session, hit.node).await {
+            return Err(lost.into());
+        }
+        let key = ch.to_string();
+        super::input::type_text(ctx.display, &key, ctx.pace, None).await?;
+    }
+    Ok(())
 }
 
 const TEXT_KINDS: [&str; 7] = ["text", "email", "tel", "search", "number", "url", ""];

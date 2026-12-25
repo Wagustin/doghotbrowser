@@ -1,0 +1,48 @@
+name: Computer driver test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [computer-driver]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  computer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --release --locked -p doghotd
+      - name: Build image
+        run: |
+          mkdir docker-bin && cp target/release/doghot docker-bin/
+          docker build --build-arg BIN=docker-bin/doghot -t doghot:test .
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil
+      - run: /usr/bin/python3 tests/computer/test.py doghot:test
+      - if: ${{ !cancelled() }}
+        run: /usr/bin/python3 tests/computer/guarded.py doghot:test
+      - name: Save the tested image
+        if: github.event_name == 'workflow_dispatch'
+        run: docker save doghot:test | gzip > doghot-computer-image.tar.gz
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: doghot-computer-image
+          path: doghot-computer-image.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+      - name: Container log
+        if: failure()
+        run: |
+          for name in doghot-computer doghot-computer-guarded; do
+            docker logs $name 2>&1 | grep 'the file chooser shows' || true
+            docker logs $name 2>&1 | grep -v 'GLX\|GPU' | tail -n 40
+          done
