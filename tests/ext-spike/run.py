@@ -177,7 +177,10 @@ class Current:
         """The real command line, so that both sides run the same Chromium flags."""
         script = ("for p in /proc/[0-9]*; do c=$(tr '\\0' '\\n' < $p/cmdline 2>/dev/null); case \"$c\" in "
                   "*--type=*) ;; */chromium/chromium*--user-data-dir*) echo \"$c\"; exit;; esac; done")
-        args = [a for a in sh("docker", "exec", self.name, "sh", "-c", script).split("\n") if a]
+        line = sh("docker", "exec", self.name, "sh", "-c", script)
+        # Chromium rewrites its title with spaces; only --js-flags holds some itself.
+        flags = re.search(r"--js-flags=.*?(?= --(?:disk-cache-size|renderer-process|disable-))", line).group()
+        args = [flags if a == "JSFLAGS" else a for a in line.replace(flags, "JSFLAGS").split()]
         if len(args) < 5:
             raise SystemExit(f"no Chromium command line: {args}")
         return [a for a in args if not a.startswith("--force-renderer-accessibility")]
