@@ -12,6 +12,8 @@ use tokio::sync::watch;
 const OPEN_FOR: Duration = Duration::from_secs(15 * 60);
 const SESSION_FOR: Duration = Duration::from_secs(30 * 60);
 const MAX_ATTEMPTS: u32 = 5;
+const MIN_PIN: usize = 8;
+const PIN_LOCK: Duration = Duration::from_secs(60 * 60);
 /// No 0/O or 1/I/L: people retype it from a chat on a phone.
 const ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const COOKIE: &str = "doghot_viewer";
@@ -30,16 +32,22 @@ struct State {
     reason: String,
     sessions: HashMap<String, Instant>,
     attempts: u32,
+    /// Outlive every new request, or asking for help would reset the count.
+    wrong_pins: u32,
+    locked_until: Option<Instant>,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum LoginError {
     Closed,
     Bad,
+    Locked,
 }
 
 pub struct Gate {
     config: Option<ViewerConfig>,
+    /// The agent gets the link and the code; this it never sees.
+    pin: Option<String>,
     state: Mutex<State>,
     closed: watch::Sender<u64>,
 }
@@ -47,12 +55,23 @@ pub struct Gate {
 impl Gate {
     pub fn from_env() -> Self {
         let url = std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default();
-        Self::new(ViewerConfig::new(&url))
+        let pin = std::env::var("DOGHOT_VIEWER_PIN").unwrap_or_default();
+        Self::new(ViewerConfig::new(&url)).with_pin(&pin)
+    }
+
+    pub fn with_pin(mut self, pin: &str) -> Self {
+        self.pin = Some(pin.trim().to_owned()).filter(|p| p.len() >= MIN_PIN);
+        self
+    }
+
+    pub fn has_pin(&self) -> bool {
+        self.pin.is_some()
     }
 
     pub fn new(config: Option<ViewerConfig>) -> Self {
         Self {
             config,
+            pin: None,
             state: Mutex::new(State::default()),
             closed: watch::Sender::new(0),
         }
@@ -68,12 +87,20 @@ impl Gate {
 
     /// Ends any earlier help and lets one person in. Returns the link and the
     /// code to send them.
+    #[cfg(test)]
     pub fn open(&self, reason: &str) -> Result<(String, String, u64), String> {
+        self.open_door(reason, false)
+    }
+
+    /// As `open`; with `stay`, whoever is already signed in stays.
+    pub fn open_door(&self, reason: &str, stay: bool) -> Result<(String, String, u64), String> {
         let config = self.config.as_ref().ok_or(
             "remote viewer not configured; ask the person to use the local viewer instead",
         )?;
         let code = new_code()?;
-        self.close();
+        if !stay {
+            self.close();
+        }
         let mut state = self.state();
         state.open_until = Some(Instant::now() + OPEN_FOR);
         state.code = Some(code.clone());
@@ -93,7 +120,7 @@ impl Gate {
     }
 
     /// Spends the code and starts a session. Too many wrong codes close the door.
-    pub fn login(&self, typed: &str) -> Result<String, LoginError> {
+    pub fn login(&self, typed: &str, pin: &str) -> Result<String, LoginError> {
         if !self.is_open() {
             return Err(LoginError::Closed);
         }
@@ -115,6 +142,21 @@ impl Gate {
                 self.close();
             }
             return Err(LoginError::Bad);
+        }
+        if let Some(wanted) = &self.pin {
+            let now = Instant::now();
+            if state.locked_until.is_some_and(|until| until > now) {
+                return Err(LoginError::Locked);
+            }
+            if !same(pin.trim().as_bytes(), wanted.as_bytes()) {
+                state.wrong_pins += 1;
+                if state.wrong_pins >= MAX_ATTEMPTS {
+                    state.wrong_pins = 0;
+                    state.locked_until = Some(now + PIN_LOCK);
+                }
+                return Err(LoginError::Bad);
+            }
+            state.wrong_pins = 0;
         }
         state.code = None;
         state

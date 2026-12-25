@@ -16,7 +16,9 @@ pub(in crate::code) async fn ensure_in_viewport(
     loc: Option<&select::Locator>,
 ) -> Result<Element, String> {
     let sh = view.screen_height as i32;
-    if sh <= 0 || (el.rect.y >= 16 && el.rect.y + el.rect.height as i32 <= sh - 16) {
+    // One seen whole is clicked where it is: a button fixed to an edge does not
+    // move, and a needless scroll would void a standing approval every time.
+    if sh <= 0 || (el.rect.y >= 0 && el.rect.y + el.rect.height as i32 <= sh) {
         return Ok(el.clone());
     }
     let delta_y = el.rect.y - (sh / 3);

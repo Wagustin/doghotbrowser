@@ -5,10 +5,13 @@ Takes the image as argument."""
 import concurrent.futures
 import http.server
 import json
+import re
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -17,13 +20,16 @@ ROOT = Path(__file__).resolve().parents[2]
 NAME, PORT = "doghot-approve", 7600
 AGENT = "approve-test-agent-token-000000000"
 HUMAN = "approve-test-human-token-000000000"
+PIN = "owner-pin-4821"
 HITS = Counter()
 FAILED = []
 PAGE = """<!doctype html><html lang=en><title>Shop</title>
 <button id=a onclick="hit('a')">Pay</button> <button onclick="hit('b')">Pay</button>
 <p><button onclick="a.textContent='Pay everything'">Rename</button>
-<button onclick="location.hash='other'">Jump</button></p>
-<script>function hit(n){fetch('/hit/'+n)}</script>"""
+<button onclick="location.hash='other'">Jump</button> <button onclick="hit('plus')">Plus</button></p>
+<input aria-label=Amount value=10>
+<script>function hit(n){fetch('/hit/'+n)}
+if(location.hash=='#leaves')setTimeout(()=>location.reload(),12000)</script>"""
 
 
 ROW = """<p style="height:30px;margin:0"><button onclick="hit('row')">Pay</button></p>"""
@@ -31,15 +37,22 @@ PAGES = {
     "/shop": PAGE,
     # Buttons that change the list so that another row takes the first one's box.
     "/rows": """<!doctype html><title>Rows</title><button onclick="list.firstElementChild.remove()">Shift</button>
-<button onclick="list.prepend(list.firstElementChild.cloneNode(true))">Insert</button>
-<div id=list>""" + ROW * 4 + """</div><script>function hit(n){fetch('/hit/'+n)}</script>""",
+<div id=list>""" + ROW * 4 + """</div><script>function hit(n){fetch('/hit/'+n)}
+if(location.hash=='#shift')setTimeout(()=>list.firstElementChild.remove(),8000);
+if(location.hash=='#insert')setTimeout(()=>list.prepend(list.firstElementChild.cloneNode(true)),8000);</script>""",
     "/gone": """<!doctype html><title>Gone</title><div>""" + ROW.replace("'row')", "'gone');this.parentNode.remove()") * 3
              + """</div><script>function hit(n){fetch('/hit/'+n)}</script>""",
     "/drag": """<!doctype html><title>Drag</title><p><button onmousedown="hit('drag')">Pay token</button></p>
-<p><button id=dest>Cart</button> <button onclick="dest.replaceWith(dest.cloneNode(true))">Swap</button></p>
-<script>function hit(n){fetch('/hit/'+n)}</script>""",
+<p><button id=dest>Cart</button></p>
+<script>function hit(n){fetch('/hit/'+n)}
+setTimeout(()=>dest.replaceWith(dest.cloneNode(true)),8000);</script>""",
     "/grow": """<!doctype html><title>Grow</title><style>button:hover{transform:translateY(-3px) scale(1.15)}</style>
 <p><button onclick="fetch('/hit/grow')">Pay</button></p>""",
+    "/edge": """<!doctype html><title>Edge</title><p style="height:3000px">long</p>
+<button style="position:fixed;bottom:0;left:0;width:100%;height:40px" onclick="fetch('/hit/edge')">Pay</button>""",
+    "/popup": """<!doctype html><title>Popups</title>
+<button onclick="open('http://other:8000/hit/elsewhere','a','width=300,height=200')">Elsewhere</button>
+<button onclick="open('http://framed:8000/hit/door','b','width=300,height=200')">Door</button>""",
     "/frame": """<!doctype html><title>Frame</title><iframe src="http://other:8000/inner" width=300 height=120></iframe>
 <button onmousedown="fetch('/hit/dragframe')">Grab</button>""",
     "/inner": """<!doctype html><button style="width:200px;height:60px" onclick="fetch('/hit/framed')">Go</button>""",
@@ -147,13 +160,15 @@ def point(name):
 
 def rows():
     """Another element takes the place of the one a person approved."""
-    for change in ("Shift", "Insert"):
-        open_page(address="site:8000/rows")
+    for change in ("shift", "insert"):
+        script("return doghot.navigate('about:blank');")
+        open_page(address="site:8000/rows#" + change)
+        loaded = time.monotonic()
         at = point("Pay")
         before = clicks()
         held(f"a row asks ({change})", script(f"return doghot.click('{at}');"), before)
         answer()
-        script(f"return doghot.click({{role: 'button', name: '{change}'}});")
+        time.sleep(max(0, loaded + 9 - time.monotonic()))
         held(f"another row in the same place is another question ({change})",
              script(f"return doghot.click('{at}');"), before)
 
@@ -167,12 +182,13 @@ def rows():
           "clicked 1 of 2" in seen and clicks() == before + 1, (seen, HITS))
 
     open_page(address="site:8000/drag")
+    loaded = time.monotonic()
     ends = point("Pay token"), point("Cart")
     drag = f"return doghot.drag('{ends[0]}', '{ends[1]}');"
     before = clicks()
     held("a drag asks", script(drag), before)
     answer()
-    script("return doghot.click({role: 'button', name: 'Swap'});")
+    time.sleep(max(0, loaded + 9 - time.monotonic()))
     held("another element where the drag ends is another question", script(drag), before)
     answer()
     seen = script(drag)
@@ -187,10 +203,20 @@ def rows():
     check("and one approval is enough for it", clicks() == before + 1, (seen, HITS))
 
 
+def edge():
+    open_page(address="site:8000/edge")
+    pay_it = "return doghot.click({role: 'button', name: 'Pay'});"
+    before = clicks()
+    held("a button on the edge asks", script(pay_it), before)
+    answer()
+    seen = script(pay_it)
+    check("and can be approved", clicks() == before + 1, (seen, HITS))
+
+
 def remote_only_domains():
     """A frame of another site cannot be told apart, so the click waits."""
     name, port = NAME + "-framed", PORT + 2
-    start(name, port, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999",
+    start(name, port, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999", "-e", f"DOGHOT_VIEWER_PIN={PIN}",
           "-e", "DOGHOT_GUARD_ACTIONS=", "-e", "DOGHOT_GUARD_DOMAINS=framed",
           "-e", "DOGHOT_APPROVAL_TTL_SECS=5")
     open_page(port, "framed:8000/frame")
@@ -204,8 +230,182 @@ def remote_only_domains():
           "approval_timed_out" in seen and clicks() == before, seen)
 
 
+DOOR = "http://127.0.0.1:7999"
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+def viewer(path, data=None, cookie="", origin=DOOR, kind="application/json"):
+    """The published viewer, as a person's browser would call it."""
+    headers = {"Cookie": cookie, "Content-Type": kind}
+    if origin:
+        headers["Origin"] = origin
+    req = urllib.request.Request(DOOR + path, data, headers)
+    try:
+        with urllib.request.build_opener(Stay).open(req, timeout=20) as reply:
+            return reply.status, reply.headers, reply.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, error.read().decode()
+
+
+def help_code():
+    seen = script("return doghot.handoff('I want to pay').code;")
+    return re.search(r"[A-Z2-9]{4}-[A-Z2-9]{4}", seen).group(0)
+
+
+def from_the_link():
+    """The person answers on the viewer, with its own session and origin."""
+    open_page()
+    before = clicks()
+    held("asks before the link", script(pay()), before)
+    code = help_code()
+    for pin in ("", "a-wrong-guess"):
+        _, headers, _ = sign_in(code, pin)
+        check(f"the code alone does not sign in ({pin!r})",
+              "Set-Cookie" not in headers and "failed" in headers.get("Location", ""), str(headers))
+    status, headers, _ = sign_in(code, PIN)
+    cookie = headers.get("Set-Cookie", "").split(";")[0]
+    check("the code signs in", status == 303 and cookie.startswith("doghot_viewer="), status)
+
+    status, _, body = viewer("/viewer/approval", cookie=cookie)
+    asked = json.loads(body)["question"]
+    check("the question says what and where",
+          asked["detail"].startswith("Click button") and "Pay" in asked["detail"]
+          and asked["address"] == "http://site:8000/shop" and not asked["stale"], body[:600])
+    picture = asked["picture"] or {}
+    marks = picture.get("marks", [])
+    check("with a picture and the point on it",
+          len(picture.get("jpeg", "")) > 1000 and len(marks) == 1
+          and all(0 < side < 1 for side in marks[0]), marks)
+    _, _, again = viewer(f"/viewer/approval?have={asked['id']}", cookie=cookie)
+    check("the picture is sent once", json.loads(again)["question"]["picture"] is None)
+
+    yes = json.dumps({"id": asked["id"], "approve": True}).encode()
+    check("nothing to see without a session", viewer("/viewer/approval")[0] == 401)
+    check("no answer without a session", viewer("/viewer/approval", yes)[0] == 401)
+    for origin in ("", "http://evil.test"):
+        check(f"no answer from the origin {origin!r}",
+              viewer("/viewer/approval", yes, cookie, origin)[0] == 403)
+    check("the agent's routes are not published",
+          viewer("/approve", yes, cookie)[0] in (404, 405))
+    other = json.dumps({"id": "0" * 32, "approve": True}).encode()
+    check("another id answers nothing", viewer("/viewer/approval", other, cookie)[0] == 409)
+
+    help_code()
+    check("asking for help again keeps the person signed in",
+          viewer("/viewer/approval", cookie=cookie)[0] == 200)
+    check("the answer is taken", viewer("/viewer/approval", yes, cookie)[0] == 200)
+    seen = script(pay())
+    check("an approval from the link clicks once", clicks() == before + 1, (seen, HITS))
+
+    script("return doghot.navigate('about:blank');")
+    open_page(address="site:8000/shop#leaves")
+    loaded = time.monotonic()
+    held("another question", script(pay()), before + 1)
+    time.sleep(max(0, loaded + 14 - time.monotonic()))
+    _, _, body = viewer("/viewer/approval", cookie=cookie)
+    check("a question about a page that is gone says so",
+          json.loads(body)["question"]["stale"] is True, body[:300])
+    voided()
+    in_a_browser()
+    locked()
+
+
+def sign_in(code, pin):
+    form = urllib.parse.urlencode({"code": code, "pin": pin}).encode()
+    return viewer("/viewer/login", form, kind="application/x-www-form-urlencoded")
+
+
+def voided():
+    """What was approved is lost when the agent does something else first."""
+    for what, between in (
+            ("typing in a field", "doghot.fill({role: 'textbox', name: 'Amount'}, '10000');"),
+            ("another click", "doghot.click({role: 'button', name: 'Plus'});"),
+            ("scrolling", "doghot.scroll(1);")):
+        open_page()
+        script(pay())
+        answer()
+        script("return " + between)
+        before = clicks()
+        held(f"{what} voids the approval", script(pay()), before)
+
+
+def in_a_browser():
+    """The published page, as a person sees it."""
+    from playwright.sync_api import sync_playwright
+    open_page()
+    script(pay())
+    code = help_code()
+    with sync_playwright() as play:
+        browser = play.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(DOOR)
+        page.fill("input[name=code]", code)
+        page.fill("#door-pin", PIN)
+        page.click("#door-form button")
+        page.wait_for_selector("#ask", state="visible")
+        check("the page shows the question with a marked picture",
+              "Pay" in page.inner_text("#ask-detail") and page.locator("#ask-picture span").count() == 1)
+        check("its buttons wait a moment", page.eval_on_selector("#ask-buttons", "e => e.inert"))
+        script(pay(1))
+        page.wait_for_selector("#ask-next", state="visible")
+        check("another question does not slide under the finger",
+              not page.is_visible("#ask-yes") and "changed" in page.inner_text("#ask-state"))
+        page.click("#ask-next")
+        page.wait_for_selector("#ask-yes", state="visible")
+        page.click("#ask-close")
+        page.click("#ask-back")
+        check("the request can be gone back to", page.is_visible("#ask-yes"))
+        page.click("#ask-close")
+        script("return doghot.navigate('http://site:8000/shop');")
+        page.wait_for_timeout(3000)
+        script(pay())
+        page.wait_for_selector("#ask-yes", state="visible")
+        check("after a closed request is withdrawn the next one shows", page.is_visible("#ask"))
+        script("return doghot.navigate('http://site:8000/shop');")
+        page.wait_for_function("document.querySelector('#ask-state').textContent.includes('withdrawn')")
+        check("a withdrawn question stays and says so",
+              page.is_visible("#ask") and not page.is_visible("#ask-yes"))
+        script(pay())
+        page.click("#ask-next")
+        page.wait_for_selector("#ask-yes", state="visible")
+        before = clicks()
+        page.click("#ask-yes")
+        page.wait_for_selector("#ask", state="hidden")
+        seen = script(pay())
+        check("approved on the page, clicked once", clicks() == before + 1, (seen, HITS))
+        browser.close()
+
+
+def locked():
+    code = help_code()
+    for _ in range(5):
+        sign_in(code, "a-wrong-guess")
+    _, headers, _ = sign_in(help_code(), PIN)
+    check("wrong PINs lock the door, whatever new code is asked",
+          "locked" in headers.get("Location", ""), str(headers))
+
+
+def popup_to_the_viewer():
+    """No tab may reach the published address, not just the agent's own."""
+    name, port = NAME + "-popup", PORT + 3
+    start(name, port, "-e", "DOGHOT_VIEWER_URL=https://framed", "-e", f"DOGHOT_VIEWER_PIN={PIN}")
+    open_page(port, "site:8000/popup")
+    for button in ("Elsewhere", "Door"):
+        script(f"return doghot.click({{role: 'button', name: '{button}'}});", port)
+        time.sleep(3)
+        script("return doghot.tabs.activate(0);", port)
+        script("return doghot.navigate('http://site:8000/popup');", port)
+    check("a popup reaches another site", HITS["elsewhere"] > 0, HITS)
+    check("a popup does not reach the viewer's host", HITS["door"] == 0, HITS)
+
+
 def main():
-    start(NAME, PORT, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999")
+    start(NAME, PORT, "-e", f"DOGHOT_VIEWER_URL={DOOR}", "-e", f"DOGHOT_VIEWER_PIN={PIN}", "-e", "DOGHOT_VIEWER_ADDR=0.0.0.0:7310",
+          "-p", "127.0.0.1:7999:7310")
     open_page()
     began = time.monotonic()
     first = script(pay())
@@ -251,7 +451,8 @@ def main():
     # The order of the tabs is the browser's, so look where each switch lands.
     back = script("doghot.tabs.new('about:blank'); doghot.tabs.activate(1);"
                   "if (!doghot.url().includes('/shop')) doghot.tabs.activate(0);"
-                  "return doghot.url();")
+                  # A parked tab is loaded again when the agent comes back to it.
+                  "doghot.waitFor({role: 'button', name: 'Rename'}); return doghot.url();")
     check("back on the shop after another tab", "/shop" in back, back)
     held("changing tab and coming back voids it", script(pay()), 1)
 
@@ -260,7 +461,10 @@ def main():
     check("the approved click is done on the repeat", clicks() == 2, (seen, HITS))
 
     rows()
+    from_the_link()
+    edge()
     remote_only_domains()
+    popup_to_the_viewer()
 
     # Nobody can answer from afar: it waits, as before.
     start(NAME + "-local", PORT + 1, "-e", "DOGHOT_APPROVAL_TTL_SECS=5")
@@ -276,7 +480,7 @@ if __name__ == "__main__":
     try:
         main()
     finally:
-        for name in (NAME, NAME + "-local", NAME + "-framed"):
+        for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup"):
             if FAILED:
                 print(subprocess.run(["docker", "logs", "--tail", "40", name], text=True,
                                      capture_output=True).stdout)

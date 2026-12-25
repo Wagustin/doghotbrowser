@@ -1,5 +1,6 @@
 //! Live human-in-the-loop approval gate for sensitive clicks and credentials.
 use super::permit::{Gesture, Point, Slot, State, Subject};
+use crate::driver::Picture;
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -36,6 +37,25 @@ fn capped_ttl(ttl: Duration, script: Duration) -> Duration {
     ttl.min(room.max(Duration::from_secs(5)))
 }
 
+/// What the person who answers is shown, secrets already taken out.
+#[derive(Clone)]
+pub(crate) struct Shown {
+    pub detail: String,
+    pub address: String,
+    pub picture: Option<Picture>,
+}
+
+/// The open question, with what tells whether it can still be acted on.
+pub(crate) struct Question {
+    pub id: String,
+    pub origin: String,
+    pub shown: Shown,
+    pub secs_left: u64,
+    pub tab: u64,
+    pub document: String,
+    pub point: Point,
+}
+
 pub struct ApprovalGate {
     guard_actions: Vec<String>,
     guard_domains: Vec<String>,
@@ -43,7 +63,7 @@ pub struct ApprovalGate {
     pending: Mutex<HashMap<String, (PendingApproval, oneshot::Sender<bool>)>>,
     /// The one permission a person can answer after the action has returned,
     /// with what they are shown.
-    permit: Mutex<(Slot, Option<PendingApproval>)>,
+    permit: Mutex<(Slot, Option<(PendingApproval, Shown)>)>,
 }
 
 impl ApprovalGate {
@@ -123,7 +143,7 @@ impl ApprovalGate {
         }
     }
 
-    fn permit(&self) -> std::sync::MutexGuard<'_, (Slot, Option<PendingApproval>)> {
+    fn permit(&self) -> std::sync::MutexGuard<'_, (Slot, Option<(PendingApproval, Shown)>)> {
         self.permit.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -138,27 +158,67 @@ impl ApprovalGate {
 
     /// Ok when a person has already approved exactly this. Otherwise the
     /// question stands and the action must not be done. Never waits.
-    pub(crate) fn ask(&self, subject: &Subject, shown: &str) -> Result<(), String> {
+    pub(crate) fn ask(&self, subject: &Subject, shown: Shown) -> Result<(), String> {
         let mut permit = self.permit();
         let (state, asked) = permit.0.ask(subject, Instant::now(), random_id)?;
         let id = asked.id.clone();
-        if permit.1.as_ref().is_none_or(|entry| entry.id != id) {
-            permit.1 = Some(PendingApproval {
+        if permit.1.as_ref().is_none_or(|(entry, _)| entry.id != id) {
+            let entry = PendingApproval {
                 id,
                 action: subject.gesture.action.to_owned(),
                 origin: subject.origin.clone(),
-                detail: shown.chars().take(120).collect(),
+                detail: shown.detail.chars().take(120).collect(),
                 created_at: now_secs(),
-            });
+            };
+            permit.1 = Some((entry, shown));
         }
         match state {
             State::Approved => Ok(()),
             State::Rejected => Err("rejected_by_human".into()),
-            State::Pending => Err("approval_needed: nothing was done. Ask the person to \
-                 approve it, end your turn, and after they answer repeat exactly the same \
-                 action (the approval lasts 10 minutes and works once)."
+            State::Pending => Err("approval_needed: nothing was done. Call \
+                 doghot.handoff(what you are about to do), send the person its url and code, \
+                 end your turn, and after they answer repeat exactly the same action on the \
+                 same tab. They have 10 minutes from now; an approval works once."
                 .into()),
         }
+    }
+
+    /// The agent touched the page some other way: what a person saw when
+    /// they were asked may no longer be what the click would send.
+    pub(crate) fn void(&self) {
+        self.permit().0.void();
+    }
+
+    pub(crate) fn keep_only(&self, tab: u64, gesture: &Gesture) {
+        self.permit().0.keep_only(tab, gesture);
+    }
+
+    /// True when this is not the question already standing.
+    pub(crate) fn is_new(&self, subject: &Subject) -> bool {
+        !self.permit().0.holds(subject, Instant::now())
+    }
+
+    /// The question waiting for an answer.
+    pub(crate) fn question(&self) -> Option<Question> {
+        let now = Instant::now();
+        let mut permit = self.permit();
+        let (slot, entry) = &mut *permit;
+        let waiting = slot.waiting(now)?;
+        let (listed, shown) = entry.as_ref().filter(|(e, _)| e.id == waiting.id)?;
+        Some(Question {
+            id: waiting.id.clone(),
+            origin: listed.origin.clone(),
+            shown: shown.clone(),
+            secs_left: waiting.until.saturating_duration_since(now).as_secs(),
+            tab: waiting.subject.tab,
+            document: waiting.subject.document.clone(),
+            point: waiting.subject.point,
+        })
+    }
+
+    /// Answers the standing question, and only that one.
+    pub(crate) fn answer(&self, id: &str, approved: bool) -> bool {
+        self.permit().0.resolve(id, approved, Instant::now())
     }
 
     /// Uses the approval up, right before the action.
@@ -167,7 +227,7 @@ impl ApprovalGate {
     }
 
     pub fn resolve(&self, id: &str, approved: bool) -> bool {
-        if self.permit().0.resolve(id, approved, Instant::now()) {
+        if self.answer(id, approved) {
             return true;
         }
         let entry = self
@@ -196,8 +256,8 @@ impl ApprovalGate {
             permit
                 .1
                 .iter()
-                .filter(|entry| Some(&entry.id) == waiting.as_ref())
-                .cloned(),
+                .filter(|(entry, _)| Some(&entry.id) == waiting.as_ref())
+                .map(|(entry, _)| entry.clone()),
         );
         list
     }

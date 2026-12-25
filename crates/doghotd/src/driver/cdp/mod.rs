@@ -1,5 +1,5 @@
 //! Chromium over the DevTools protocol on a pipe.
-use super::{Attached, Driver, DriverHandle, Hit, Node, Press, Tab, TabList};
+use super::{Attached, Driver, DriverHandle, Hit, Node, Picture, Press, Tab, TabList};
 use doghot_cdp::{Allowlist, CdpClient};
 use doghot_proto::View;
 use serde_json::{json, Value};
@@ -209,6 +209,15 @@ impl Driver for CdpDriver {
 
     async fn document(&self, session: &str, x: i32, y: i32) -> Result<Option<String>, String> {
         dom::document(&self.0, session, x, y).await
+    }
+
+    async fn picture(&self, session: &str, points: &[(i32, i32)]) -> Option<Picture> {
+        let mut marks = Vec::with_capacity(points.len());
+        for &(x, y) in points {
+            marks.push(dom::place(&self.0, session, x, y).await?);
+        }
+        let jpeg = capture::screenshot(&self.0, session).await.ok()?;
+        Some(Picture { jpeg, marks })
     }
 
     async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {

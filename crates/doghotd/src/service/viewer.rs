@@ -3,7 +3,7 @@
 use super::handlers::AppState;
 use crate::guard::handoff::{LoginError, ViewerConfig};
 use axum::{
-    extract::{ws::WebSocketUpgrade, Request, State},
+    extract::{ws::WebSocketUpgrade, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{from_fn_with_state, Next},
     response::{IntoResponse, Redirect, Response},
@@ -18,6 +18,7 @@ pub(super) fn router(state: AppState) -> Router {
         .route("/viewer/state", get(door_state))
         .route("/viewer/login", post(login))
         .route("/viewer/done", post(done))
+        .route("/viewer/approval", get(question).post(answer))
         .route("/vnc", get(vnc))
         .route("/watch", post(watch))
         .route("/control", post(control))
@@ -86,17 +87,20 @@ async fn door_state(State(state): State<AppState>, headers: HeaderMap) -> Respon
     } else {
         String::new()
     };
-    Json(json!({"open": gate.is_open(), "loggedIn": logged_in, "reason": reason})).into_response()
+    Json(json!({"open": gate.is_open(), "loggedIn": logged_in, "reason": reason, "pin": gate.has_pin()}))
+        .into_response()
 }
 
 #[derive(serde::Deserialize)]
 struct Code {
     code: String,
+    #[serde(default)]
+    pin: String,
 }
 
 /// A plain form post, so it works in any phone browser.
 async fn login(State(state): State<AppState>, Form(form): Form<Code>) -> Response {
-    let result = state.guard.viewer.login(&form.code);
+    let result = state.guard.viewer.login(&form.code, &form.pin);
     state
         .guard
         .audit
@@ -111,10 +115,80 @@ async fn login(State(state): State<AppState>, Form(form): Form<Code>) -> Respons
             Redirect::to(match error {
                 LoginError::Bad => "/?login=failed",
                 LoginError::Closed => "/?login=closed",
+                LoginError::Locked => "/?login=locked",
             })
             .into_response()
         }
     }
+}
+
+#[derive(serde::Deserialize)]
+struct Have {
+    /// The question the page already shows, so its picture is not sent again.
+    have: Option<String>,
+}
+
+async fn question(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<Have>,
+) -> Response {
+    if let Err(status) = session(&state, &headers) {
+        return status.into_response();
+    }
+    let Some(asked) = state.guard.approvals.question() else {
+        return Json(json!({"question": null})).into_response();
+    };
+    let (driver, page, tab) = {
+        let live = state.browser.read().await;
+        (live.driver.clone(), live.session.clone(), live.tab_mark)
+    };
+    // Approving would do nothing once the page or the tab is another one.
+    let (x, y) = asked.point;
+    let load = tokio::time::timeout(Duration::from_secs(2), driver.document(&page, x, y)).await;
+    let stale = tab != asked.tab
+        || load.is_ok_and(|load| load.ok().flatten().as_ref() != Some(&asked.document));
+    let picture = (query.have.as_ref() != Some(&asked.id))
+        .then_some(asked.shown.picture)
+        .flatten();
+    Json(json!({"question": {
+        "id": asked.id,
+        "origin": asked.origin,
+        "detail": asked.shown.detail,
+        "address": asked.shown.address,
+        "picture": picture,
+        "secsLeft": asked.secs_left,
+        "stale": stale,
+    }}))
+    .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Answer {
+    id: String,
+    approve: bool,
+}
+
+async fn answer(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Answer>,
+) -> Response {
+    if let Err(status) = session(&state, &headers) {
+        return status.into_response();
+    }
+    let done = state.guard.approvals.answer(&body.id, body.approve);
+    let what = if body.approve { "approve" } else { "deny" };
+    state
+        .guard
+        .audit
+        .record("human", what, &json!({"id": body.id}), done, 0, "viewer");
+    let status = if done {
+        StatusCode::OK
+    } else {
+        StatusCode::CONFLICT
+    };
+    (status, Json(json!({"answered": done}))).into_response()
 }
 
 async fn done(State(state): State<AppState>, headers: HeaderMap) -> Response {

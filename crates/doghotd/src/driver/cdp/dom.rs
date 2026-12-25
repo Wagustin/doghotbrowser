@@ -25,6 +25,21 @@ pub(super) async fn above_page(cdp: &CdpClient, session: &str, x: i32, y: i32) -
         .is_some_and(|(window, metrics)| doghot_view::screen_to_css(&window, &metrics, x, y).1 < 0)
 }
 
+/// A screen point as fractions of the visible page.
+pub(super) async fn place(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Option<(f64, f64)> {
+    let (window, metrics) = geometry(cdp, session).await?;
+    let (cx, cy) = doghot_view::screen_to_css(&window, &metrics, x, y);
+    let size = |side: &str| {
+        metrics["cssVisualViewport"][side]
+            .as_f64()
+            .filter(|v| *v > 0.0)
+    };
+    Some((
+        f64::from(cx) / size("clientWidth")?,
+        f64::from(cy) / size("clientHeight")?,
+    ))
+}
+
 /// DOM.getNodeForLocation takes CSS pixels of the whole document, not of the
 /// screen or of the part that is scrolled into view.
 pub(super) async fn hit(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Option<Hit> {

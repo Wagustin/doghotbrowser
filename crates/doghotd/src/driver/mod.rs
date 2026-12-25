@@ -114,6 +114,15 @@ pub(crate) enum Press {
     Space,
 }
 
+/// The page as a person will be shown it, and where on it a point is.
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct Picture {
+    /// A JPEG in base64.
+    pub jpeg: String,
+    /// Where each point is, from 0, left or top, to 1.
+    pub marks: Vec<(f64, f64)>,
+}
+
 /// `session` is the handle `connect` or `attach_tab` returned for a tab.
 #[async_trait::async_trait]
 pub(crate) trait Driver: Send + Sync {
@@ -193,6 +202,9 @@ pub(crate) trait Driver: Send + Sync {
     /// what is at the point is in a frame it cannot see into.
     async fn document(&self, _session: &str, _x: i32, _y: i32) -> Result<Option<String>, String> {
         Ok(None)
+    }
+    async fn picture(&self, _session: &str, _points: &[(i32, i32)]) -> Option<Picture> {
+        None
     }
     /// The names of what the key would press right now: the focused element
     /// and, for Enter in a field, the buttons of its form. `None` when the key

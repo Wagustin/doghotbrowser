@@ -194,10 +194,13 @@ The approval gate is off unless `DOGHOT_GUARD_ACTIONS` or
 expire after the TTL. Hermes vault items of kind `payment` always request
 approval on fill regardless of these settings.
 
-With `DOGHOT_VIEWER_URL` set, a `click` or `drag` that needs approval does not
+With `DOGHOT_VIEWER_URL` and `DOGHOT_VIEWER_PIN` set, a `click` or `drag` that needs approval does not
 wait, on the `cdp` driver: it returns `approval_needed` and presses nothing.
+The agent calls `doghot.handoff` and sends the link; the viewer shows what would
+be pressed, the address and a picture of the page, with Approve and Reject.
 Once a person approves, the agent repeats the same action. The approval lasts 10
-minutes, works once, and is for that tab, that load of the page and its full
+minutes from the question, works once, is lost if the agent types, scrolls, navigates
+or clicks anything else in between, and is for that tab, that load of the page and its full
 address, that button, click count, element, point and what is under it, and the
 same for where a drag ends; anything else is a new question. Keys, text, secret
 fills and clicks inside a frame of another site still wait.
@@ -269,12 +272,13 @@ The listener is off unless `DOGHOT_VIEWER_ADDR` is set.
 |---|---|---|
 | `DOGHOT_VIEWER_ADDR` | — | Listen address of the viewer only listener, for example `0.0.0.0:7310`; publish it as `127.0.0.1:7310` |
 | `DOGHOT_VIEWER_URL` | — | Origin people open, for example `https://help.example.com`; no path. Required with `DOGHOT_VIEWER_ADDR` |
+| `DOGHOT_VIEWER_PIN` | — | At least 8 characters, chosen by the owner and asked to sign in with the code. Without it the agent, which has the link and the code, could sign in and approve itself, so approvals wait as they do without a viewer. It does not protect from an agent that can read the file it is set in or use Docker. Five wrong ones lock sign in for an hour |
 
 ### How the door works
 
 Tapping the screen takes control and opens the phone keyboard.
 
-It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again, or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
+It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again (unless an approval is waiting), or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
 
 The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.
 

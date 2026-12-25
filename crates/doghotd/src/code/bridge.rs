@@ -73,6 +73,7 @@ pub async fn run_with_bridge(
         .env_remove("DOGHOT_AGENT_TOKEN")
         .env_remove("DOGHOT_HUMAN_TOKEN")
         .env_remove("DOGHOT_VAULT_AGE_KEY")
+        .env_remove("DOGHOT_VIEWER_PIN")
         .env(
             "DOGHOT_WORKER_CPU_SECS",
             limits.timeout.as_secs().saturating_add(1).to_string(),
@@ -220,11 +221,11 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
 
 /// Opens the remote help door and hands the agent the link to send.
 fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (url, code, secs) = env
-        .guard
-        .viewer
-        .open(args["reason"].as_str().unwrap_or(""))?;
-    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once. Call handoff only once and wait for their reply: a new call ends their session. Never type the code into any page."}).to_string())
+    let (url, code, secs) = env.guard.viewer.open_door(
+        args["reason"].as_str().unwrap_or(""),
+        env.guard.approvals.question().is_some(),
+    )?;
+    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once. Call handoff only once and wait for their reply. Never type the code into any page."}).to_string())
 }
 
 async fn env_driver(env: &BridgeEnv) -> crate::driver::DriverHandle {

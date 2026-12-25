@@ -163,6 +163,14 @@ pub(crate) async fn run_single(
     ) {
         driver.ready(session).await?;
     }
+    // Clicks and drags void it themselves, unless they are the one asked about.
+    if matches!(
+        name,
+        "type" | "key" | "dialog" | "navigate" | "tabs" | "scroll"
+    ) && !(name == "tabs" && args["operation"] == "list")
+    {
+        ctx.guard.approvals.void();
+    }
     match name {
         "view" => view::handle_view(driver, session, display, ctx.cache, args).await,
         "navigate" => {
@@ -298,6 +306,7 @@ async fn upload_file(ctx: &ActionCtx<'_>, target: &str, path: &str) -> Result<St
         return Ok(format!("uploaded {} to {target}", file.display()));
     }
     let element = file_input(ctx, target).await?;
+    ctx.guard.approvals.void();
     ctx.driver.set_file(ctx.session, element, &file).await?;
     Ok(format!("uploaded {} to {target}", file.display()))
 }

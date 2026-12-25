@@ -97,6 +97,9 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         push_unique(&mut enable_features, "NetworkServiceInProcess2");
         args.push("--in-process-gpu".into());
     }
+    if let Some(rule) = viewer_rule(&std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default()) {
+        args.push(rule);
+    }
     let mut passthrough = Vec::new();
     for arg in cfg
         .opts
@@ -123,6 +126,16 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         args.push("about:blank".into());
     }
     args
+}
+
+/// Makes the published viewer unreachable for every tab, not only for the one
+/// whose address is checked.
+fn viewer_rule(url: &str) -> Option<String> {
+    let config = crate::guard::handoff::ViewerConfig::new(url)?;
+    let host = config.host().split(':').next()?;
+    // A local address is for tests; the viewer refuses it under another name.
+    (!matches!(host, "127.0.0.1" | "localhost"))
+        .then(|| format!("--host-resolver-rules=MAP {host} ~NOTFOUND"))
 }
 
 fn push_unique(target: &mut Vec<String>, feature: &str) {

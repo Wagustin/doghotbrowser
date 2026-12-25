@@ -4,7 +4,10 @@ use super::{
     view::ViewCache,
 };
 use crate::driver::{DriverHandle, Press};
-use crate::guard::permit::{Aim, Drop, Gesture, Subject};
+use crate::guard::{
+    approval::Shown,
+    permit::{Aim, Drop, Gesture, Subject},
+};
 use doghot_human::{mouse_path_with_pace, scroll_plan_with_pace, Pace, Point};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -109,7 +112,8 @@ pub(super) async fn click_or_drag(
     // With a person far away the action does not wait for them: it is asked
     // about, returns, and is repeated once they have answered.
     let mut gesture = None;
-    if name != "move" && guard.viewer.config().is_some() {
+    // Without a PIN the agent could sign in with its own link and say yes.
+    if name != "move" && guard.viewer.config().is_some() && guard.viewer.has_pin() {
         let drag = name == "drag";
         let asked = Gesture {
             action: if drag { "drag" } else { "click" },
@@ -124,6 +128,7 @@ pub(super) async fn click_or_drag(
         // Elements are not clicked at a fixed spot: take the one asked about,
         // as long as the element is still there.
         let tab = ctx.browser.read().await.tab_mark;
+        guard.approvals.keep_only(tab, &asked);
         if let Some((point, drop_point)) = guard.approvals.asked_points(tab, &asked) {
             if named(target, Some(point), cache).await?.1 {
                 (x, y) = point;
@@ -231,6 +236,72 @@ async fn node_at(ctx: &super::ActionCtx<'_>, (x, y): (i32, i32)) -> Result<i64, 
     let hit = hit.ok_or("what is under the pointer cannot be checked; nothing was clicked")?;
     Ok(hit.node.id())
 }
+/// What the person is asked: the thing pressed comes first, so that a long
+/// name elsewhere cannot push it out of sight.
+async fn describe(ctx: &super::ActionCtx<'_>, subject: &Subject, picture: bool) -> Shown {
+    let (driver, session, scrub) = (ctx.driver, ctx.session, &ctx.guard.scrub);
+    let label = |(x, y): (i32, i32)| async move {
+        let found = driver.label_at(session, x, y).await;
+        found.unwrap_or_else(|| "an unnamed element".into())
+    };
+    let gesture = &subject.gesture;
+    let how = match (&subject.drop, gesture.button, gesture.count) {
+        (Some(_), _, _) => "Drag".into(),
+        (None, 3, _) => "Right click".into(),
+        (None, _, 1) => "Click".into(),
+        (None, _, count) => format!("Click {count} times"),
+    };
+    // Each part is cut on its own, so that none can push another out.
+    let cut = |text: String, most: usize| {
+        let text = scrub.scrub(&text);
+        match text.char_indices().nth(most) {
+            Some((end, _)) => format!("{}…", &text[..end]),
+            None => text,
+        }
+    };
+    let pressed = cut(label(subject.point).await, 80);
+    let to = match &subject.drop {
+        Some(to) => format!(" to {}", cut(label(to.point).await, 80)),
+        None => String::new(),
+    };
+    let detail = format!("{how} {pressed}{to} | {}", cut(subject.names.clone(), 120));
+    let address: Vec<&str> = subject
+        .document
+        .lines()
+        .filter_map(|line| Some(line.split_once(' ')?.1))
+        .collect();
+    let mut points = vec![subject.point];
+    points.extend(subject.drop.as_ref().map(|to| to.point));
+    Shown {
+        detail,
+        address: scrub.scrub(&address.join(" in frame ")),
+        picture: match picture {
+            true => driver.picture(session, &points).await,
+            false => None,
+        },
+    }
+}
+/// Whether both ends are what `subject` says they are.
+async fn still(ctx: &super::ActionCtx<'_>, subject: &Subject) -> Result<bool, String> {
+    let mut ends = vec![(
+        subject.point,
+        &subject.document,
+        subject.node,
+        &subject.names,
+    )];
+    if let Some(to) = &subject.drop {
+        ends.push((to.point, &to.document, to.node, &to.names));
+    }
+    for ((x, y), document, node, names) in ends {
+        if ctx.driver.document(ctx.session, x, y).await?.as_ref() != Some(document)
+            || node_at(ctx, (x, y)).await? != node
+            || under_point(ctx, (x, y)).await?.1 != *names
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
 /// Puts the mouse on the point, ready to press. With approvals on it then looks
 /// at what is there, because a page can change after it was read or when the
 /// mouse arrives, asks a person if needed and returns what was found.
@@ -268,8 +339,6 @@ pub(super) async fn aim(
     let mut permit = None;
     let mut approved = None;
     if guard.approvals.needs_click_approval(&found.0, &detail) {
-        // What is under the point can include a filled secret shown as text.
-        let shown = guard.scrub.scrub(&detail);
         // Both ends of a drag must be in documents that can be told apart.
         let loads = match &deferred {
             Some((_, drop_point)) => {
@@ -305,13 +374,18 @@ pub(super) async fn aim(
                 origin: found.0.clone(),
                 names: found.1.clone(),
             };
-            let shown = match &subject.drop {
-                Some(to) => format!("{shown} -> {}", guard.scrub.scrub(&to.names)),
-                None => shown,
-            };
-            guard.approvals.ask(&subject, &shown)?;
+            // The same question keeps what was first shown for it.
+            let new = guard.approvals.is_new(&subject);
+            let shown = describe(ctx, &subject, new).await;
+            // Reading it took a while: ask only if it still is what was read.
+            if new && !still(ctx, &subject).await? {
+                return Err("the page changed; nothing was clicked, try again".into());
+            }
+            guard.approvals.ask(&subject, shown)?;
             permit = Some(subject);
         } else {
+            // What is under the point can include a filled secret shown as text.
+            let shown = guard.scrub.scrub(&detail);
             guard.approvals.request("click", &found.0, &shown).await?;
             // The person may have used the mouse, and the page may navigate or
             // re-render while they decide.

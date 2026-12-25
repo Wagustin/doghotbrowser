@@ -118,3 +118,13 @@ fn filters_forbidden_extra_args_and_supports_disable_gpu() {
         assert!(!args.iter().any(|a| a == banned), "leaked {banned}");
     }
 }
+
+#[test]
+fn the_published_viewer_is_out_of_reach() {
+    assert_eq!(
+        super::viewer_rule("https://help.example.com:8443").as_deref(),
+        Some("--host-resolver-rules=MAP help.example.com ~NOTFOUND")
+    );
+    assert!(super::viewer_rule("http://127.0.0.1:7999").is_none());
+    assert!(super::viewer_rule("").is_none());
+}

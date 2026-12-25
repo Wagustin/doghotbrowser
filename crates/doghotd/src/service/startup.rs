@@ -205,6 +205,10 @@ async fn serve_viewer(state: AppState) -> Result<(), Box<dyn Error>> {
                 .into(),
         );
     }
+    let pin = std::env::var("DOGHOT_VIEWER_PIN").unwrap_or_default();
+    if !pin.trim().is_empty() && !state.guard.viewer.has_pin() {
+        return Err("DOGHOT_VIEWER_PIN needs at least 8 characters".into());
+    }
     let listener = tokio::net::TcpListener::bind(addr.trim()).await?;
     eprintln!("doghot startup: remote help viewer listening on {addr}");
     let app = super::viewer::router(state);

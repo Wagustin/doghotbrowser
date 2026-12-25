@@ -96,6 +96,13 @@ def main():
             report["status_rest"] = status.get("rest")
             rest = report["status_rest"] or {}
         report["deep_hibernate"] = read_cgroup(cid)
+        # The state says hibernated as Chromium starts to close; let it finish.
+        settled = time.monotonic() + 30
+        while (rest.get("hibernated") and time.monotonic() < settled
+               and budget_errors("deep_hibernate", report["deep_hibernate"],
+                                 budgets["deep_hibernate"])):
+            time.sleep(2)
+            report["deep_hibernate"] = read_cgroup(cid)
         report["memory_current_mb"] = report["deep_hibernate"]["memory_current_mb"]
         report["hibernated"] = bool(rest.get("hibernated"))
         failures.extend(budget_errors("deep_hibernate", report["deep_hibernate"],

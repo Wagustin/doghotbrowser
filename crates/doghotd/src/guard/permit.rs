@@ -90,6 +90,23 @@ impl Slot {
             .then(|| (subject.point, subject.drop.as_ref().map(|d| d.point)))
     }
 
+    pub fn void(&mut self) {
+        self.0 = None;
+    }
+
+    /// Voids anything but a question about this same gesture.
+    pub fn keep_only(&mut self, tab: u64, gesture: &Gesture) {
+        if let Some(permit) = &self.0 {
+            if permit.subject.tab != tab || permit.subject.gesture != *gesture {
+                self.0 = None;
+            }
+        }
+    }
+
+    pub fn holds(&mut self, subject: &Subject, now: Instant) -> bool {
+        self.live(now).is_some_and(|p| p.subject == *subject)
+    }
+
     /// The answer so far for `subject`, asking anew when nothing matches it.
     pub fn ask(
         &mut self,
@@ -97,7 +114,7 @@ impl Slot {
         now: Instant,
         new_id: impl FnOnce() -> Result<String, String>,
     ) -> Result<(State, &Permit), String> {
-        if !self.live(now).is_some_and(|p| p.subject == *subject) {
+        if !self.holds(subject, now) {
             self.0 = Some(Permit {
                 id: new_id()?,
                 subject: subject.clone(),
@@ -247,6 +264,21 @@ mod tests {
             // The first question is gone too.
             assert!(!slot.spend(&subject(), now));
         }
+    }
+
+    #[test]
+    fn doing_something_else_voids_it() {
+        let now = Instant::now();
+        let mut slot = approved(now);
+        slot.keep_only(1, &subject().gesture);
+        assert!(slot.holds(&subject(), now));
+        let mut other = subject().gesture;
+        other.from = Aim::Element(9);
+        slot.keep_only(1, &other);
+        assert!(!slot.spend(&subject(), now));
+        let mut slot = approved(now);
+        slot.void();
+        assert!(!slot.spend(&subject(), now));
     }
 
     #[test]

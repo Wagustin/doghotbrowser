@@ -336,9 +336,14 @@ function showDoor(message, withForm) {
 function startRemote(state) {
   document.body.classList.add("remote");
   if (!state.loggedIn) {
-    const failed = new URLSearchParams(location.search).get("login") === "failed";
-    if (!state.open) showDoor("No help requested right now.", false);
-    else showDoor(failed ? "Wrong code." : "Paste the code the agent sent you.", true);
+    const login = new URLSearchParams(location.search).get("login");
+    const pin = document.querySelector("#door-pin");
+    pin.hidden = !state.pin;
+    pin.required = !!state.pin;
+    if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
+    else if (!state.open) showDoor("No help requested right now.", false);
+    else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN." : "Wrong code.", true);
+    else showDoor("Paste the code the agent sent you.", true);
     return;
   }
   history.replaceState(null, "", "/");
@@ -351,14 +356,139 @@ function startRemote(state) {
     rfb?.disconnect();
     showDoor(response.ok ? "Closed. Now reply to the agent." : "This session already ended.", false);
   });
+  watchQuestions();
   // Switching back to the chat must not leave the agent locked out.
   document.addEventListener("visibilitychange", () => {
     if (!door.hidden) return;
     if (document.hidden) releaseControl();
-    else takeControl();
+    else if (asking.hidden && backButton.hidden) takeControl();
   });
-  // The person is here to act, so the first tap must already click.
-  takeControl();
+}
+
+// A click the agent wants a yes or no for. It is looked at without taking
+// control, so that nothing on the page moves before the answer. What is on the
+// screen never changes into something else by itself.
+const asking = document.querySelector("#ask");
+const picture = document.querySelector("#ask-picture");
+const buttons = document.querySelector("#ask-buttons");
+const nextButton = document.querySelector("#ask-next");
+const backButton = document.querySelector("#ask-back");
+const askState = document.querySelector("#ask-state");
+let current = null;
+let answeredId = "";
+let armed = 0;
+
+function fill(question) {
+  current = question;
+  document.querySelector("#ask-detail").textContent = question.detail;
+  document.querySelector("#ask-origin").textContent = question.origin;
+  document.querySelector("#ask-address").textContent = question.address;
+  picture.querySelectorAll("span").forEach((dot) => dot.remove());
+  picture.hidden = !question.picture;
+  document.querySelector("#ask-no-picture").hidden = !!question.picture;
+  if (question.picture) {
+    picture.querySelector("img").src = `data:image/jpeg;base64,${question.picture.jpeg}`;
+    for (const [x, y] of question.picture.marks) {
+      const dot = document.createElement("span");
+      dot.style.left = `${x * 100}%`;
+      dot.style.top = `${y * 100}%`;
+      picture.append(dot);
+    }
+  }
+  nextButton.hidden = true;
+  buttons.hidden = false;
+  // A tap already on its way when this appeared must not answer it.
+  clearTimeout(armed);
+  buttons.inert = true;
+  armed = setTimeout(() => { buttons.inert = false; }, 1000);
+}
+
+function open() {
+  releaseControl();
+  connectViewer("/watch", true, "Viewer mode", true);
+  asking.hidden = false;
+  backButton.hidden = true;
+}
+
+function gone(message) {
+  buttons.hidden = true;
+  askState.textContent = message;
+}
+
+async function readQuestion() {
+  const have = current?.id || "";
+  const response = await fetch(`/viewer/approval?have=${have}`, { cache: "no-store" }).catch(() => null);
+  if (!response?.ok) return undefined;
+  return (await response.json()).question;
+}
+
+function update(question) {
+  if (question === undefined) return;
+  if (question === null) {
+    if (current && current.id !== answeredId) {
+      gone("This request ran out or was withdrawn.");
+      nextButton.hidden = true;
+      backButton.hidden = true;
+    }
+    return;
+  }
+  if (question.id === answeredId) return;
+  // With the panel closed there is no tap on its way, so the new one can show.
+  if (!current || current.id === answeredId || (asking.hidden && question.id !== current.id)) {
+    fill(question);
+    open();
+  } else if (question.id !== current.id) {
+    gone("The request changed.");
+    nextButton.hidden = false;
+    return;
+  }
+  const minutes = Math.floor(question.secsLeft / 60);
+  const seconds = String(question.secsLeft % 60).padStart(2, "0");
+  if (question.stale) gone("The page changed since this was asked, so approving would do nothing. Tell the agent to try again.");
+  else askState.textContent = `Expires in ${minutes}:${seconds}`;
+}
+
+async function answerQuestion(approve) {
+  const id = current.id;
+  const response = await fetch("/viewer/approval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, approve }),
+  }).catch(() => null);
+  if (!response?.ok) {
+    askState.textContent = "This request changed or ran out. Nothing was answered.";
+    return;
+  }
+  answeredId = id;
+  asking.hidden = true;
+  document.querySelector("#help-reason").textContent = approve
+    ? "Approved. Press Done and reply to the agent."
+    : "Rejected. Press Done and reply to the agent.";
+}
+
+async function watchQuestions() {
+  document.querySelector("#ask-yes").addEventListener("click", () => answerQuestion(true));
+  document.querySelector("#ask-no").addEventListener("click", () => answerQuestion(false));
+  nextButton.addEventListener("click", async () => {
+    current = null;
+    const question = await readQuestion();
+    if (question) update(question);
+    else gone("This request ran out or was withdrawn.");
+  });
+  document.querySelector("#ask-close").addEventListener("click", () => {
+    asking.hidden = true;
+    backButton.hidden = !current || buttons.hidden;
+  });
+  backButton.addEventListener("click", open);
+  let first = true;
+  while (door.hidden) {
+    update(await readQuestion());
+    // With nothing asked the person is here to act: the first tap must click.
+    if (first && asking.hidden) takeControl();
+    first = false;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  asking.hidden = true;
 }
 
 async function start() {
