@@ -38,7 +38,7 @@
 <rect x="872" y="270" width="5" height="20" fill="#5A2A12"/><text x="890" y="286">Headful Chromium, real window</text>
 <rect x="872" y="310" width="5" height="20" fill="#5A2A12"/><text x="890" y="326">Sandbox on, no --no-sandbox</text>
 <rect x="872" y="350" width="5" height="20" fill="#5A2A12"/><text x="890" y="366">/data/profile survives restarts</text>
-<rect x="872" y="390" width="5" height="20" fill="#5A2A12"/><text x="890" y="406">A person can take over via VNC</text></g>
+<rect x="872" y="390" width="5" height="20" fill="#5A2A12"/><text x="890" y="406">A person approves or takes over</text></g>
 <text class="sans" x="56" y="492" font-size="16" fill="#6B6964">By default the agent reads a text view of the page (a screenshot is one call away) and acts through real X11 input.</text>
-<text class="sans" x="56" y="516" font-size="16" fill="#6B6964">A person can open the same session over VNC whenever they want to take over.</text>
+<text class="sans" x="56" y="516" font-size="16" fill="#6B6964">A guarded action can wait for a person, who approves it from a link on their phone or takes over the same session.</text>
 </svg>

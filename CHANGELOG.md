@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 — 2026-12-26
+
+### Added
+- Approve from your phone (experimental): with `DOGHOT_VIEWER_URL` and `DOGHOT_VIEWER_PIN`, a guarded click, drag, key, typed line or secret fill does not wait. The viewer behind the link shows what would be done, where and a picture; the approval works once, for 10 minutes, and only if nothing changed.
+- Experimental `DOGHOT_DRIVER=extension`, in development: it installs, types addresses and handles tabs, and does not read pages yet.
+
+### Security
+- Ways around the approval gate are closed: the end of a drag, accepting a dialog, Enter in a field of several lines, Alt access keys, the label of a button, a space after the focus jumps on its own, and moving the mouse between the question and the action.
+- Accented guard words match in capitals too, and URLs with a disguised host are refused.
+- Five wrong codes no longer end the session of the person already in the viewer.
+
+### Fixed
+- Screenshots timed out with `DOGHOT_ULTRA_COMPACT=1` and the GPU on.
+- A page stuck in a loop made every `navigate` take a minute.
+
 ## 1.1.1 — 2026-12-25
 
 ### Security

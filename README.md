@@ -74,12 +74,12 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 
 | Platform | Image tag | Tested |
 |---|---|---|
-| Linux x86_64 | `v1.1.1` | Yes, in CI (Ubuntu 24.04) |
-| Linux ARM64 (4 KiB pages) | `v1.1.1-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
-| Raspberry Pi (64-bit OS) | `v1.1.1-multiarch` | Not tested on the hardware |
-| macOS, Docker Desktop, Apple Silicon | `v1.1.1-multiarch` | Not tested |
-| macOS, Docker Desktop, Intel | `v1.1.1` | Not tested |
-| Windows, Docker Desktop with WSL 2, x86_64 | `v1.1.1` | Not tested |
+| Linux x86_64 | `v1.2.0` | Yes, in CI (Ubuntu 24.04) |
+| Linux ARM64 (4 KiB pages) | `v1.2.0-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
+| Raspberry Pi (64-bit OS) | `v1.2.0-multiarch` | Not tested on the hardware |
+| macOS, Docker Desktop, Apple Silicon | `v1.2.0-multiarch` | Not tested |
+| macOS, Docker Desktop, Intel | `v1.2.0` | Not tested |
+| Windows, Docker Desktop with WSL 2, x86_64 | `v1.2.0` | Not tested |
 
   "Not tested" means it uses the same Linux image and should work, but nobody has verified it. 32-bit ARM and Windows containers are not supported. Setup: [AGENTS.md](AGENTS.md#other-platforms).
 - For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
@@ -89,7 +89,7 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
 
 ```sh
-git clone --branch v1.1.1 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v1.2.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
 ```
 
@@ -103,10 +103,10 @@ docker run -d --name doghot --restart unless-stopped \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v1.1.1
+  ghcr.io/wagustin/doghotbrowser:v1.2.0
 ```
 
-On ARM64, including Apple Silicon, use the tag `v1.1.1-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
+On ARM64, including Apple Silicon, use the tag `v1.2.0-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
 
@@ -121,7 +121,7 @@ If the image pull is refused, build the image from the release binary as describ
 - The browser's own UI is closed to the agent: policy blocks `file:`, `javascript:`, `chrome:`, `view-source:` and DevTools, since the agent's keyboard reaches the whole window.
 - The navigation guard blocks non-web schemes and private or metadata IP addresses, both in requested URLs and in wherever the page ends up before its content is returned. Host names are resolved too. It does not filter subresources, iframes or screenshots, and a name that changes its address between the check and the request can slip through. Run doghot on its own Docker network with outbound traffic to private ranges blocked.
 - `secrets.fill` fills a stored credential only on its exact origin, refuses targets inside frames, and redacts filled passwords from tool output. It cannot stop a compromised agent from using a site's own "show password" button and copying the value elsewhere, or from seeing it in a screenshot. Only store credentials you would accept losing to a compromised agent, never banking or primary email.
-- The approval gate (off by default, `DOGHOT_GUARD_ACTIONS` / `DOGHOT_GUARD_DOMAINS`) is a speed bump for honest mistakes and simple injections, not a sandbox: labels come from the page. A guarded action holds the action queue until it is approved, denied or expires. Hermes vault items of kind `payment` always require approval.
+- The approval gate (off by default, `DOGHOT_GUARD_ACTIONS` / `DOGHOT_GUARD_DOMAINS`) is a speed bump for honest mistakes and simple injections, not a sandbox: labels come from the page. With a published viewer and a PIN, a guarded action returns at once and a person answers from their phone ([below](#approving-from-your-phone-experimental)); otherwise it holds the action queue until it is approved, denied or expires. Accepting a dialog, dropping onto a guarded element, Enter in a message box and access keys are checked too. Hermes vault items of kind `payment` always require approval.
 - Recipes persist across sessions, so a prompt-injected agent can save one that a later session runs. Review `recipes.list` after untrusted browsing.
 - Pages can download files without limit; put `/data` on a volume with a quota.
 - `upload` accepts the file input, its button, or `file:N` (the Nth `input[type=file]` of the page; not inside iframes or shadow DOM).
@@ -147,6 +147,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
 - Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit private and loopback addresses; in the image, `file:` stays blocked by browser policy)
 - Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`45`, capped at `DOGHOT_SCRIPT_TIMEOUT_SECS` minus 10 s, at least 5 s)
+- Remote viewer: `DOGHOT_VIEWER_ADDR`, `DOGHOT_VIEWER_URL`, `DOGHOT_VIEWER_PIN` (8 characters or more; needed to approve from the link)
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)
 - `DOGHOT_EPHEMERAL` (delete the profile's `Default` directory at startup), `DOGHOT_INSECURE_DEV` (skip token validation, localhost only)
@@ -157,13 +158,21 @@ Core environment variables — the service settings are also configurable via TO
   <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link and a one time code in the chat, the person enters the code on their phone, solves it and presses Done, and the agent continues on the same tab.">
 </p>
 
-When a CAPTCHA, a verification code or a payment needs a human, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, tap the screen and type as usual, press Done and reply in the chat; the agent continues on the same tab.
+When a CAPTCHA, a verification code or a payment needs a human, or a guarded action needs a yes, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, tap the screen and type as usual, press Done and reply in the chat; the agent continues on the same tab.
+
+## Approving from your phone (experimental)
+
+<p align="center">
+  <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link and a one time code, the person signs in with a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
+</p>
+
+Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once and is dropped if the page or the action changes. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
 
 ## Stability
 
 From 1.0, during the 1.x series: the `doghot.*` script functions, the HTTP routes and token roles, the `DOGHOT_*` variables and the layout of `/data` only gain additions; anything deprecated keeps working until 2.0. Not covered: the text format of `view`, the audit record format, the popup and block heuristics, the viewer interface, and everything marked experimental.
 
-Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux containers only (x86_64 and ARM64); Docker Desktop on macOS and Windows is untested.
+Known limits: frames from other sites (CAPTCHAs, payment widgets) cannot be read, only seen in screenshots; without a published viewer and PIN, and inside frames from other sites, approvals wait at most 45 s; only Cloudflare style blocks are detected; deep rest restarts Chromium and loses half typed forms; Linux containers only (x86_64 and ARM64); Docker Desktop on macOS and Windows is untested.
 
 ## About
 

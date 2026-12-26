@@ -194,13 +194,19 @@ The approval gate is off unless `DOGHOT_GUARD_ACTIONS` or
 expire after the TTL. Hermes vault items of kind `payment` always request
 approval on fill regardless of these settings.
 
+Both ends of a drag, the message of a `confirm`, `prompt` or leave-page dialog
+before it is accepted, the labels under a click and Enter in a field of several
+lines are checked too. An Alt access key that would press a guarded element is
+refused: click the element instead. A dialog that needs approval cannot be
+answered from the link: it is refused, and a person answers it in the viewer.
+
 With `DOGHOT_VIEWER_URL` and `DOGHOT_VIEWER_PIN` set, a `click` or `drag` that needs approval does not
 wait, on the `cdp` driver: it returns `approval_needed` and presses nothing.
 The agent calls `doghot.handoff` and sends the link; the viewer shows what would
 be pressed, the address and a picture of the page, with Approve and Reject.
 Once a person approves, the agent repeats the same action. The approval lasts 10
-minutes from the question, works once, is lost if the agent types, scrolls, navigates
-or clicks anything else in between, and is for that tab, that load of the page and its full
+minutes from the question, works once, is lost if the agent types, moves the mouse,
+scrolls, navigates or clicks anything else in between, and is for that tab, that load of the page and its full
 address, that button, click count, element, point and what is under it, and the
 same for where a drag ends; anything else is a new question.
 
