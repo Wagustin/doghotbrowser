@@ -211,8 +211,31 @@ pub(super) async fn names_under(
     for id in labelled(cdp, session).await.ok_or(unknown)? {
         let node = Node { key: "nodeId", id };
         names.push(accessible_name(cdp, session, node).await);
+        // The label gives it its name: what it says itself is read too.
+        let params = json!({"nodeId": id, "depth": -1});
+        let described = cdp.call(Some(session), "DOM.describeNode", params).await;
+        names.push(written(&described.map_err(|_| unknown)?["node"]));
     }
     Ok(join_names(names))
+}
+
+/// The text inside a control and what its attributes say.
+fn written(node: &Value) -> String {
+    let attributes = node["attributes"].as_array().map(Vec::as_slice);
+    let mut parts: Vec<&str> = attributes
+        .unwrap_or_default()
+        .chunks(2)
+        .filter(|pair| pair[0] == "value" || pair[0] == "title")
+        .filter_map(|pair| pair.get(1)?.as_str())
+        .collect();
+    let mut nodes = vec![node];
+    while let Some(node) = nodes.pop() {
+        if node["nodeName"] == "#text" {
+            parts.extend(node["nodeValue"].as_str());
+        }
+        nodes.extend(node["children"].as_array().into_iter().flatten().rev());
+    }
+    parts.join(" ").trim().to_owned()
 }
 
 /// The controls of the labels under the pointer.

@@ -692,7 +692,8 @@ def bypasses():
     untouched("moving the mouse drops the approval", "total", script(click, port))
 
     fresh("/drop")
-    drag = "return doghot.drag({role: 'button', name: 'Card A'}, {role: 'button', name: 'Delete zone, pay'});"
+    drag = ("const at = n => '#' + doghot.find({role: 'button', name: n}).id;"
+            "return doghot.drag(at('Card A'), at('Delete zone, pay'));")
     untouched("dropping on a guarded thing asks", "dropped", script(drag, port))
     check("and the person sees where", "Delete zone" in str(pending(port)), pending(port))
 
