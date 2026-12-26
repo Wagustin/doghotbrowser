@@ -96,7 +96,7 @@ impl ApprovalGate {
     }
 
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
-        let lower_label = label.to_ascii_lowercase();
+        let lower_label = label.to_lowercase();
         let host = crate::vault::canonical_origin(origin)
             .and_then(|origin| {
                 origin
@@ -268,7 +268,7 @@ fn parse_csv(name: &str) -> Vec<String> {
     std::env::var(name)
         .unwrap_or_default()
         .split(',')
-        .map(|s| s.trim().to_ascii_lowercase())
+        .map(|s| s.trim().to_lowercase())
         .filter(|s| !s.is_empty())
         .collect()
 }

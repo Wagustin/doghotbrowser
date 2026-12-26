@@ -58,7 +58,7 @@ pub(super) async fn handle_secrets(
                     }
                 }
                 if driver.document(ctx.session, x, y).await?.is_some() {
-                    asked = Some(((x, y, w, label), (gesture, None)));
+                    asked = Some(((x, y, w, label), gesture));
                 }
             }
             let (found, later) = asked.unzip();
@@ -88,7 +88,8 @@ pub(super) async fn handle_secrets(
                 return Err("credential target cannot be verified".into());
             }
             // This click is checked and approved like any other.
-            let (_, approved) = super::input::aim(ctx, &label, (x, y), w, later, must_ask).await?;
+            let (_, approved) =
+                super::input::aim(ctx, &label, (x, y), w, later, None, must_ask).await?;
             ctx.guard.approvals.void();
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
             display.button(1, true);

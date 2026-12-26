@@ -45,6 +45,8 @@ fn ultra_compact_and_feature_merging_work_without_duplicates() {
         "--disable-features=CustomFeat,WebUIOmniboxPopup".into(),
         "--enable-features=ExtraEnable".into(),
     ];
+    assert!(!chromium_args(&cfg).iter().any(|a| a == "--in-process-gpu"));
+    cfg.opts.disable_gpu = true;
     let args = chromium_args(&cfg);
     assert!(args.iter().any(|a| a == "--in-process-gpu"));
     assert!(!args.iter().any(|a| a == "--disable-site-isolation-trials"));

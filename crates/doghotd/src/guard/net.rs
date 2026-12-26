@@ -100,6 +100,13 @@ impl NetPolicy {
         if scheme != "http" && scheme != "https" {
             return Err(format!("blocked unsupported URL scheme '{scheme}'"));
         }
+        // The browser reads these as something else than what is checked here.
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let disguised = |c: char| (c.is_numeric() && !c.is_ascii_digit()) || "。．｡".contains(c);
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        if authority.contains('\\') || host.contains('%') || host.chars().any(disguised) {
+            return Err(format!("blocked URL with a disguised host: {url}"));
+        }
         let host = extract_host(rest).ok_or_else(|| "blocked URL with invalid host".to_owned())?;
         if !self.allow_local && is_restricted_host(&host) {
             return Err(format!(

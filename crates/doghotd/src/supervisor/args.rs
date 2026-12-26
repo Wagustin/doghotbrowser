@@ -95,7 +95,10 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
         // Fewer processes, site isolation kept: one shared renderer kept every
         // site's heap alive (309 vs 161 MiB after 15 real pages).
         push_unique(&mut enable_features, "NetworkServiceInProcess2");
-        args.push("--in-process-gpu".into());
+        // With a real GPU every screenshot timed out.
+        if cfg.opts.disable_gpu {
+            args.push("--in-process-gpu".into());
+        }
     }
     if let Some(rule) = viewer_rule(&std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default()) {
         args.push(rule);

@@ -166,8 +166,10 @@ pub(crate) async fn run_single(
     }
     // Clicks, drags, keys, typing and fills void it themselves, unless they are
     // the one asked about.
-    if matches!(name, "dialog" | "navigate" | "tabs" | "scroll")
-        && !(name == "tabs" && args["operation"] == "list")
+    if matches!(
+        name,
+        "dialog" | "navigate" | "tabs" | "scroll" | "move" | "rest"
+    ) && !(name == "tabs" && args["operation"] == "list")
     {
         ctx.guard.approvals.void();
     }
@@ -265,6 +267,20 @@ pub(crate) async fn run_single(
                 let tab = ctx.browser.read().await.tab_mark;
                 ctx.guard.approvals.keep_only(tab, &later.gesture);
             }
+            // An access key presses something that does not have the keyboard: it
+            // is not asked about here, a click on it is.
+            if let Some(key) =
+                input::access_key(&symbols).filter(|_| ctx.guard.approvals.is_configured())
+            {
+                let names = driver.access_keys(session, key).await?;
+                if ctx.guard.approvals.needs_click_approval("unknown", &names) {
+                    return Err(format!(
+                        "key {combo} would press {}, which needs approval; nothing was sent: \
+                         click it instead",
+                        ctx.guard.scrub.scrub(&names)
+                    ));
+                }
+            }
             if input::combo_activates(&symbols) {
                 let press = input::press_of(&symbols);
                 let detail = if press == Some(crate::driver::Press::Enter) {
@@ -299,9 +315,7 @@ pub(crate) async fn run_single(
                 "key {combo} | pointer=({px},{py})"
             )))
         }
-        "dialog" => dialog::handle(driver, session, args)
-            .await
-            .map(ActionOutput::Text),
+        "dialog" => dialog::handle(ctx, args).await.map(ActionOutput::Text),
         "rest" => handle_rest(driver, args).await.map(ActionOutput::Text),
         "secrets" => secrets::handle_secrets(ctx, args)
             .await

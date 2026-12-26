@@ -226,6 +226,10 @@ pub(crate) trait Driver: Send + Sync {
     async fn focused(&self, _session: &str) -> Result<Option<Focus>, String> {
         Ok(None)
     }
+    /// The names of the elements that have this access key.
+    async fn access_keys(&self, _session: &str, _key: char) -> Result<String, String> {
+        Ok(String::new())
+    }
     /// The names of what the key would press right now: the focused element
     /// and, for Enter in a field, the buttons of its form. `None` when the key
     /// only types text. Fails when it cannot be known.

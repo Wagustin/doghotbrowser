@@ -73,6 +73,20 @@ then('#focus',()=>amount.focus());</script>""",
 <form onsubmit="fetch('/hit/noted');return false"><textarea aria-label=Note></textarea><button></button></form>""",
     "/tall": """<!doctype html><title>Tall</title>
 <form onsubmit="return false"><textarea aria-label=Note style="height:3000px;width:600px"></textarea><button>Pay</button></form>""",
+    "/total": """<!doctype html><title>Total</title><p onmouseover="sum.textContent='9999'" style="position:fixed;bottom:0;left:0;width:100%;height:200px">Details</p>
+<p>Total <span id=sum>10</span></p><button onclick="fetch('/hit/total')">Pay now</button>""",
+    "/drop": """<!doctype html><title>Drop</title><p><button>Card A</button></p>
+<p><button id=zone onmouseup="fetch('/hit/dropped')">Delete zone, pay</button></p>""",
+    "/confirm": """<!doctype html><title>Ask</title>
+<button onclick="if(confirm('Pay 500 EUR?'))fetch('/hit/confirmed')">Continue</button>""",
+    "/chat": """<!doctype html><title>Chat</title><textarea aria-label=Message></textarea>
+<button onclick="fetch('/hit/chat')">Pay and send</button>
+<script>document.querySelector('textarea').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();fetch('/hit/chat')}}</script>""",
+    "/access": """<!doctype html><title>Access</title><button accesskey=p onclick="fetch('/hit/access')">Pay now</button>""",
+    "/label": """<!doctype html><title>Label</title><label for=go style="position:fixed;top:0;left:0;width:100%;height:60%">Next step</label>
+<p style="position:fixed;bottom:0"><button id=go onclick="fetch('/hit/label')">Pay now</button></p>""",
+    "/jump": """<!doctype html><title>Jump</title><input aria-label=Code oninput="if(value.length==4)go.focus()">
+<button id=go onclick="fetch('/hit/jumped')">Pay</button>""",
     "/inner": """<!doctype html><button style="width:200px;height:60px" onclick="fetch('/hit/framed')">Go</button>""",
 }
 
@@ -657,6 +671,54 @@ def popup_to_the_viewer():
     check("a popup does not reach the viewer's host", HITS["door"] == 0, HITS)
 
 
+def bypasses():
+    """Ways an audit found to act without, or beyond, what a person approved."""
+    name, port = NAME + "-bypass", PORT + 6
+    start(name, port, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999", "-e", f"DOGHOT_VIEWER_PIN={PIN}")
+
+    def fresh(path):
+        script("return doghot.navigate('about:blank');", port)
+        script(f"return doghot.navigate('http://site:8000{path}');", port)
+
+    def untouched(what, hit, seen, wanted="approval_needed"):
+        time.sleep(1)
+        check(what, wanted in seen and HITS[hit] == 0, (seen, HITS))
+
+    fresh("/total")
+    click = "return doghot.click({role: 'button', name: 'Pay now'});"
+    script(click, port)
+    answer(port=port)
+    script("return doghot.move('600,700');", port)
+    untouched("moving the mouse drops the approval", "total", script(click, port))
+
+    fresh("/drop")
+    drag = "return doghot.drag({role: 'button', name: 'Card A'}, {role: 'button', name: 'Delete zone, pay'});"
+    untouched("dropping on a guarded thing asks", "dropped", script(drag, port))
+    check("and the person sees where", "Delete zone" in str(pending(port)), pending(port))
+
+    fresh("/confirm")
+    script("doghot.click({role: 'button', name: 'Continue'}); return 1;", port)
+    seen = script("return doghot.dialog(true);", port)
+    untouched("a dialog about paying is not accepted", "confirmed", seen, "needs a person")
+    script("return doghot.dialog(false);", port)
+
+    for how in ("doghot.key('Return')", "doghot.type('hi\\n')"):
+        fresh("/chat")
+        script("return doghot.click({role: 'textbox', name: 'Message'});", port)
+        untouched(f"Enter in a message box asks: {how}", "chat", script(f"return {how};", port))
+
+    fresh("/access")
+    untouched("an access key of a guarded button is refused", "access",
+              script("return doghot.key('alt+p');", port), "needs approval")
+
+    fresh("/label")
+    untouched("the label of a guarded button asks", "label", script("return doghot.click('600,300');", port))
+
+    fresh("/jump")
+    script("return doghot.click({role: 'textbox', name: 'Code'});", port)
+    untouched("a space after the focus jumps asks", "jumped", script("return doghot.type('1234 ');", port))
+
+
 def main():
     start(NAME, PORT, "-e", f"DOGHOT_VIEWER_URL={DOOR}", "-e", f"DOGHOT_VIEWER_PIN={PIN}", "-e", "DOGHOT_VIEWER_ADDR=0.0.0.0:7310",
           "-p", "127.0.0.1:7999:7310")
@@ -721,6 +783,7 @@ def main():
     from_the_link()
     edge()
     remote_only_domains()
+    bypasses()
     popup_to_the_viewer()
 
     # Nobody can answer from afar: it waits, as before.
@@ -770,7 +833,7 @@ if __name__ == "__main__":
         main()
     finally:
         for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup", NAME + "-keys",
-                     NAME + "-site"):
+                     NAME + "-site", NAME + "-bypass"):
             if FAILED:
                 print(subprocess.run(["docker", "logs", "--tail", "40", name], text=True,
                                      capture_output=True).stdout)

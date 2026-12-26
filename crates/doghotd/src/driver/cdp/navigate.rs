@@ -14,7 +14,8 @@ pub(super) async fn navigate_and_wait(
 ) -> Result<u64, String> {
     let t0 = Instant::now();
     let mut events = cdp.events();
-    let _ = cdp.call(Some(session), "Page.enable", json!({})).await;
+    let enable = cdp.call(Some(session), "Page.enable", json!({}));
+    let _ = timeout(Duration::from_secs(2), enable).await;
     let limit = if timeout_ms == 0 { 15_000 } else { timeout_ms }.clamp(500, 30_000);
     let reply = timeout(
         Duration::from_millis(limit),
@@ -23,7 +24,10 @@ pub(super) async fn navigate_and_wait(
     .await
     .map_err(|_| match crate::driver::dialog::open(session) {
         Some(dialog) => dialog.note(),
-        None => format!("navigate timed out after {limit} ms for {url}"),
+        None => format!(
+            "navigate timed out after {limit} ms for {url}; if the page in this tab is stuck, \
+             open it with doghot.tabs.new(url)"
+        ),
     })?
     .map_err(|e| e.to_string())?;
     // Downloads report ERR_ABORTED and are not failures.

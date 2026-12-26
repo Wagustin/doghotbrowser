@@ -147,7 +147,9 @@ impl Driver for CdpDriver {
     }
 
     async fn enable_events(&self, session: &str) {
-        let _ = self.run(Some(session), "Page.enable", json!({})).await;
+        // A page stuck in a loop never answers this.
+        let enable = self.run(Some(session), "Page.enable", json!({}));
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), enable).await;
     }
 
     async fn navigate(
@@ -228,6 +230,9 @@ impl Driver for CdpDriver {
         focus::focus(&self.0, session).await
     }
 
+    async fn access_keys(&self, session: &str, key: char) -> Result<String, String> {
+        focus::access_keys(&self.0, session, key).await
+    }
     async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {
         focus::key_target(&self.0, session, press).await
     }

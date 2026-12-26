@@ -207,7 +207,38 @@ pub(super) async fn names_under(
             .iter()
             .find(|other| other["nodeId"].is_string() && other["nodeId"] == node["parentId"]);
     }
+    // A label under the pointer presses its control, which is elsewhere.
+    for id in labelled(cdp, session).await.ok_or(unknown)? {
+        let node = Node { key: "nodeId", id };
+        names.push(accessible_name(cdp, session, node).await);
+    }
     Ok(join_names(names))
+}
+
+/// The controls of the labels under the pointer.
+async fn labelled(cdp: &CdpClient, session: &str) -> Option<Vec<i64>> {
+    let call = |method: &'static str, params: Value| async move {
+        cdp.call(Some(session), method, params).await.ok()
+    };
+    let document = call("DOM.getDocument", json!({"depth": 0})).await?;
+    let root = &document["root"]["nodeId"];
+    let query = |selector: String| async move {
+        let params = json!({"nodeId": root, "selector": selector});
+        let found = call("DOM.querySelectorAll", params).await?;
+        let ids = found["nodeIds"].as_array()?;
+        Some(ids.iter().filter_map(Value::as_i64).collect::<Vec<_>>())
+    };
+    let mut controls = query("label:hover :is(button,input,select,textarea)".into()).await?;
+    for label in query("label:hover[for]".into()).await? {
+        let described = call("DOM.describeNode", json!({"nodeId": label})).await?;
+        let attributes = described["node"]["attributes"].as_array()?;
+        let target = attributes.chunks(2).find(|pair| pair[0] == "for");
+        if let Some(id) = target.and_then(|pair| pair.get(1)?.as_str()) {
+            let id = id.replace('\\', "\\\\").replace('"', "\\\"");
+            controls.extend(query(format!("[id=\"{id}\"]")).await?);
+        }
+    }
+    Some(controls)
 }
 
 /// Without blanks and repetitions.

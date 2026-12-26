@@ -10,6 +10,8 @@ const SUBMITS: &str =
     "form:focus-within :is(button:not([type=button i],[type=reset i]),input[type=submit i],input[type=image i]),\
      :is(button,input[type=submit i],input[type=image i])[form]";
 
+const BUTTONS: &str = "button,[role=button],input[type=button i],input[type=submit i]";
+
 async fn call(
     cdp: &CdpClient,
     session: &str,
@@ -80,6 +82,43 @@ async fn focused(cdp: &CdpClient, session: &str) -> Result<Option<(Value, i64)>,
     Ok(found)
 }
 
+/// The names of what has this access key, in shadow trees and frames too.
+pub(super) async fn access_keys(
+    cdp: &CdpClient,
+    session: &str,
+    key: char,
+) -> Result<String, String> {
+    let params = json!({"depth": -1, "pierce": true});
+    let document = call(cdp, session, "DOM.getDocument", params).await?;
+    let mut nodes = vec![&document["root"]];
+    let mut names = Vec::new();
+    while let Some(node) = nodes.pop() {
+        for children in ["children", "shadowRoots"] {
+            nodes.extend(node[children].as_array().into_iter().flatten());
+        }
+        if node["contentDocument"].is_object() {
+            nodes.push(&node["contentDocument"]);
+        }
+        // A flat name/value list.
+        let attributes = node["attributes"].as_array().map(Vec::as_slice);
+        let has = attributes.unwrap_or_default().chunks(2).any(|pair| {
+            pair[0] == "accesskey"
+                && pair.get(1).and_then(Value::as_str).is_some_and(|keys| {
+                    keys.split_whitespace()
+                        .any(|k| k.to_lowercase() == key.to_lowercase().to_string())
+                })
+        });
+        if let Some(id) = node["backendNodeId"].as_i64().filter(|_| has) {
+            let element = Node {
+                key: "backendNodeId",
+                id,
+            };
+            names.push(accessible_name(cdp, session, element).await);
+        }
+    }
+    Ok(join_names(names))
+}
+
 /// The element with the keyboard. `None` when it is a frame.
 pub(super) async fn focus(cdp: &CdpClient, session: &str) -> Result<Option<Focus>, String> {
     let unseen = "what has the keyboard cannot be shown to a person; nothing was sent: \
@@ -128,12 +167,22 @@ pub(super) async fn key_target(
     let field = matches!(role, "textbox" | "searchbox" | "combobox" | "spinbutton");
     let mut properties = ax["properties"].as_array().into_iter().flatten();
     let lines = properties.any(|p| p["name"] == "multiline" && p["value"]["value"] == true);
-    if field && (press == Press::Space || lines) {
+    // Enter only types a line in some of these and sends in others.
+    if field && (press == Press::Space) {
         return Ok(None);
     }
     let mut names = vec![ax["name"]["value"].as_str().unwrap_or("").to_owned()];
     if press == Press::Enter && !matches!(role, "button" | "link") {
-        for id in query(cdp, session, &root, SUBMITS).await? {
+        let mut buttons = query(cdp, session, &root, SUBMITS).await?;
+        // Without a form, what sends is any button around.
+        if lines
+            && query(cdp, session, &root, "form:focus-within")
+                .await?
+                .is_empty()
+        {
+            buttons = query(cdp, session, &root, BUTTONS).await?;
+        }
+        for id in buttons {
             names.push(accessible_name(cdp, session, node(id)).await);
         }
     }
