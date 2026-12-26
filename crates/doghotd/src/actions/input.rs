@@ -660,11 +660,7 @@ pub(super) async fn type_checked(
                     sent += chunk.len();
                     let Some(next) = next else { break };
                     at = next;
-                    let node = crate::driver::Node {
-                        key: "backendNodeId",
-                        id: focus.node,
-                    };
-                    if !ctx.driver.is_focused(ctx.session, node).await {
+                    if !ctx.driver.is_focused(ctx.session, focus.element()).await {
                         pieces.push_front(&piece[at..]);
                         break;
                     }
@@ -705,7 +701,8 @@ pub(super) fn access_key(symbols: &[u32]) -> Option<char> {
     let alt = symbols.iter().any(|s| matches!(s, 0xffe9 | 0xffea));
     let typed = symbols.iter().filter(|s| (0x21..0x7f).contains(*s));
     typed
-        .last()
+        .copied()
+        .next_back()
         .and_then(|&s| char::from_u32(s))
         .filter(|_| alt)
 }

@@ -91,6 +91,16 @@ pub(crate) struct Hit {
     attributes: Vec<String>,
 }
 
+impl Focus {
+    /// The focused element, to ask later whether it still has the keyboard.
+    pub(crate) fn element(&self) -> Node {
+        Node {
+            key: "backendNodeId",
+            id: self.node,
+        }
+    }
+}
+
 impl Node {
     /// Tells one element of a document from another.
     pub fn id(self) -> i64 {
