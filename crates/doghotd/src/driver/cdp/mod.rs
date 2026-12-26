@@ -1,5 +1,5 @@
 //! Chromium over the DevTools protocol on a pipe.
-use super::{Attached, Driver, DriverHandle, Hit, Node, Picture, Press, Tab, TabList};
+use super::{Attached, Driver, DriverHandle, Focus, Hit, Node, Picture, Press, Tab, TabList};
 use doghot_cdp::{Allowlist, CdpClient};
 use doghot_proto::View;
 use serde_json::{json, Value};
@@ -218,6 +218,14 @@ impl Driver for CdpDriver {
         }
         let jpeg = capture::screenshot(&self.0, session).await.ok()?;
         Some(Picture { jpeg, marks })
+    }
+
+    fn can_defer(&self) -> bool {
+        true
+    }
+
+    async fn focused(&self, session: &str) -> Result<Option<Focus>, String> {
+        focus::focus(&self.0, session).await
     }
 
     async fn key_target(&self, session: &str, press: Press) -> Result<Option<String>, String> {

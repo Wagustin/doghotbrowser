@@ -10,6 +10,7 @@ impl Allowlist {
             "Browser.getWindowForTarget",
             "Browser.setDownloadBehavior",
             "DOM.describeNode",
+            "DOM.getBoxModel",
             "DOM.getDocument",
             "DOM.getNodeForLocation",
             "DOM.pushNodesByBackendIdsToFrontend",

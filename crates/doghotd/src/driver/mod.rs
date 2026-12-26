@@ -123,6 +123,16 @@ pub(crate) struct Picture {
     pub marks: Vec<(f64, f64)>,
 }
 
+/// The element that has the keyboard.
+pub(crate) struct Focus {
+    pub node: i64,
+    /// Its middle, on the screen.
+    pub point: (i32, i32),
+    pub label: String,
+    /// What it holds. Never shown or logged.
+    pub value: String,
+}
+
 /// `session` is the handle `connect` or `attach_tab` returned for a tab.
 #[async_trait::async_trait]
 pub(crate) trait Driver: Send + Sync {
@@ -205,6 +215,16 @@ pub(crate) trait Driver: Send + Sync {
     }
     async fn picture(&self, _session: &str, _points: &[(i32, i32)]) -> Option<Picture> {
         None
+    }
+    /// True when it can tell an element and a load from another well enough to
+    /// ask a person about one and act later.
+    fn can_defer(&self) -> bool {
+        false
+    }
+    /// What has the keyboard. `None` when it cannot be told apart from another,
+    /// and fails when there is nothing to show a person.
+    async fn focused(&self, _session: &str) -> Result<Option<Focus>, String> {
+        Ok(None)
     }
     /// The names of what the key would press right now: the focused element
     /// and, for Enter in a field, the buttons of its form. `None` when the key

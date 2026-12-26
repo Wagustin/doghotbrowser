@@ -11,6 +11,8 @@ pub(crate) type Point = (i32, i32);
 pub(crate) enum Aim {
     Element(u32),
     Point(i32, i32),
+    /// Whatever has the keyboard.
+    Focus,
 }
 
 /// What the agent asked for.
@@ -21,6 +23,8 @@ pub(crate) struct Gesture {
     pub count: u64,
     pub from: Aim,
     pub to: Option<Aim>,
+    /// What else was asked for: the key, the text or the credential.
+    pub what: String,
 }
 
 /// Where a drag ends.
@@ -49,6 +53,9 @@ pub(crate) struct Subject {
     pub drop: Option<Drop>,
     pub origin: String,
     pub names: String,
+    /// What the field with the keyboard held, so that a page that rewrites it
+    /// after the question is another question.
+    pub value: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,12 +180,14 @@ mod tests {
                 count: 1,
                 from: Aim::Element(4),
                 to: None,
+                what: String::new(),
             },
             point: (50, 25),
             node: 70,
             drop: None,
             origin: "https://shop.test".into(),
             names: "Pay".into(),
+            value: "10".into(),
         }
     }
 
@@ -235,7 +244,7 @@ mod tests {
 
     #[test]
     fn any_difference_voids_the_approval() {
-        let changes: [fn(&mut Subject); 10] = [
+        let changes: [fn(&mut Subject); 12] = [
             |s| s.tab = 2,
             |s| s.document = "load-2 https://shop.test/cart".into(),
             |s| s.document = "load-1 https://shop.test/cart#other".into(),
@@ -245,6 +254,8 @@ mod tests {
             |s| s.gesture.count = 2,
             |s| s.origin = "https://other.test".into(),
             |s| s.node = 71,
+            |s| s.value = "1000".into(),
+            |s| s.gesture.what = "password for 'other'".into(),
             |s| {
                 s.drop = Some(Drop {
                     point: (5, 5),

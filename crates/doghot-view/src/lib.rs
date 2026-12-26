@@ -98,6 +98,16 @@ pub fn screen_to_css(window: &Value, metrics: &Value, x: i32, y: i32) -> (i32, i
     (css(x - off_x), css(y - off_y))
 }
 
+/// The reverse of `screen_to_css`.
+pub fn css_to_screen(window: &Value, metrics: &Value, x: i32, y: i32) -> (i32, i32) {
+    let (off_x, off_y) = screen_origin(window, metrics);
+    let zoom = number(metrics, &["cssVisualViewport", "zoom"])
+        .unwrap_or(1.0)
+        .max(0.1);
+    let screen = |v: i32| (f64::from(v) * zoom).round() as i32;
+    (screen(x) + off_x, screen(y) + off_y)
+}
+
 fn screen_origin(window: &Value, metrics: &Value) -> (i32, i32) {
     let bounds = &window["bounds"];
     let (Some(left), Some(top), Some(height), Some(viewport_height)) = (

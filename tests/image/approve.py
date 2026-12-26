@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -21,6 +22,7 @@ NAME, PORT = "doghot-approve", 7600
 AGENT = "approve-test-agent-token-000000000"
 HUMAN = "approve-test-human-token-000000000"
 PIN = "owner-pin-4821"
+SECRET = "s3cret-Pass-9"
 HITS = Counter()
 FAILED = []
 PAGE = """<!doctype html><html lang=en><title>Shop</title>
@@ -55,6 +57,22 @@ setTimeout(()=>dest.replaceWith(dest.cloneNode(true)),8000);</script>""",
 <button onclick="open('http://framed:8000/hit/door','b','width=300,height=200')">Door</button>""",
     "/frame": """<!doctype html><title>Frame</title><iframe src="http://other:8000/inner" width=300 height=120></iframe>
 <button onmousedown="fetch('/hit/dragframe')">Grab</button>""",
+    # Enter in either field would press "Pay now".
+    "/keys": """<!doctype html><title>Keys</title>
+<form onsubmit="fetch('/hit/sent/'+encodeURIComponent(who.value));return false">
+<input id=who aria-label=Who> <input id=amount aria-label=Amount value=10> <button id=go>Pay now</button></form>
+<script>const then=(h,f)=>location.hash==h&&setTimeout(f,9000);
+then('#rename',()=>go.textContent='Pay everything');
+then('#edit',()=>who.value='Mallory');
+then('#focus',()=>amount.focus());</script>""",
+    "/login": """<!doctype html><title>Login</title><input aria-label=User>
+<input type=password aria-label=Password oninput="fetch('/hit/pw/'+this.value)">
+<input type=password aria-label=Other oninput="fetch('/hit/other/'+this.value)">""",
+    # A line break in the box only types; on the button, which has no name, it sends.
+    "/notes": """<!doctype html><title>Notes</title>
+<form onsubmit="fetch('/hit/noted');return false"><textarea aria-label=Note></textarea><button></button></form>""",
+    "/tall": """<!doctype html><title>Tall</title>
+<form onsubmit="return false"><textarea aria-label=Note style="height:3000px;width:600px"></textarea><button>Pay</button></form>""",
     "/inner": """<!doctype html><button style="width:200px;height:60px" onclick="fetch('/hit/framed')">Go</button>""",
 }
 
@@ -95,11 +113,11 @@ def pending(port=PORT):
     return json.loads(request("/approvals", port=port))
 
 
-def answer(path="/approve"):
-    asked = pending()
+def answer(path="/approve", port=PORT):
+    asked = pending(port)
     check("one question is waiting", len(asked) == 1, asked)
     if asked:
-        request(path, {"id": asked[0]["id"]})
+        request(path, {"id": asked[0]["id"]}, port=port)
 
 
 def check(what, ok, seen=""):
@@ -211,6 +229,242 @@ def edge():
     answer()
     seen = script(pay_it)
     check("and can be approved", clicks() == before + 1, (seen, HITS))
+
+
+KEYS = PORT + 4
+SEEN = []
+
+
+def run(code):
+    """A script in the keys container, keeping what the agent got to read."""
+    SEEN.append(script(code, KEYS))
+    return SEEN[-1]
+
+
+def vault():
+    """Two credentials for the page, one of them asking before every fill."""
+    entry = {"origins": ["http://site:8000"], "password": SECRET}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
+        json.dump({"credentials": [dict(entry, id="shop", require_approval=True),
+                                   dict(entry, id="bank", require_approval=True),
+                                   dict(entry, id="free")]}, file)
+    Path(file.name).chmod(0o644)
+    return ["-v", f"{file.name}:/vault.json:ro", "-e", "DOGHOT_VAULT_FILE=/vault.json"]
+
+
+def sent():
+    time.sleep(1)
+    return {key: n for key, n in HITS.items() if key.startswith("sent/")}
+
+
+def form(fragment=""):
+    """The form, freshly loaded, with the keyboard in its first field."""
+    for key in [k for k in HITS if k.startswith("sent/")]:
+        del HITS[key]
+    run("return doghot.navigate('about:blank');")
+    run(f"return doghot.navigate('http://site:8000/keys{fragment}');")
+    loaded = time.monotonic()
+    run("return doghot.click({role: 'textbox', name: 'Who'});")
+    return loaded
+
+
+def asks(what, code):
+    before = sent()
+    seen = run(code)
+    check(what, "approval_needed" in seen and sent() == before, (seen, before, sent()))
+    return seen
+
+
+ENTER = "return doghot.key('Return');"
+
+
+def approve_enter(fragment=""):
+    loaded = form(fragment)
+    asks("Enter asks", ENTER)
+    answer(port=KEYS)
+    return loaded
+
+
+def keys():
+    start(NAME + "-keys", KEYS, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999",
+          "-e", f"DOGHOT_VIEWER_PIN={PIN}", *vault())
+
+    form()
+    asks("Enter that would pay asks", ENTER)
+    detail = pending(KEYS)[0]["detail"]
+    check("the question says the key and the button",
+          detail.startswith("Press Return on") and "Pay now" in detail, detail)
+    ids = [a["id"] for a in pending(KEYS)]
+    asks("repeating Enter unanswered presses nothing", ENTER)
+    check("and is the same question", [a["id"] for a in pending(KEYS)] == ids, pending(KEYS))
+    answer(port=KEYS)
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        both = list(pool.map(run, [ENTER, ENTER]))
+    check("two repeats press once", sum(sent().values()) == 1, (both, sent()))
+
+    form()
+    asks("Enter asks again", ENTER)
+    answer("/deny", KEYS)
+    seen = run(ENTER)
+    check("a rejected key is not pressed", "rejected_by_human" in seen and not sent(), seen)
+
+    approve_enter()
+    run("return doghot.click({role: 'textbox', name: 'Amount'});")
+    asks("Enter in another field is another question", ENTER)
+
+    approve_enter()
+    run("return doghot.fill({role: 'textbox', name: 'Amount'}, '10000');")
+    run("return doghot.click({role: 'textbox', name: 'Who'});")
+    asks("a field edited after the approval voids it", ENTER)
+
+    approve_enter()
+    run("return doghot.navigate('http://site:8000/keys');")
+    run("return doghot.click({role: 'textbox', name: 'Who'});")
+    asks("a reload voids the key approval", ENTER)
+
+    for fragment, what in (("#rename", "a renamed submit button"),
+                           ("#edit", "a value the page rewrote"),
+                           ("#focus", "a focus the page moved")):
+        loaded = approve_enter(fragment)
+        time.sleep(max(0, loaded + 10 - time.monotonic()))
+        asks(f"{what} voids the approval", ENTER)
+
+    # A line break half way: what is typed stays, once.
+    form()
+    seen = asks("a line break asks before it is sent", r"return doghot.type('Bob\n');")
+    check("saying how much was typed", "first 3 characters" in seen, seen)
+    answer(port=KEYS)
+    run(r"return doghot.type('\n');")
+    check("the rest is sent, nothing twice", sent() == {"sent/Bob": 1}, sent())
+    asks("and only once", r"return doghot.type('\n');")
+
+    form()
+    seen = asks("fill with a line break asks",
+                r"return doghot.fill({role: 'textbox', name: 'Who'}, 'Eve\n');")
+    check("and says to go on with type", "doghot.type" in seen, seen)
+    answer(port=KEYS)
+    run(r"return doghot.type('\n');")
+    check("fill then type sends once", sent() == {"sent/Eve": 1}, sent())
+
+    form()
+    seen = run("doghot.fill({role: 'textbox', name: 'Amount'}, '');"
+               "return 'VALUE[' + doghot.find({role: 'textbox', name: 'Amount'}).value + ']';")
+    check("filling nothing still clears", "VALUE[" in seen and "VALUE[10]" not in seen, seen)
+
+    # Space presses a focused button: asked before anything is typed.
+    form()
+    run("doghot.click({role: 'textbox', name: 'Amount'}); return doghot.key('Tab');")
+    asks("a space on the button asks", "return doghot.type(' x');")
+    answer("/deny", KEYS)
+    asks_nothing = run("return doghot.key('space');")
+    check("the space key is another question", "approval_needed" in asks_nothing and not sent(),
+          asks_nothing)
+
+
+def presses():
+    """On a guarded site: one approval never presses twice, and nothing waits."""
+    name, port = NAME + "-site", PORT + 5
+    start(name, port, "-e", "DOGHOT_VIEWER_URL=http://127.0.0.1:7999", "-e", f"DOGHOT_VIEWER_PIN={PIN}",
+          "-e", "DOGHOT_GUARD_ACTIONS=", "-e", "DOGHOT_GUARD_DOMAINS=site")
+
+    def on_box(code, at="{role: 'textbox', name: 'Note'}"):
+        """With the approval a click on this site needs."""
+        click = f"return doghot.click({at});"
+        script(click, port)
+        answer(port=port)
+        script(click, port)
+        return script(code, port)
+
+    script("return doghot.navigate('http://site:8000/notes');", port)
+    twice = r"return doghot.type('\n\t\n');"
+    seen = on_box(twice)
+    check("a line break on a guarded site asks", "approval_needed" in seen, seen)
+    answer(port=port)
+    seen = script(twice, port)
+    time.sleep(1)
+    check("its approval does not send the form",
+          "approval_needed" in seen and HITS["noted"] == 0, (seen, HITS))
+
+    script("return doghot.navigate('about:blank');", port)
+    script("return doghot.navigate('http://site:8000/notes');", port)
+    spaced = r"return doghot.type('a b\t c');"
+    seen = on_box(spaced)
+    check("text with spaces on a guarded site asks", "approval_needed" in seen, seen)
+    answer(port=port)
+    seen = script(spaced, port)
+    time.sleep(1)
+    check("its approval does not press the button after a tab",
+          "approval_needed" in seen and HITS["noted"] == 0, (seen, HITS))
+
+    script("return doghot.navigate('about:blank');", port)
+    script("return doghot.navigate('http://site:8000/notes');", port)
+    began = time.monotonic()
+    seen = script("return doghot.key('space');", port)
+    check("with nothing focused a key fails at once",
+          "scroll it into view" in seen and time.monotonic() - began < 20, seen)
+
+    script("return doghot.navigate('http://site:8000/tall');", port)
+    seen = on_box(r"return doghot.type('\n');", "'100,400'")
+    check("a field taller than the screen is asked about", "approval_needed" in seen, seen)
+
+
+def fill(credential="shop", field="Password"):
+    return (f"const e = doghot.find({{role: 'textbox', name: '{field}'}});"
+            f"return doghot.secrets.fill('{credential}', 'password', '#' + e.id);")
+
+
+def typed():
+    time.sleep(1)
+    return HITS[f"pw/{SECRET}"] + HITS[f"other/{SECRET}"]
+
+
+def login():
+    for key in [k for k in HITS if k.startswith(("pw/", "other/"))]:
+        del HITS[key]
+    run("return doghot.navigate('about:blank');")
+    run("return doghot.navigate('http://site:8000/login');")
+
+
+def held_fill(what, code):
+    before = typed()
+    seen = run(code)
+    check(what, "approval_needed" in seen and typed() == before, (seen, HITS))
+
+
+def passwords():
+    login()
+    held_fill("a fill that needs approval asks", fill())
+    asked = pending(KEYS)
+    check("the question names the credential, not its value",
+          asked[0]["detail"].startswith("Fill password for 'shop' on")
+          and SECRET not in json.dumps(asked), asked)
+    answer(port=KEYS)
+    seen = run(fill())
+    check("one approval clicks and fills", "filled" in seen and typed() == 1, (seen, HITS))
+
+    login()
+    held_fill("the approval fills once", fill())
+    answer(port=KEYS)
+    held_fill("another credential is another question", fill("bank"))
+    answer(port=KEYS)
+    held_fill("another field is another question", fill("bank", "Other"))
+    answer(port=KEYS)
+    run("return doghot.click({role: 'textbox', name: 'User'});")
+    held_fill("doing something else voids it", fill("bank", "Other"))
+    answer(port=KEYS)
+    login()
+    held_fill("a reload voids the fill", fill("bank", "Other"))
+    answer("/deny", KEYS)
+    seen = run(fill("bank", "Other"))
+    check("a rejected fill is not done", "rejected_by_human" in seen and typed() == 0, seen)
+
+    seen = run(fill("free"))
+    check("a credential that asks nothing fills at once", "filled" in seen and typed() == 1, seen)
+
+    logs = subprocess.run(["docker", "logs", NAME + "-keys"], text=True, capture_output=True)
+    trail = request("/audit", port=KEYS)
+    check("the secret is in no answer, log or audit",
+          not any(SECRET in text for text in [*SEEN, trail, logs.stdout, logs.stderr]))
 
 
 def remote_only_domains():
@@ -460,6 +714,9 @@ def main():
     seen = script(pay())
     check("the approved click is done on the repeat", clicks() == 2, (seen, HITS))
 
+    keys()
+    passwords()
+    presses()
     rows()
     from_the_link()
     edge()
@@ -467,11 +724,43 @@ def main():
     popup_to_the_viewer()
 
     # Nobody can answer from afar: it waits, as before.
-    start(NAME + "-local", PORT + 1, "-e", "DOGHOT_APPROVAL_TTL_SECS=5")
+    start(NAME + "-local", PORT + 1, "-e", "DOGHOT_APPROVAL_TTL_SECS=5", *vault())
     open_page(PORT + 1)
     before = clicks()
     seen = script(pay(), PORT + 1)
     check("without a remote viewer it waits and gives up", "approval_timed_out" in seen and clicks() == before, seen)
+    local = PORT + 1
+
+    def approved_once(code):
+        """One yes while the action waits; a second question is left to expire."""
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            action = pool.submit(script, code, local)
+            for _ in range(100):
+                if pending(local) or action.done():
+                    break
+                time.sleep(0.1)
+            answer(port=local)
+            return action.result()
+
+    for text, what in ((r"Bob\n", "one approval types and sends, as before"),
+                       (r"\n\n", "one approval never sends twice")):
+        for key in [k for k in HITS if k.startswith("sent/")]:
+            del HITS[key]
+        script("return doghot.navigate('about:blank');", local)
+        script("return doghot.navigate('http://site:8000/keys');", local)
+        script("return doghot.click({role: 'textbox', name: 'Who'});", local)
+        seen = approved_once(f"return doghot.type('{text}');")
+        check(what, sum(sent().values()) == 1, (seen, sent()))
+    script("return doghot.navigate('about:blank');", local)
+    script("return doghot.navigate('http://site:8000/keys');", local)
+    script("return doghot.click({role: 'textbox', name: 'Who'});", local)
+    before = sent()
+    seen = script(ENTER, local)
+    check("so does a key", "approval_timed_out" in seen and sent() == before, seen)
+    script("return doghot.navigate('http://site:8000/login');", local)
+    before = typed()
+    seen = script(fill(), local)
+    check("and a fill", "approval_timed_out" in seen and typed() == before, seen)
 
 
 if __name__ == "__main__":
@@ -480,7 +769,8 @@ if __name__ == "__main__":
     try:
         main()
     finally:
-        for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup"):
+        for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup", NAME + "-keys",
+                     NAME + "-site"):
             if FAILED:
                 print(subprocess.run(["docker", "logs", "--tail", "40", name], text=True,
                                      capture_output=True).stdout)

@@ -4,7 +4,7 @@ use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 use std::path::Path;
 
-const FRAMES: [&str; 5] = ["iframe", "frame", "fencedframe", "object", "embed"];
+pub(super) const FRAMES: [&str; 5] = ["iframe", "frame", "fencedframe", "object", "embed"];
 
 /// Window bounds and layout metrics, which place the page on the screen.
 async fn geometry(cdp: &CdpClient, session: &str) -> Option<(Value, Value)> {
@@ -38,6 +38,32 @@ pub(super) async fn place(cdp: &CdpClient, session: &str, x: i32, y: i32) -> Opt
         f64::from(cx) / size("clientWidth")?,
         f64::from(cy) / size("clientHeight")?,
     ))
+}
+
+/// The screen point in the middle of the part of an element that is in sight.
+pub(super) async fn center(cdp: &CdpClient, session: &str, backend: i64) -> Option<(i32, i32)> {
+    let params = json!({"backendNodeId": backend});
+    let found = cdp
+        .call(Some(session), "DOM.getBoxModel", params)
+        .await
+        .ok()?;
+    // The outer box: the inner one of an empty button has no width.
+    let quad = found["model"]["border"].as_array()?;
+    let (window, metrics) = geometry(cdp, session).await?;
+    // The quad is x and y in turn.
+    let middle = |first: usize, side: &str| {
+        let corners = quad.iter().skip(first).step_by(2);
+        let (low, high) = corners
+            .filter_map(Value::as_f64)
+            .fold((f64::MAX, f64::MIN), |(low, high), at| {
+                (low.min(at), high.max(at))
+            });
+        let size = metrics["cssVisualViewport"][side].as_f64()?;
+        let (low, high) = (low.max(0.0), high.min(size));
+        (high > low).then_some(((low + high) / 2.0) as i32)
+    };
+    let (cx, cy) = (middle(0, "clientWidth")?, middle(1, "clientHeight")?);
+    Some(doghot_view::css_to_screen(&window, &metrics, cx, cy))
 }
 
 /// DOM.getNodeForLocation takes CSS pixels of the whole document, not of the

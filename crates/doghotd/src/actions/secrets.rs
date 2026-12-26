@@ -1,3 +1,4 @@
+use crate::guard::permit::Gesture;
 use crate::vault::{canonical_origin, origin_allowed, valid_fill_origins};
 use serde_json::Value;
 
@@ -36,7 +37,33 @@ pub(super) async fn handle_secrets(
                     "origin mismatch for credential '{id}'; refusing to fill"
                 ));
             }
-            if meta.require_approval {
+            // Asked from afar, one question covers the click and the filling.
+            let mut asked = None;
+            if super::input::remote(ctx) {
+                let gesture = Gesture {
+                    action: "secrets.fill",
+                    button: 1,
+                    count: 1,
+                    from: super::input::named(target, None, ctx.cache).await?.0,
+                    to: None,
+                    what: format!("{field} for '{id}'"),
+                };
+                let tab = ctx.browser.read().await.tab_mark;
+                guard.approvals.keep_only(tab, &gesture);
+                let (mut x, mut y, w, label) =
+                    super::input::resolve_target(target, driver, ctx.session, ctx.cache).await?;
+                if let Some((point, _)) = guard.approvals.asked_points(tab, &gesture) {
+                    if super::input::named(target, Some(point), ctx.cache).await?.1 {
+                        (x, y) = point;
+                    }
+                }
+                if driver.document(ctx.session, x, y).await?.is_some() {
+                    asked = Some(((x, y, w, label), (gesture, None)));
+                }
+            }
+            let (found, later) = asked.unzip();
+            let must_ask = meta.require_approval && later.is_some();
+            if meta.require_approval && later.is_none() {
                 let origin = canonical_origin(&current_url).unwrap_or_else(|| "unknown".into());
                 guard
                     .approvals
@@ -49,23 +76,36 @@ pub(super) async fn handle_secrets(
             }
             // Bind the secret to the element the agent named: click it, then check that what is
             // under the pointer is a fillable input of the right kind before any key is sent.
-            let (x, y, w, label) =
-                super::input::resolve_target(target, driver, ctx.session, ctx.cache).await?;
+            let (x, y, w, label) = match found {
+                Some(found) => found,
+                // Read after any wait, when the page is what it will be.
+                None => {
+                    super::input::resolve_target(target, driver, ctx.session, ctx.cache).await?
+                }
+            };
             let raw = super::target::parse_xy(target)?.is_some();
             if (raw || driver.needs_point_check()) && driver.above_page(ctx.session, x, y).await {
                 return Err("credential target cannot be verified".into());
             }
             // This click is checked and approved like any other.
+            let (_, approved) = super::input::aim(ctx, &label, (x, y), w, later, must_ask).await?;
             ctx.guard.approvals.void();
-            super::input::aim(ctx, &label, (x, y), w, None).await?;
             let hold = std::time::Duration::from_millis(ctx.pace.click_hold_ms());
             display.button(1, true);
             tokio::time::sleep(hold).await;
             display.button(1, false);
             tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-            check_target(ctx, x, y, field)
+            let node = check_target(ctx, x, y, field)
                 .await
                 .map_err(|e| guard.scrub.scrub(&e))?;
+            // Approved from afar: the same field of the same load, or nothing.
+            if let Some((Some(load), approved)) = &approved {
+                if driver.document(ctx.session, x, y).await?.as_ref() != Some(load)
+                    || *approved != Some(node)
+                {
+                    return Err("the page changed after the click; nothing was filled".into());
+                }
+            }
             if !origin_allowed(&active_tab_url(ctx).await?, &meta.origins) {
                 return Err("origin changed while filling".into());
             }
@@ -110,7 +150,7 @@ async fn check_target(
     x: i32,
     y: i32,
     field: &str,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let err = || "credential target cannot be verified".to_owned();
     let (driver, session) = (ctx.driver, ctx.session);
     let hit = driver.hit(session, x, y).await.ok_or_else(err)?;
@@ -136,7 +176,7 @@ async fn check_target(
         kind != "password" && (tag == "textarea" || TEXT_KINDS.contains(&kind.as_str()))
     };
     if fits {
-        Ok(())
+        Ok(hit.node.id())
     } else {
         Err(err())
     }

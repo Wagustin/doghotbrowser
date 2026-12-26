@@ -158,7 +158,8 @@ impl ApprovalGate {
 
     /// Ok when a person has already approved exactly this. Otherwise the
     /// question stands and the action must not be done. Never waits.
-    pub(crate) fn ask(&self, subject: &Subject, shown: Shown) -> Result<(), String> {
+    /// `again` tells the agent what to call once it has the answer.
+    pub(crate) fn ask(&self, subject: &Subject, shown: Shown, again: &str) -> Result<(), String> {
         let mut permit = self.permit();
         let (state, asked) = permit.0.ask(subject, Instant::now(), random_id)?;
         let id = asked.id.clone();
@@ -175,11 +176,11 @@ impl ApprovalGate {
         match state {
             State::Approved => Ok(()),
             State::Rejected => Err("rejected_by_human".into()),
-            State::Pending => Err("approval_needed: nothing was done. Call \
-                 doghot.handoff(what you are about to do), send the person its url and code, \
-                 end your turn, and after they answer repeat exactly the same action on the \
-                 same tab. They have 10 minutes from now; an approval works once."
-                .into()),
+            State::Pending => Err(format!(
+                "approval_needed: it was not done. Call doghot.handoff(what you are about to \
+                 do), send the person its url and code, end your turn, and after they answer \
+                 {again}, on the same tab. They have 10 minutes from now; an approval works once."
+            )),
         }
     }
 

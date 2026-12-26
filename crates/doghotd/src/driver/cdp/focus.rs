@@ -1,6 +1,6 @@
 //! What Enter or Space would press.
-use super::dom::{accessible_name, ax_node, join_names};
-use crate::driver::{Node, Press};
+use super::dom::{accessible_name, ax_node, center, join_names, FRAMES};
+use crate::driver::{Focus, Node, Press};
 use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 
@@ -78,6 +78,38 @@ async fn focused(cdp: &CdpClient, session: &str) -> Result<Option<(Value, i64)>,
         );
     }
     Ok(found)
+}
+
+/// The element with the keyboard. `None` when it is a frame.
+pub(super) async fn focus(cdp: &CdpClient, session: &str) -> Result<Option<Focus>, String> {
+    let unseen = "what has the keyboard cannot be shown to a person; nothing was sent: \
+                  click a field or scroll it into view and try again";
+    let Some((_, id)) = focused(cdp, session).await? else {
+        return Err(unseen.into());
+    };
+    let described = call(cdp, session, "DOM.describeNode", json!({"nodeId": id})).await?;
+    let node = &described["node"];
+    let tag = node["nodeName"]
+        .as_str()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let backend = node["backendNodeId"].as_i64().ok_or(unseen)?;
+    if FRAMES.contains(&tag.as_str()) {
+        return Ok(None);
+    }
+    let point = center(cdp, session, backend).await.ok_or(unseen)?;
+    let element = Node {
+        key: "backendNodeId",
+        id: backend,
+    };
+    let ax = ax_node(cdp, session, element).await.ok_or(unseen)?;
+    let name = ax["name"]["value"].as_str().unwrap_or("");
+    Ok(Some(Focus {
+        node: backend,
+        point,
+        label: format!("{tag} {name:?}"),
+        value: ax["value"]["value"].to_string(),
+    }))
 }
 
 pub(super) async fn key_target(

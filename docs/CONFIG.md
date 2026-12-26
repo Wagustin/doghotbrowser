@@ -202,8 +202,15 @@ Once a person approves, the agent repeats the same action. The approval lasts 10
 minutes from the question, works once, is lost if the agent types, scrolls, navigates
 or clicks anything else in between, and is for that tab, that load of the page and its full
 address, that button, click count, element, point and what is under it, and the
-same for where a drag ends; anything else is a new question. Keys, text, secret
-fills and clicks inside a frame of another site still wait.
+same for where a drag ends; anything else is a new question.
+
+The same goes for keys, typed text and secret fills that need approval. A key or
+a line break is tied to the focused element, what it holds and what it would
+press. Text stops right before the key that needs approval and says what is left
+to type, so nothing is typed twice. One approval covers the click and the fill
+of one credential in one field; the person sees its id and the site, never the
+value. Clicks and keys inside a frame of another site, and other drivers, still
+wait.
 
 It cannot tell apart a list that reuses its elements for other rows, or see an
 amount that changes next to an unchanged button.

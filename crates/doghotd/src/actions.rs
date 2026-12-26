@@ -1,4 +1,5 @@
 use crate::driver::{dialog::open as open_dialog, DriverHandle, Hit, Node};
+use crate::guard::permit::{Aim, Gesture};
 use doghot_human::Pace;
 use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
@@ -163,11 +164,10 @@ pub(crate) async fn run_single(
     ) {
         driver.ready(session).await?;
     }
-    // Clicks and drags void it themselves, unless they are the one asked about.
-    if matches!(
-        name,
-        "type" | "key" | "dialog" | "navigate" | "tabs" | "scroll"
-    ) && !(name == "tabs" && args["operation"] == "list")
+    // Clicks, drags, keys, typing and fills void it themselves, unless they are
+    // the one asked about.
+    if matches!(name, "dialog" | "navigate" | "tabs" | "scroll")
+        && !(name == "tabs" && args["operation"] == "list")
     {
         ctx.guard.approvals.void();
     }
@@ -248,6 +248,23 @@ pub(crate) async fn run_single(
             if input::reaches_browser_ui(&symbols) {
                 return Err("blocked: browser UI shortcut; use navigate() or tabs".into());
             }
+            let later = input::remote(ctx).then(|| input::Later {
+                gesture: Gesture {
+                    action: "key",
+                    button: 0,
+                    count: 1,
+                    from: Aim::Focus,
+                    to: None,
+                    what: combo.to_owned(),
+                },
+                how: format!("Press {combo} on"),
+                again: "repeat exactly the same doghot.key call, with nothing else before it"
+                    .into(),
+            });
+            if let Some(later) = &later {
+                let tab = ctx.browser.read().await.tab_mark;
+                ctx.guard.approvals.keep_only(tab, &later.gesture);
+            }
             if input::combo_activates(&symbols) {
                 let press = input::press_of(&symbols);
                 let detail = if press == Some(crate::driver::Press::Enter) {
@@ -255,9 +272,19 @@ pub(crate) async fn run_single(
                 } else {
                     format!("key {combo}")
                 };
-                input::approve_activation(ctx, "key", &detail, press, &mut None).await?;
+                input::approve_activation(
+                    ctx,
+                    "key",
+                    &detail,
+                    press,
+                    &mut Default::default(),
+                    later,
+                )
+                .await?;
                 driver.check_keys().await?;
             }
+            // Whatever a person was asked about may not be there after this.
+            ctx.guard.approvals.void();
             let hold = Duration::from_millis(pace.key_hold_ms());
             for symbol in &symbols {
                 display.key(*symbol, true).map_err(|e| format!("{e:?}"))?;

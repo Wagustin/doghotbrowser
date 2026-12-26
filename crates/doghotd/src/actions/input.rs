@@ -31,7 +31,7 @@ pub(super) async fn resolve_target(
     lookup_element(&view, id).ok_or_else(|| "element not found in current view".into())
 }
 /// The target as the agent named it, and whether a point is still inside it.
-async fn named(
+pub(super) async fn named(
     target: &str,
     held: Option<(i32, i32)>,
     cache: &ViewCache,
@@ -116,6 +116,7 @@ pub(super) async fn click_or_drag(
     if name != "move" && guard.viewer.config().is_some() && guard.viewer.has_pin() {
         let drag = name == "drag";
         let asked = Gesture {
+            what: String::new(),
             action: if drag { "drag" } else { "click" },
             button: if drag { 1 } else { button },
             count: if drag { 1 } else { count },
@@ -156,7 +157,7 @@ pub(super) async fn click_or_drag(
         }
     }
     let deferred = gesture.map(|gesture| (gesture, drop_at.map(|(tx, ty, _)| (tx, ty))));
-    let (found, approved) = aim(ctx, &label, (x, y), target_w, deferred).await?;
+    let (found, approved) = aim(ctx, &label, (x, y), target_w, deferred, false).await?;
     if raw {
         let named = match &found {
             Some((_, names)) => Some(names.clone()).filter(|names| !names.is_empty()),
@@ -164,6 +165,8 @@ pub(super) async fn click_or_drag(
         };
         label = named.unwrap_or(label);
     }
+    // What a person was asked about may not be there after this.
+    guard.approvals.void();
     if let Some((tx, ty, tw)) = drop_at {
         let grab_ms = args["hold_ms"].as_u64().unwrap_or(45).min(1000);
         display.button(1, true);
@@ -238,18 +241,17 @@ async fn node_at(ctx: &super::ActionCtx<'_>, (x, y): (i32, i32)) -> Result<i64, 
 }
 /// What the person is asked: the thing pressed comes first, so that a long
 /// name elsewhere cannot push it out of sight.
-async fn describe(ctx: &super::ActionCtx<'_>, subject: &Subject, picture: bool) -> Shown {
+async fn describe(
+    ctx: &super::ActionCtx<'_>,
+    subject: &Subject,
+    how: &str,
+    pressed: Option<String>,
+    picture: bool,
+) -> Shown {
     let (driver, session, scrub) = (ctx.driver, ctx.session, &ctx.guard.scrub);
     let label = |(x, y): (i32, i32)| async move {
         let found = driver.label_at(session, x, y).await;
         found.unwrap_or_else(|| "an unnamed element".into())
-    };
-    let gesture = &subject.gesture;
-    let how = match (&subject.drop, gesture.button, gesture.count) {
-        (Some(_), _, _) => "Drag".into(),
-        (None, 3, _) => "Right click".into(),
-        (None, _, 1) => "Click".into(),
-        (None, _, count) => format!("Click {count} times"),
     };
     // Each part is cut on its own, so that none can push another out.
     let cut = |text: String, most: usize| {
@@ -259,7 +261,12 @@ async fn describe(ctx: &super::ActionCtx<'_>, subject: &Subject, picture: bool) 
             None => text,
         }
     };
-    let pressed = cut(label(subject.point).await, 80);
+    let how = cut(how.to_owned(), 60);
+    let pressed = match pressed {
+        Some(pressed) => pressed,
+        None => label(subject.point).await,
+    };
+    let pressed = cut(pressed, 80);
     let to = match &subject.drop {
         Some(to) => format!(" to {}", cut(label(to.point).await, 80)),
         None => String::new(),
@@ -280,6 +287,23 @@ async fn describe(ctx: &super::ActionCtx<'_>, subject: &Subject, picture: bool) 
             false => None,
         },
     }
+}
+/// How a click or a drag is called.
+fn headline(subject: &Subject) -> String {
+    let gesture = &subject.gesture;
+    match (&subject.drop, gesture.button, gesture.count) {
+        _ if gesture.action == "secrets.fill" => format!("Fill {} on", gesture.what),
+        (Some(_), _, _) => "Drag".into(),
+        (None, 3, _) => "Right click".into(),
+        (None, _, 1) => "Click".into(),
+        (None, _, count) => format!("Click {count} times"),
+    }
+}
+/// True when a person can be asked and answer after the action has returned.
+/// Without a PIN the agent could sign in with its own link and say yes.
+pub(super) fn remote(ctx: &super::ActionCtx<'_>) -> bool {
+    let viewer = &ctx.guard.viewer;
+    viewer.config().is_some() && viewer.has_pin() && ctx.driver.can_defer()
 }
 /// Whether both ends are what `subject` says they are.
 async fn still(ctx: &super::ActionCtx<'_>, subject: &Subject) -> Result<bool, String> {
@@ -309,6 +333,8 @@ async fn still(ctx: &super::ActionCtx<'_>, subject: &Subject) -> Result<bool, St
 /// With `deferred`, the gesture and where it ends, it never waits for that
 /// person: it fails until they have approved.
 ///
+/// `must_ask` asks even when no rule does.
+///
 /// When approval was needed it also returns the load of the document, if it
 /// was asked from afar, and the element that was approved.
 pub(super) async fn aim(
@@ -317,6 +343,7 @@ pub(super) async fn aim(
     (x, y): (i32, i32),
     target_w: f32,
     deferred: Option<(Gesture, Option<(i32, i32)>)>,
+    must_ask: bool,
 ) -> Result<(Option<(String, String)>, Option<Approved>), String> {
     let (driver, display, guard) = (ctx.driver, ctx.display, ctx.guard);
     let arrive = || async {
@@ -330,7 +357,7 @@ pub(super) async fn aim(
         Ok(())
     };
     arrive().await?;
-    if !guard.approvals.is_configured() {
+    if !guard.approvals.is_configured() && !must_ask {
         return Ok((None, None));
     }
     tokio::time::sleep(SETTLE).await;
@@ -338,7 +365,7 @@ pub(super) async fn aim(
     let detail = format!("{label} | {}", found.1);
     let mut permit = None;
     let mut approved = None;
-    if guard.approvals.needs_click_approval(&found.0, &detail) {
+    if must_ask || guard.approvals.needs_click_approval(&found.0, &detail) {
         // Both ends of a drag must be in documents that can be told apart.
         let loads = match &deferred {
             Some((_, drop_point)) => {
@@ -373,16 +400,21 @@ pub(super) async fn aim(
                 },
                 origin: found.0.clone(),
                 names: found.1.clone(),
+                value: String::new(),
             };
             // The same question keeps what was first shown for it.
             let new = guard.approvals.is_new(&subject);
-            let shown = describe(ctx, &subject, new).await;
+            let shown = describe(ctx, &subject, &headline(&subject), None, new).await;
             // Reading it took a while: ask only if it still is what was read.
             if new && !still(ctx, &subject).await? {
                 return Err("the page changed; nothing was clicked, try again".into());
             }
-            guard.approvals.ask(&subject, shown)?;
+            let again = "repeat exactly the same call, with nothing else before it";
+            guard.approvals.ask(&subject, shown, again)?;
             permit = Some(subject);
+        } else if must_ask {
+            // Its own question was to be this one: never put another in its place.
+            return Err("the page changed; nothing was clicked, try again".into());
         } else {
             // What is under the point can include a filled secret shown as text.
             let shown = guard.scrub.scrub(&detail);
@@ -478,41 +510,116 @@ pub(super) async fn scroll(
     format!("scrolled {dx},{dy} at ({px},{py})")
 }
 /// Types into the focused element. A line break submits forms like Enter and a
-/// space presses a focused button, so both may need approval.
+/// space presses a focused button, so both may need approval. Asked from afar,
+/// it stops before the key that needs it and says what is left to type.
 pub(super) async fn type_checked(
     ctx: &super::ActionCtx<'_>,
     args: &Value,
 ) -> Result<String, String> {
-    let (display, pace) = (ctx.display, ctx.pace);
+    let (display, pace, gate) = (ctx.display, ctx.pace, &ctx.guard.approvals);
     let text = args["text"].as_str().ok_or("text is required")?;
     let wpm = args["wpm"].as_u64().map(|w| w as u32);
+    let clear = args["clear"].as_bool().unwrap_or(false);
     let enter = Some(Press::Enter);
-    let mut approved = None;
-    if text.contains(['\n', '\r']) {
-        approve_activation(ctx, "type", "submit Enter", enter, &mut approved).await?;
+    let remote = remote(ctx) && gate.is_configured();
+    let gesture = |rest: &str, clear: bool| Gesture {
+        action: "type",
+        button: 0,
+        count: 1,
+        from: Aim::Focus,
+        to: None,
+        what: format!("{clear}:{rest}"),
+    };
+    let mut approved = Answers::default();
+    if remote {
+        // What a person would see and approve must be what gets sent.
+        if clear && text.starts_with(['\n', '\r']) {
+            return Err("clear the field and press Enter in two separate calls".into());
+        }
+        gate.keep_only(ctx.browser.read().await.tab_mark, &gesture(text, clear));
+    } else if text.contains(['\n', '\r']) {
+        if approve_activation(ctx, "type", "submit Enter", enter, &mut approved, None).await? {
+            approved.ahead = approved.given.last().cloned();
+        }
     } else if text.contains(' ') {
         let space = Some(Press::Space);
-        approve_activation(ctx, "type", "type with Space", space, &mut approved).await?;
+        if approve_activation(ctx, "type", "type with Space", space, &mut approved, None).await? {
+            approved.ahead = approved.given.last().cloned();
+        }
     }
     ctx.driver.check_keys().await?;
-    if args["clear"].as_bool().unwrap_or(false) {
+    if clear && !remote {
         clear_focused(display, pace).await?;
     }
-    let pieces = if ctx.guard.approvals.is_configured() {
+    let pieces = if gate.is_configured() {
         keystroke_pieces(text)
     } else {
         vec![text]
     };
-    let mut count = 0;
+    let (mut count, mut sent) = (0, 0);
+    if remote && clear && text.is_empty() {
+        gate.void();
+        clear_focused(display, pace).await?;
+    }
     for (index, piece) in pieces.into_iter().enumerate() {
+        let breaks = piece.starts_with(['\n', '\r']);
         // A tab moved the focus, or the page may have changed while typing.
-        if index > 0 && piece.starts_with(['\n', '\r']) {
-            approve_activation(ctx, "type", "submit Enter", enter, &mut approved).await?;
-        } else if index > 0 && piece.contains(' ') {
-            let space = Some(Press::Space);
-            approve_activation(ctx, "type", "type with Space", space, &mut approved).await?;
+        if (index > 0 || remote) && (breaks || piece.contains(' ')) {
+            let (detail, press, how) = if breaks {
+                ("submit Enter", enter, "Press Enter on".to_owned())
+            } else {
+                let how = format!("Type {piece:?} on");
+                ("type with Space", Some(Press::Space), how)
+            };
+            let how = match clear && index == 0 {
+                true => format!("Clear the field, then {how}"),
+                false => how,
+            };
+            let later = remote.then(|| {
+                let rest = &text[sent..];
+                let again = match index {
+                    0 if clear => "call doghot.type again with the same text and clear: true; \
+                                   a fill or a click before it drops the approval"
+                        .to_owned(),
+                    0 => "call doghot.type again with the same text; a fill or a click \
+                          before it drops the approval"
+                        .to_owned(),
+                    _ => format!(
+                        "call doghot.type with only what is left of your text after its \
+                         first {count} characters, {}, without clear; a fill or a click \
+                         before it drops the approval",
+                        Value::from(rest)
+                    ),
+                };
+                Later {
+                    gesture: gesture(rest, clear && index == 0),
+                    how,
+                    again,
+                }
+            });
+            approve_activation(ctx, "type", detail, press, &mut approved, later)
+                .await
+                .map_err(|error| match count {
+                    0 => error,
+                    _ => format!("{error} But the first {count} characters are already typed."),
+                })?;
+        }
+        // A first piece that presses is what was asked about before typing.
+        let presses_as_asked = match text.contains(['\n', '\r']) {
+            true => breaks,
+            false => piece.contains(' '),
+        };
+        if index == 0 && presses_as_asked {
+            approved.ahead = None;
+        }
+        if remote {
+            if clear && index == 0 {
+                clear_focused(display, pace).await?;
+            }
+            gate.void();
         }
         count += type_text(display, piece, pace, wpm).await?;
+        sent += piece.len();
     }
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
@@ -558,15 +665,71 @@ pub(super) fn press_of(symbols: &[u32]) -> Option<Press> {
     }
 }
 
+/// What a person has said yes to during one action.
+#[derive(Default)]
+pub(super) struct Answers {
+    /// Site and detail of each answer.
+    given: Vec<(String, String)>,
+    /// One asked before typing, for a press that has not been made yet.
+    ahead: Option<(String, String)>,
+}
+
+/// How to ask about a key from afar: what it would be spent on, what the
+/// person reads and what the agent is told to call again.
+pub(super) struct Later {
+    pub gesture: Gesture,
+    pub how: String,
+    pub again: String,
+}
+
+/// What a key would act on right now, with the name of the focused element.
+/// `None` when it is in a frame of another site, which cannot be told apart from
+/// something else later. Fails when there is nothing to show.
+async fn at_focus(
+    ctx: &super::ActionCtx<'_>,
+    gesture: &Gesture,
+    press: Option<Press>,
+) -> Result<Option<(Subject, String)>, String> {
+    let (driver, session) = (ctx.driver, ctx.session);
+    let Some(focus) = driver.focused(session).await? else {
+        return Ok(None);
+    };
+    let (x, y) = focus.point;
+    let Some(document) = driver.document(session, x, y).await? else {
+        return Ok(None);
+    };
+    let names = match press {
+        Some(press) => required(ctx, driver.key_target(session, press).await)?,
+        None => None,
+    };
+    let subject = Subject {
+        tab: ctx.browser.read().await.tab_mark,
+        document,
+        gesture: gesture.clone(),
+        point: focus.point,
+        node: focus.node,
+        drop: None,
+        origin: active_origin(driver, ctx.browser, ctx.guard).await?,
+        names: names.unwrap_or_default(),
+        value: focus.value,
+    };
+    Ok(Some((subject, focus.label)))
+}
+
 /// Asks a person when the site, the action or what the key would press now
-/// needs it, unless `approved` holds that same answer. False when the key only
+/// needs it. A key that only types goes on under an answer already given; one
+/// that presses something is asked, unless it is the press asked ahead. False when the key only
 /// types text in the focused field, or approvals are off.
+///
+/// With `later` it never waits: it fails until they have approved, and then
+/// spends the approval.
 pub(super) async fn approve_activation(
     ctx: &super::ActionCtx<'_>,
     action: &str,
     detail: &str,
     press: Option<Press>,
-    approved: &mut Option<(String, String)>,
+    approved: &mut Answers,
+    later: Option<Later>,
 ) -> Result<bool, String> {
     let gate = &ctx.guard.approvals;
     if !gate.is_configured() {
@@ -590,15 +753,40 @@ pub(super) async fn approve_activation(
         _ => detail.to_owned(),
     };
     let wanted = (found.0.clone(), detail);
-    if !gate.needs_click_approval(&wanted.0, &wanted.1) || approved.as_ref() == Some(&wanted) {
+    let answered = match acts {
+        true => approved.ahead.take_if(|ahead| *ahead == wanted).is_some(),
+        false => approved.given.contains(&wanted),
+    };
+    if !gate.needs_click_approval(&wanted.0, &wanted.1) || answered {
         return Ok(acts);
+    }
+    if let Some(later) = later {
+        if let Some((subject, label)) = at_focus(ctx, &later.gesture, press).await? {
+            // The same question keeps what was first shown for it.
+            let new = gate.is_new(&subject);
+            let shown = describe(ctx, &subject, &later.how, Some(label), new).await;
+            if new {
+                let now = at_focus(ctx, &later.gesture, press).await?;
+                if now.is_none_or(|(now, _)| now != subject) {
+                    return Err("the page changed; nothing was sent, try again".into());
+                }
+            }
+            gate.ask(&subject, shown, &later.again)?;
+            ctx.driver.check_keys().await?;
+            // Spent last, once nothing else can stop the key.
+            if !gate.spend(&subject) {
+                return Err("the approval ran out; nothing was sent".into());
+            }
+            approved.given.push(wanted);
+            return Ok(acts);
+        }
     }
     let shown = ctx.guard.scrub.scrub(&wanted.1);
     gate.request(action, &wanted.0, &shown).await?;
     if look().await? != found {
         return Err("page changed while approval was pending; nothing was sent".into());
     }
-    *approved = Some(wanted);
+    approved.given.push(wanted);
     Ok(acts)
 }
 
