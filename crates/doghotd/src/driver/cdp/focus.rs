@@ -180,9 +180,6 @@ pub(super) async fn key_target(
         .ok_or("what has the keyboard cannot be checked; nothing was sent")?;
     let role = ax["role"]["value"].as_str().unwrap_or("");
     let field = matches!(role, "textbox" | "searchbox" | "combobox" | "spinbutton");
-    let mut properties = ax["properties"].as_array().into_iter().flatten();
-    let lines = properties.any(|p| p["name"] == "multiline" && p["value"]["value"] == true);
-    // Enter only types a line in some of these and sends in others.
     if field && (press == Press::Space) {
         return Ok(None);
     }
