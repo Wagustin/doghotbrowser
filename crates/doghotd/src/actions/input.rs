@@ -387,7 +387,7 @@ pub(super) async fn aim(
             Some(_) => {
                 let from = driver.document(ctx.session, x, y).await?;
                 let to = match drop_point {
-                    Some((tx, ty)) => Some(driver.document(ctx.session, *tx, *ty).await?),
+                    Some((tx, ty)) => Some(driver.document(ctx.session, tx, ty).await?),
                     None => None,
                 };
                 match (from, to) {
