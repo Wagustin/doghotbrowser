@@ -703,7 +703,7 @@ pub(super) fn access_key(symbols: &[u32]) -> Option<char> {
     typed
         .copied()
         .next_back()
-        .and_then(|&s| char::from_u32(s))
+        .and_then(char::from_u32)
         .filter(|_| alt)
 }
 
