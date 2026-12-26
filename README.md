@@ -166,7 +166,7 @@ When a CAPTCHA, a verification code or a payment needs a human, or a guarded act
   <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link and a one time code, the person signs in with a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
 </p>
 
-Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once and is dropped if the page or the action changes. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
+Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
 
 ## Stability
 

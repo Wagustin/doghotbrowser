@@ -87,6 +87,13 @@ then('#focus',()=>amount.focus());</script>""",
 <p style="position:fixed;bottom:0"><button id=go onclick="fetch('/hit/label')">Pay now</button></p>""",
     "/jump": """<!doctype html><title>Jump</title><input aria-label=Code oninput="if(value.length==4)go.focus()">
 <button id=go onclick="fetch('/hit/jumped')">Pay</button>""",
+    "/plain": """<!doctype html><input aria-label=Say><button>Pay now</button>
+<script>document.querySelector('input').onkeydown=e=>{if(e.key=='Enter')fetch('/hit/plain')}</script>""",
+    "/rich": """<!doctype html><div contenteditable aria-label=Say style="height:60px;border:1px solid"></div><button>Pay now</button>
+<script>document.querySelector('div').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();fetch('/hit/rich')}}</script>""",
+    "/scripted": """<!doctype html><form onsubmit="return false"><textarea aria-label=Say></textarea><button type=button>Pay now</button></form>
+<script>document.querySelector('textarea').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();fetch('/hit/scripted')}}</script>""",
+    "/alias": """<!doctype html><button aria-label=Continue accesskey=q onclick="fetch('/hit/alias')">Pay now</button>""",
     "/inner": """<!doctype html><button style="width:200px;height:60px" onclick="fetch('/hit/framed')">Go</button>""",
 }
 
@@ -714,6 +721,23 @@ def bypasses():
 
     fresh("/label")
     untouched("the label of a guarded button asks", "label", script("return doghot.click('600,300');", port))
+
+    for path, box in (("/plain", "plain"), ("/rich", "rich"), ("/scripted", "scripted")):
+        fresh(path)
+        script("return doghot.click('#' + doghot.find({name: 'Say'}).id);", port)
+        untouched(f"Enter sends nowhere unasked: {box}", box, script("return doghot.key('Return');", port))
+
+    fresh("/alias")
+    untouched("a button that says Pay asks whatever it is called", "alias",
+              script("return doghot.click({role: 'button', name: 'Continue'});", port))
+    untouched("so does its access key", "alias", script("return doghot.key('alt+q');", port), "needs approval")
+
+    fresh("/chat")
+    script("return doghot.click({role: 'textbox', name: 'Message'});", port)
+    seen = script("return doghot.type('¿Qué tal?\\né ñandú 日本 🙂\\nfin');", port)
+    time.sleep(1)
+    check("a message of several lines is written without asking or sending",
+          "typed" in seen and "approval" not in seen and HITS["chat"] == 0, (seen, HITS))
 
     fresh("/jump")
     script("return doghot.click({role: 'textbox', name: 'Code'});", port)

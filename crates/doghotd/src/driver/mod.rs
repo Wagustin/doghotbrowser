@@ -236,6 +236,14 @@ pub(crate) trait Driver: Send + Sync {
     async fn focused(&self, _session: &str) -> Result<Option<Focus>, String> {
         Ok(None)
     }
+    /// True when the keyboard is in a field of several lines.
+    async fn multiline(&self, _session: &str) -> bool {
+        false
+    }
+    /// Breaks the line there without pressing any key.
+    async fn insert_newline(&self, _session: &str) -> Result<(), String> {
+        Err("this driver cannot break a line without Enter".into())
+    }
     /// The names of the elements that have this access key.
     async fn access_keys(&self, _session: &str, _key: char) -> Result<String, String> {
         Ok(String::new())

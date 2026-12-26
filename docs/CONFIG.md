@@ -219,7 +219,9 @@ value. Clicks and keys inside a frame of another site, and other drivers, still
 wait.
 
 It cannot tell apart a list that reuses its elements for other rows, or see an
-amount that changes next to an unchanged button.
+amount that changes next to an unchanged button: a total is not checked.
+Line breaks inside a text of several lines do not press Enter where that would
+need approval; a break at the end does.
 
 With approvals on, the mouse moves to the target first and what is under it
 is read again right before pressing; Enter, Space and typed line breaks read

@@ -167,6 +167,28 @@ pub(super) async fn accessible_name(cdp: &CdpClient, session: &str, node: Node) 
         .unwrap_or_default()
 }
 
+/// Roles whose text is their label, even when they are called something else.
+pub(super) const CONTROLS: [&str; 10] = [
+    "button",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "tab",
+    "checkbox",
+    "radio",
+    "switch",
+    "option",
+];
+
+/// What an element itself says, which a person sees. Empty when it cannot be read.
+pub(super) async fn said(cdp: &CdpClient, session: &str, node: Node) -> String {
+    let mut params = json!({"depth": -1});
+    params[node.key] = json!(node.id);
+    let described = cdp.call(Some(session), "DOM.describeNode", params).await;
+    described.map_or_else(|_| String::new(), |found| written(&found["node"]))
+}
+
 /// The names of the elements the page shows at the point and, read last, of the
 /// one that gets the click and those around it.
 pub(super) async fn names_under(
@@ -197,24 +219,34 @@ pub(super) async fn names_under(
         .map_err(|_| unknown)?;
     let nodes = tree["nodes"].as_array().ok_or(unknown)?;
     let mut next = nodes.first();
+    let mut control = None;
     for _ in 0..nodes.len() {
         // The name of a document is its title, which says nothing about a click.
         let Some(node) = next.filter(|node| node["role"]["value"] != "RootWebArea") else {
             break;
         };
         names.push(node["name"]["value"].as_str().unwrap_or("").to_owned());
+        let role = node["role"]["value"].as_str().unwrap_or("");
+        if control.is_none() && CONTROLS.contains(&role) {
+            control = node["backendDOMNodeId"].as_i64();
+        }
         next = nodes
             .iter()
             .find(|other| other["nodeId"].is_string() && other["nodeId"] == node["parentId"]);
+    }
+    if let Some(id) = control {
+        let node = Node {
+            key: "backendNodeId",
+            id,
+        };
+        names.push(said(cdp, session, node).await);
     }
     // A label under the pointer presses its control, which is elsewhere.
     for id in labelled(cdp, session).await.ok_or(unknown)? {
         let node = Node { key: "nodeId", id };
         names.push(accessible_name(cdp, session, node).await);
         // The label gives it its name: what it says itself is read too.
-        let params = json!({"nodeId": id, "depth": -1});
-        let described = cdp.call(Some(session), "DOM.describeNode", params).await;
-        names.push(written(&described.map_err(|_| unknown)?["node"]));
+        names.push(said(cdp, session, node).await);
     }
     Ok(join_names(names))
 }

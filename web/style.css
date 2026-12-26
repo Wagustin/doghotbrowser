@@ -44,7 +44,8 @@ body.remote main { grid-template-rows: minmax(0, 1fr); }
 #door-form input { text-align: center; letter-spacing: .12em; }
 #door input, #door button, #help-done { min-height: 44px; font-size: 16px; }
 #help-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #191f27; border-bottom: 1px solid #343b46; }
-#help-reason { flex: 1; min-width: 0; margin: 0; font-size: 14px; }
+#help-why { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#help-why p { margin: 0; font-size: 14px; }
 /* Invisible, but focusable so phones open their keyboard; 16px avoids iOS zoom. */
 #softkb { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 #ask { position: fixed; inset: 0; z-index: 15; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; width: min(100%, 640px); margin: 0 auto; padding: 20px; border: 0; background: #11151b; }

@@ -1,15 +1,16 @@
 //! What Enter or Space would press.
-use super::dom::{accessible_name, ax_node, center, join_names, FRAMES};
+use super::dom::{accessible_name, ax_node, center, join_names, said, CONTROLS, FRAMES};
 use crate::driver::{Focus, Node, Press};
 use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 
-/// The buttons that submit the form around the focus, and those placed outside
-/// of the form they submit.
+/// The buttons of the form around the focus, and those placed outside of the
+/// form they submit. Scripts often send from a plain button.
 const SUBMITS: &str =
-    "form:focus-within :is(button:not([type=button i],[type=reset i]),input[type=submit i],input[type=image i]),\
+    "form:focus-within :is(button:not([type=reset i]),input[type=submit i],input[type=image i],input[type=button i]),\
      :is(button,input[type=submit i],input[type=image i])[form]";
 
+/// Without a form, what sends is any button around.
 const BUTTONS: &str = "button,[role=button],input[type=button i],input[type=submit i]";
 
 async fn call(
@@ -82,6 +83,19 @@ async fn focused(cdp: &CdpClient, session: &str) -> Result<Option<(Value, i64)>,
     Ok(found)
 }
 
+/// True when the keyboard is in a field of several lines, rich ones included.
+pub(super) async fn multiline(cdp: &CdpClient, session: &str) -> bool {
+    let Ok(Some((_, id))) = focused(cdp, session).await else {
+        return false;
+    };
+    let ax = ax_node(cdp, session, Node { key: "nodeId", id }).await;
+    let properties = ax.as_ref().and_then(|ax| ax["properties"].as_array());
+    properties.into_iter().flatten().any(|p| {
+        (p["name"] == "multiline" && p["value"]["value"] == true)
+            || (p["name"] == "editable" && p["value"]["value"] == "richtext")
+    })
+}
+
 /// The names of what has this access key, in shadow trees and frames too.
 pub(super) async fn access_keys(
     cdp: &CdpClient,
@@ -114,6 +128,7 @@ pub(super) async fn access_keys(
                 id,
             };
             names.push(accessible_name(cdp, session, element).await);
+            names.push(said(cdp, session, element).await);
         }
     }
     Ok(join_names(names))
@@ -172,18 +187,26 @@ pub(super) async fn key_target(
         return Ok(None);
     }
     let mut names = vec![ax["name"]["value"].as_str().unwrap_or("").to_owned()];
+    // What a control says may not be what it is called.
+    if CONTROLS.contains(&role) {
+        names.push(said(cdp, session, node(id)).await);
+    }
     if press == Press::Enter && !matches!(role, "button" | "link") {
         let mut buttons = query(cdp, session, &root, SUBMITS).await?;
-        // Without a form, what sends is any button around.
-        if lines
-            && query(cdp, session, &root, "form:focus-within")
-                .await?
-                .is_empty()
-        {
-            buttons = query(cdp, session, &root, BUTTONS).await?;
+        let in_form = !query(cdp, session, &root, "form:focus-within")
+            .await?
+            .is_empty();
+        // A search box without a form only searches.
+        if !in_form && role != "searchbox" {
+            buttons.extend(query(cdp, session, &root, BUTTONS).await?);
         }
         for id in buttons {
-            names.push(accessible_name(cdp, session, node(id)).await);
+            let name = accessible_name(cdp, session, node(id)).await;
+            // A button with no name is usually one that is not shown.
+            if !name.is_empty() {
+                names.push(said(cdp, session, node(id)).await);
+            }
+            names.push(name);
         }
     }
     Ok(Some(join_names(names)))

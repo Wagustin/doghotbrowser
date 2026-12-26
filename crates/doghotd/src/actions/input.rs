@@ -268,10 +268,16 @@ async fn describe(
     };
     let pressed = cut(pressed, 80);
     let (to, onto) = match &subject.drop {
-        Some(to) => (
-            format!(" to {}", cut(label(to.point).await, 80)),
-            format!(" | onto {}", cut(to.names.clone(), 120)),
-        ),
+        Some(to) => {
+            let onto = match to.names.is_empty() {
+                true => "an unnamed element".to_owned(),
+                false => cut(to.names.clone(), 120),
+            };
+            (
+                format!(" to {}", cut(label(to.point).await, 80)),
+                format!(" | onto {onto}"),
+            )
+        }
         None => Default::default(),
     };
     let detail = format!(
@@ -593,6 +599,24 @@ pub(super) async fn type_checked(
     let mut index = 0;
     while let Some(mut piece) = pieces.pop_front() {
         let breaks = piece.starts_with(['\n', '\r']);
+        // Inside a text of several lines, where Enter would have to be approved,
+        // the line is broken without pressing it. The last one is still Enter.
+        if breaks && !pieces.is_empty() && soft_break(ctx).await? {
+            // "\r\n" is one break.
+            if !(piece == "\r" && pieces.front() == Some(&"\n")) {
+                if remote {
+                    if clear && index == 0 {
+                        clear_focused(display, pace).await?;
+                    }
+                    gate.void();
+                }
+                ctx.driver.insert_newline(ctx.session).await?;
+            }
+            count += 1;
+            sent += piece.len();
+            index += 1;
+            continue;
+        }
         // A tab moved the focus, or the page may have changed while typing.
         if (index > 0 || remote) && (breaks || piece.contains(' ')) {
             let (detail, press, how) = if breaks {
@@ -650,20 +674,18 @@ pub(super) async fn type_checked(
         }
         // A field can move the focus on by itself, and a space would then press
         // what got it: look before each one, and check again if it moved.
-        if gate.is_configured() && piece.len() > 1 && piece[1..].contains(' ') {
+        let chunks = space_chunks(piece);
+        if gate.is_configured() && chunks.len() > 1 {
             if let Some(focus) = ctx.driver.focused(ctx.session).await.ok().flatten() {
                 let mut at = 0;
-                loop {
-                    let next = piece[at + 1..].find(' ').map(|n| at + 1 + n);
-                    let chunk = &piece[at..next.unwrap_or(piece.len())];
-                    count += type_text(display, chunk, pace, wpm).await?;
-                    sent += chunk.len();
-                    let Some(next) = next else { break };
-                    at = next;
-                    if !ctx.driver.is_focused(ctx.session, focus.element()).await {
+                for (nth, chunk) in chunks.into_iter().enumerate() {
+                    if nth > 0 && !ctx.driver.is_focused(ctx.session, focus.element()).await {
                         pieces.push_front(&piece[at..]);
                         break;
                     }
+                    count += type_text(display, chunk, pace, wpm).await?;
+                    sent += chunk.len();
+                    at += chunk.len();
                 }
                 piece = "";
             }
@@ -674,6 +696,31 @@ pub(super) async fn type_checked(
     }
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
+}
+/// True when the keyboard is in a field of several lines and pressing Enter
+/// there would need a person.
+async fn soft_break(ctx: &super::ActionCtx<'_>) -> Result<bool, String> {
+    let gate = &ctx.guard.approvals;
+    if !gate.is_configured() || !ctx.driver.multiline(ctx.session).await {
+        return Ok(false);
+    }
+    let origin = active_origin(ctx.driver, ctx.browser, ctx.guard).await?;
+    let names = ctx.driver.key_target(ctx.session, Press::Enter).await;
+    Ok(match required(ctx, names)? {
+        Some(names) => gate.needs_click_approval(&origin, &format!("submit Enter | {names}")),
+        None => false,
+    })
+}
+/// The text cut before every space but a leading one.
+fn space_chunks(piece: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    for (at, _) in piece.match_indices(' ').filter(|(at, _)| *at > 0) {
+        chunks.push(&piece[start..at]);
+        start = at;
+    }
+    chunks.push(&piece[start..]);
+    chunks
 }
 /// Every line break is a piece of its own and every tab ends one, so that the
 /// focus is looked at again before anything that could press it.
@@ -854,7 +901,14 @@ pub(super) async fn approve_activation(
 
 #[cfg(test)]
 mod activation_tests {
-    use super::{combo_activates, keystroke_pieces};
+    use super::{combo_activates, keystroke_pieces, space_chunks};
+
+    #[test]
+    fn text_is_cut_before_spaces_on_whole_characters() {
+        assert_eq!(space_chunks("¿Qué tal?"), ["¿Qué", " tal?"]);
+        assert_eq!(space_chunks("é"), ["é"]);
+        assert_eq!(space_chunks(" ñ  日本 🙂"), [" ñ", " ", " 日本", " 🙂"]);
+    }
 
     #[test]
     fn every_line_break_starts_a_piece() {

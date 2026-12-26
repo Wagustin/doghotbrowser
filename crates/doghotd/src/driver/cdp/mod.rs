@@ -230,6 +230,15 @@ impl Driver for CdpDriver {
         focus::focus(&self.0, session).await
     }
 
+    async fn multiline(&self, session: &str) -> bool {
+        focus::multiline(&self.0, session).await
+    }
+    async fn insert_newline(&self, session: &str) -> Result<(), String> {
+        let params = json!({"text": "\n"});
+        self.run(Some(session), "Input.insertText", params)
+            .await
+            .map(|_| ())
+    }
     async fn access_keys(&self, session: &str, key: char) -> Result<String, String> {
         focus::access_keys(&self.0, session, key).await
     }
