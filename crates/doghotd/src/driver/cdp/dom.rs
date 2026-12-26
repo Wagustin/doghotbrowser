@@ -167,6 +167,28 @@ pub(super) async fn accessible_name(cdp: &CdpClient, session: &str, node: Node) 
         .unwrap_or_default()
 }
 
+/// Roles whose text is their label, even when they are called something else.
+pub(super) const CONTROLS: [&str; 10] = [
+    "button",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "tab",
+    "checkbox",
+    "radio",
+    "switch",
+    "option",
+];
+
+/// What an element itself says, which a person sees. Empty when it cannot be read.
+pub(super) async fn said(cdp: &CdpClient, session: &str, node: Node) -> String {
+    let mut params = json!({"depth": -1});
+    params[node.key] = json!(node.id);
+    let described = cdp.call(Some(session), "DOM.describeNode", params).await;
+    described.map_or_else(|_| String::new(), |found| written(&found["node"]))
+}
+
 /// The names of the elements the page shows at the point and, read last, of the
 /// one that gets the click and those around it.
 pub(super) async fn names_under(
@@ -197,17 +219,85 @@ pub(super) async fn names_under(
         .map_err(|_| unknown)?;
     let nodes = tree["nodes"].as_array().ok_or(unknown)?;
     let mut next = nodes.first();
+    let mut control = None;
     for _ in 0..nodes.len() {
         // The name of a document is its title, which says nothing about a click.
         let Some(node) = next.filter(|node| node["role"]["value"] != "RootWebArea") else {
             break;
         };
         names.push(node["name"]["value"].as_str().unwrap_or("").to_owned());
+        let role = node["role"]["value"].as_str().unwrap_or("");
+        if control.is_none() && CONTROLS.contains(&role) {
+            control = node["backendDOMNodeId"].as_i64();
+        }
         next = nodes
             .iter()
             .find(|other| other["nodeId"].is_string() && other["nodeId"] == node["parentId"]);
     }
+    if let Some(id) = control {
+        let node = Node {
+            key: "backendNodeId",
+            id,
+        };
+        names.push(said(cdp, session, node).await);
+    }
+    // A label under the pointer presses its control, which is elsewhere.
+    for id in labelled(cdp, session).await.ok_or(unknown)? {
+        let node = Node { key: "nodeId", id };
+        names.push(accessible_name(cdp, session, node).await);
+        // The label gives it its name: what it says itself is read too.
+        names.push(said(cdp, session, node).await);
+    }
     Ok(join_names(names))
+}
+
+/// The text inside a control and what its attributes say.
+fn written(node: &Value) -> String {
+    let attributes = node["attributes"].as_array().map(Vec::as_slice);
+    let mut parts: Vec<&str> = attributes
+        .unwrap_or_default()
+        .chunks(2)
+        .filter(|pair| pair[0] == "value" || pair[0] == "title")
+        .filter_map(|pair| pair.get(1)?.as_str())
+        .collect();
+    let mut nodes = vec![node];
+    while let Some(node) = nodes.pop() {
+        if node["nodeName"] == "#text" {
+            parts.extend(node["nodeValue"].as_str());
+        }
+        // A style or a script inside an icon is not read by anyone.
+        let name = node["nodeName"].as_str().unwrap_or("").to_ascii_lowercase();
+        if name != "style" && name != "script" {
+            nodes.extend(node["children"].as_array().into_iter().flatten().rev());
+        }
+    }
+    parts.join(" ").trim().to_owned()
+}
+
+/// The controls of the labels under the pointer.
+async fn labelled(cdp: &CdpClient, session: &str) -> Option<Vec<i64>> {
+    let call = |method: &'static str, params: Value| async move {
+        cdp.call(Some(session), method, params).await.ok()
+    };
+    let document = call("DOM.getDocument", json!({"depth": 0})).await?;
+    let root = &document["root"]["nodeId"];
+    let query = |selector: String| async move {
+        let params = json!({"nodeId": root, "selector": selector});
+        let found = call("DOM.querySelectorAll", params).await?;
+        let ids = found["nodeIds"].as_array()?;
+        Some(ids.iter().filter_map(Value::as_i64).collect::<Vec<_>>())
+    };
+    let mut controls = query("label:hover :is(button,input,select,textarea)".into()).await?;
+    for label in query("label:hover[for]".into()).await? {
+        let described = call("DOM.describeNode", json!({"nodeId": label})).await?;
+        let attributes = described["node"]["attributes"].as_array()?;
+        let target = attributes.chunks(2).find(|pair| pair[0] == "for");
+        if let Some(id) = target.and_then(|pair| pair.get(1)?.as_str()) {
+            let id = id.replace('\\', "\\\\").replace('"', "\\\"");
+            controls.extend(query(format!("[id=\"{id}\"]")).await?);
+        }
+    }
+    Some(controls)
 }
 
 /// Without blanks and repetitions.

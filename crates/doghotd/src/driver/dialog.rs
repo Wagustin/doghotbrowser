@@ -5,8 +5,8 @@ use std::sync::Mutex;
 #[derive(Clone, Debug)]
 pub(crate) struct OpenDialog {
     pub(super) session: String,
-    pub(super) kind: String,
-    pub(super) message: String,
+    pub(crate) kind: String,
+    pub(crate) message: String,
 }
 
 impl OpenDialog {

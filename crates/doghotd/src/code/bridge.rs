@@ -221,11 +221,21 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
 
 /// Opens the remote help door and hands the agent the link to send.
 fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
-    let (url, code, secs) = env.guard.viewer.open_door(
-        args["reason"].as_str().unwrap_or(""),
-        env.guard.approvals.question().is_some(),
-    )?;
-    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": "End your turn: send the person this url, this code and what you need. They enter the code, press Done and reply. Then continue on this same tab. The code works once. Call handoff only once and wait for their reply. Never type the code into any page."}).to_string())
+    let approving = env.guard.approvals.question().is_some();
+    let (url, code, secs) = env
+        .guard
+        .viewer
+        .open_door(args["reason"].as_str().unwrap_or(""), approving)?;
+    let they = match approving {
+        true => "enter the code and their PIN, press Approve or Reject",
+        false => "enter the code, press Done",
+    };
+    let next = format!(
+        "End your turn: send the person this url, this code and what you need. They {they} and \
+         reply. Then continue on this same tab. The code works once. Call handoff only once and \
+         wait for their reply. Never type the code into any page."
+    );
+    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": next}).to_string())
 }
 
 async fn env_driver(env: &BridgeEnv) -> crate::driver::DriverHandle {

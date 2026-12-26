@@ -31,6 +31,10 @@ impl Drop for Cleanup<'_> {
     }
 }
 
+/// A no is an answer: agents otherwise asked again.
+const REJECTED: &str = "rejected_by_human: the person said no and nothing was done. Do not ask \
+                        again or look for another way; tell them it was not done.";
+
 /// The agent must hear about an unanswered approval before its script expires.
 fn capped_ttl(ttl: Duration, script: Duration) -> Duration {
     let room = script.saturating_sub(Duration::from_secs(10));
@@ -96,7 +100,7 @@ impl ApprovalGate {
     }
 
     pub fn needs_click_approval(&self, origin: &str, label: &str) -> bool {
-        let lower_label = label.to_ascii_lowercase();
+        let lower_label = label.to_lowercase();
         let host = crate::vault::canonical_origin(origin)
             .and_then(|origin| {
                 origin
@@ -134,7 +138,7 @@ impl ApprovalGate {
         let outcome = tokio::time::timeout(self.ttl, rx).await;
         match outcome {
             Ok(Ok(true)) => Ok(()),
-            Ok(Ok(false)) => Err("rejected_by_human".into()),
+            Ok(Ok(false)) => Err(REJECTED.into()),
             _ => Err(format!(
                 "approval_timed_out: nobody approved within {}s; nothing was done. \
                  Do not retry; ask the user to approve in the doghot viewer.",
@@ -175,7 +179,7 @@ impl ApprovalGate {
         }
         match state {
             State::Approved => Ok(()),
-            State::Rejected => Err("rejected_by_human".into()),
+            State::Rejected => Err(REJECTED.into()),
             State::Pending => Err(format!(
                 "approval_needed: it was not done. Call doghot.handoff(what you are about to \
                  do), send the person its url and code, end your turn, and after they answer \
@@ -268,7 +272,7 @@ fn parse_csv(name: &str) -> Vec<String> {
     std::env::var(name)
         .unwrap_or_default()
         .split(',')
-        .map(|s| s.trim().to_ascii_lowercase())
+        .map(|s| s.trim().to_lowercase())
         .filter(|s| !s.is_empty())
         .collect()
 }
@@ -333,7 +337,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(15)).await;
         let id2 = gate.pending()[0].id.clone();
         assert!(gate.resolve(&id2, false));
-        assert_eq!(h2.await.unwrap().unwrap_err(), "rejected_by_human");
+        assert_eq!(h2.await.unwrap().unwrap_err(), REJECTED);
 
         let timed = gate.request("click", "https://x.test", "Eliminar").await;
         assert!(timed.unwrap_err().starts_with("approval_timed_out"));

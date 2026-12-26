@@ -119,7 +119,7 @@ impl Gate {
         self.state().reason.clone()
     }
 
-    /// Spends the code and starts a session. Too many wrong codes close the door.
+    /// Spends the code and starts a session. Too many wrong codes spend it.
     pub fn login(&self, typed: &str, pin: &str) -> Result<String, LoginError> {
         if !self.is_open() {
             return Err(LoginError::Closed);
@@ -136,10 +136,9 @@ impl Gate {
         };
         if !same(typed.as_bytes(), code.replace('-', "").as_bytes()) {
             state.attempts += 1;
-            let spent = state.attempts >= MAX_ATTEMPTS;
-            drop(state);
-            if spent {
-                self.close();
+            if state.attempts >= MAX_ATTEMPTS {
+                state.code = None;
+                state.open_until = None;
             }
             return Err(LoginError::Bad);
         }

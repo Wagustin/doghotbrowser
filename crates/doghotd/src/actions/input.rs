@@ -156,8 +156,8 @@ pub(super) async fn click_or_drag(
             return Err("to is outside the web page (browser toolbar)".into());
         }
     }
-    let deferred = gesture.map(|gesture| (gesture, drop_at.map(|(tx, ty, _)| (tx, ty))));
-    let (found, approved) = aim(ctx, &label, (x, y), target_w, deferred, false).await?;
+    let drop_point = drop_at.map(|(tx, ty, _)| (tx, ty));
+    let (found, approved) = aim(ctx, &label, (x, y), target_w, gesture, drop_point, false).await?;
     if raw {
         let named = match &found {
             Some((_, names)) => Some(names.clone()).filter(|names| !names.is_empty()),
@@ -267,11 +267,23 @@ async fn describe(
         None => label(subject.point).await,
     };
     let pressed = cut(pressed, 80);
-    let to = match &subject.drop {
-        Some(to) => format!(" to {}", cut(label(to.point).await, 80)),
-        None => String::new(),
+    let (to, onto) = match &subject.drop {
+        Some(to) => {
+            let onto = match to.names.is_empty() {
+                true => "an unnamed element".to_owned(),
+                false => cut(to.names.clone(), 120),
+            };
+            (
+                format!(" to {}", cut(label(to.point).await, 80)),
+                format!(" | onto {onto}"),
+            )
+        }
+        None => Default::default(),
     };
-    let detail = format!("{how} {pressed}{to} | {}", cut(subject.names.clone(), 120));
+    let detail = format!(
+        "{how} {pressed}{to} | {}{onto}",
+        cut(subject.names.clone(), 120)
+    );
     let address: Vec<&str> = subject
         .document
         .lines()
@@ -330,8 +342,9 @@ async fn still(ctx: &super::ActionCtx<'_>, subject: &Subject) -> Result<bool, St
 /// at what is there, because a page can change after it was read or when the
 /// mouse arrives, asks a person if needed and returns what was found.
 ///
-/// With `deferred`, the gesture and where it ends, it never waits for that
-/// person: it fails until they have approved.
+/// With `deferred`, the gesture, it never waits for that person: it fails until
+/// they have approved. `drop_point` is where a drag ends, which the rules look
+/// at like the start.
 ///
 /// `must_ask` asks even when no rule does.
 ///
@@ -342,7 +355,8 @@ pub(super) async fn aim(
     label: &str,
     (x, y): (i32, i32),
     target_w: f32,
-    deferred: Option<(Gesture, Option<(i32, i32)>)>,
+    deferred: Option<Gesture>,
+    drop_point: Option<(i32, i32)>,
     must_ask: bool,
 ) -> Result<(Option<(String, String)>, Option<Approved>), String> {
     let (driver, display, guard) = (ctx.driver, ctx.display, ctx.guard);
@@ -362,16 +376,24 @@ pub(super) async fn aim(
     }
     tokio::time::sleep(SETTLE).await;
     let found = under_point(ctx, (x, y)).await?;
+    let drop_found = match drop_point {
+        Some(point) => Some(under_point(ctx, point).await?),
+        None => None,
+    };
     let detail = format!("{label} | {}", found.1);
     let mut permit = None;
     let mut approved = None;
-    if must_ask || guard.approvals.needs_click_approval(&found.0, &detail) {
+    let guarded = guard.approvals.needs_click_approval(&found.0, &detail)
+        || drop_found
+            .as_ref()
+            .is_some_and(|(site, names)| guard.approvals.needs_click_approval(site, names));
+    if must_ask || guarded {
         // Both ends of a drag must be in documents that can be told apart.
         let loads = match &deferred {
-            Some((_, drop_point)) => {
+            Some(_) => {
                 let from = driver.document(ctx.session, x, y).await?;
                 let to = match drop_point {
-                    Some((tx, ty)) => Some(driver.document(ctx.session, *tx, *ty).await?),
+                    Some((tx, ty)) => Some(driver.document(ctx.session, tx, ty).await?),
                     None => None,
                 };
                 match (from, to) {
@@ -382,7 +404,7 @@ pub(super) async fn aim(
             }
             None => None,
         };
-        if let (Some((gesture, drop_point)), Some((load, drop_load))) = (deferred, loads) {
+        if let (Some(gesture), Some((load, drop_load))) = (deferred, loads) {
             let subject = Subject {
                 tab: ctx.browser.read().await.tab_mark,
                 document: load,
@@ -417,13 +439,25 @@ pub(super) async fn aim(
             return Err("the page changed; nothing was clicked, try again".into());
         } else {
             // What is under the point can include a filled secret shown as text.
-            let shown = guard.scrub.scrub(&detail);
+            let shown = match &drop_found {
+                // Both ends must fit in what the person is shown.
+                Some((_, onto)) => {
+                    let short = |text: &str| text.chars().take(50).collect::<String>();
+                    format!("drag {} onto {}", short(&detail), short(onto))
+                }
+                None => detail.clone(),
+            };
+            let shown = guard.scrub.scrub(&shown);
             guard.approvals.request("click", &found.0, &shown).await?;
             // The person may have used the mouse, and the page may navigate or
             // re-render while they decide.
             arrive().await?;
             tokio::time::sleep(SETTLE).await;
-            if under_point(ctx, (x, y)).await? != found {
+            let drop_now = match drop_point {
+                Some(point) => Some(under_point(ctx, point).await?),
+                None => None,
+            };
+            if under_point(ctx, (x, y)).await? != found || drop_now != drop_found {
                 return Err("page changed while approval was pending; nothing was clicked".into());
             }
             let node = driver.hit(ctx.session, x, y).await.map(|h| h.node.id());
@@ -561,8 +595,28 @@ pub(super) async fn type_checked(
         gate.void();
         clear_focused(display, pace).await?;
     }
-    for (index, piece) in pieces.into_iter().enumerate() {
+    let mut pieces: std::collections::VecDeque<&str> = pieces.into();
+    let mut index = 0;
+    while let Some(mut piece) = pieces.pop_front() {
         let breaks = piece.starts_with(['\n', '\r']);
+        // Inside a text of several lines, where Enter would have to be approved,
+        // the line is broken without pressing it. The last one is still Enter.
+        if breaks && !pieces.is_empty() && soft_break(ctx).await? {
+            // "\r\n" is one break.
+            if !(piece == "\r" && pieces.front() == Some(&"\n")) {
+                if remote {
+                    if clear && index == 0 {
+                        clear_focused(display, pace).await?;
+                    }
+                    gate.void();
+                }
+                ctx.driver.insert_newline(ctx.session).await?;
+            }
+            count += 1;
+            sent += piece.len();
+            index += 1;
+            continue;
+        }
         // A tab moved the focus, or the page may have changed while typing.
         if (index > 0 || remote) && (breaks || piece.contains(' ')) {
             let (detail, press, how) = if breaks {
@@ -618,11 +672,55 @@ pub(super) async fn type_checked(
             }
             gate.void();
         }
+        // A field can move the focus on by itself, and a space would then press
+        // what got it: look before each one, and check again if it moved.
+        let chunks = space_chunks(piece);
+        if gate.is_configured() && chunks.len() > 1 {
+            if let Some(focus) = ctx.driver.focused(ctx.session).await.ok().flatten() {
+                let mut at = 0;
+                for (nth, chunk) in chunks.into_iter().enumerate() {
+                    if nth > 0 && !ctx.driver.is_focused(ctx.session, focus.element()).await {
+                        pieces.push_front(&piece[at..]);
+                        break;
+                    }
+                    count += type_text(display, chunk, pace, wpm).await?;
+                    sent += chunk.len();
+                    at += chunk.len();
+                }
+                piece = "";
+            }
+        }
         count += type_text(display, piece, pace, wpm).await?;
         sent += piece.len();
+        index += 1;
     }
     let (px, py) = display.pointer();
     Ok(format!("typed {count} chars | pointer=({px},{py})"))
+}
+/// True when the keyboard is in a field of several lines and pressing Enter
+/// there would need a person.
+async fn soft_break(ctx: &super::ActionCtx<'_>) -> Result<bool, String> {
+    let gate = &ctx.guard.approvals;
+    if !gate.is_configured() || !ctx.driver.multiline(ctx.session).await {
+        return Ok(false);
+    }
+    let origin = active_origin(ctx.driver, ctx.browser, ctx.guard).await?;
+    let names = ctx.driver.key_target(ctx.session, Press::Enter).await;
+    Ok(match required(ctx, names)? {
+        Some(names) => gate.needs_click_approval(&origin, &format!("submit Enter | {names}")),
+        None => false,
+    })
+}
+/// The text cut before every space but a leading one.
+fn space_chunks(piece: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    for (at, _) in piece.match_indices(' ').filter(|(at, _)| *at > 0) {
+        chunks.push(&piece[start..at]);
+        start = at;
+    }
+    chunks.push(&piece[start..]);
+    chunks
 }
 /// Every line break is a piece of its own and every tab ends one, so that the
 /// focus is looked at again before anything that could press it.
@@ -645,6 +743,17 @@ fn keystroke_pieces(text: &str) -> Vec<&str> {
     }
     pieces
 }
+/// The character of an Alt combination, which is how an access key is pressed.
+pub(super) fn access_key(symbols: &[u32]) -> Option<char> {
+    let alt = symbols.iter().any(|s| matches!(s, 0xffe9 | 0xffea));
+    let typed = symbols.iter().filter(|s| (0x21..0x7f).contains(*s));
+    typed
+        .copied()
+        .next_back()
+        .and_then(char::from_u32)
+        .filter(|_| alt)
+}
+
 /// Return, keypad Enter and Space activate the focused control; Ctrl, Alt and
 /// Meta combinations reach access keys.
 pub(super) fn combo_activates(symbols: &[u32]) -> bool {
@@ -792,7 +901,14 @@ pub(super) async fn approve_activation(
 
 #[cfg(test)]
 mod activation_tests {
-    use super::{combo_activates, keystroke_pieces};
+    use super::{combo_activates, keystroke_pieces, space_chunks};
+
+    #[test]
+    fn text_is_cut_before_spaces_on_whole_characters() {
+        assert_eq!(space_chunks("¿Qué tal?"), ["¿Qué", " tal?"]);
+        assert_eq!(space_chunks("é"), ["é"]);
+        assert_eq!(space_chunks(" ñ  日本 🙂"), [" ñ", " ", " 日本", " 🙂"]);
+    }
 
     #[test]
     fn every_line_break_starts_a_piece() {

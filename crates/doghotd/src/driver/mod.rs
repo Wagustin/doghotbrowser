@@ -91,6 +91,16 @@ pub(crate) struct Hit {
     attributes: Vec<String>,
 }
 
+impl Focus {
+    /// The focused element, to ask later whether it still has the keyboard.
+    pub(crate) fn element(&self) -> Node {
+        Node {
+            key: "backendNodeId",
+            id: self.node,
+        }
+    }
+}
+
 impl Node {
     /// Tells one element of a document from another.
     pub fn id(self) -> i64 {
@@ -225,6 +235,18 @@ pub(crate) trait Driver: Send + Sync {
     /// and fails when there is nothing to show a person.
     async fn focused(&self, _session: &str) -> Result<Option<Focus>, String> {
         Ok(None)
+    }
+    /// True when the keyboard is in a field of several lines.
+    async fn multiline(&self, _session: &str) -> bool {
+        false
+    }
+    /// Breaks the line there without pressing any key.
+    async fn insert_newline(&self, _session: &str) -> Result<(), String> {
+        Err("this driver cannot break a line without Enter".into())
+    }
+    /// The names of the elements that have this access key.
+    async fn access_keys(&self, _session: &str, _key: char) -> Result<String, String> {
+        Ok(String::new())
     }
     /// The names of what the key would press right now: the focused element
     /// and, for Enter in a field, the buttons of its form. `None` when the key

@@ -17,6 +17,7 @@ impl Allowlist {
             "DOM.querySelectorAll",
             "DOM.setFileInputFiles",
             "DOMSnapshot.captureSnapshot",
+            "Input.insertText",
             "Page.captureScreenshot",
             "Page.enable",
             "Page.getFrameTree",
