@@ -94,6 +94,9 @@ then('#focus',()=>amount.focus());</script>""",
     "/scripted": """<!doctype html><form onsubmit="return false"><textarea aria-label=Say></textarea><button type=button>Pay now</button></form>
 <script>document.querySelector('textarea').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();fetch('/hit/scripted')}}</script>""",
     "/alias": """<!doctype html><button aria-label=Continue accesskey=q onclick="fetch('/hit/alias')">Pay now</button>""",
+    "/finder": """<!doctype html><meta charset=utf-8><title>Finder</title><div role=search style="width:600px;height:200px">
+<form onsubmit="fetch('/hit/searched');return false"><textarea aria-label=Buscar onkeydown="if(event.key=='Enter'){event.preventDefault();this.form.requestSubmit()}"></textarea><button type=button>Delete</button>
+<input type=submit value=Search></form><p>Delete this suggestion</p></div>""",
     "/inner": """<!doctype html><button style="width:200px;height:60px" onclick="fetch('/hit/framed')">Go</button>""",
 }
 
@@ -738,6 +741,12 @@ def bypasses():
     time.sleep(1)
     check("a message of several lines is written without asking or sending",
           "typed" in seen and "approval" not in seen and HITS["chat"] == 0, (seen, HITS))
+
+    fresh("/finder")
+    seen = script("doghot.click({role: 'textbox', name: 'Buscar'}); doghot.type('gatos negros'); return doghot.key('Return');", port)
+    time.sleep(1)
+    check("a search box asks nothing though its area mentions deleting",
+          "approval" not in seen and HITS["searched"] == 1, (seen, HITS))
 
     fresh("/jump")
     script("return doghot.click({role: 'textbox', name: 'Code'});", port)

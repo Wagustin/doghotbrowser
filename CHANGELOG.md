@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 — 2026-12-26
+
+### Fixed
+- With approvals on, typing in a search box could ask for approval: guard words were matched against the text of the whole area around it.
+- Enter in a form that has a submit button no longer counts its plain buttons, such as the one that clears a search box.
+
+### Known limits
+- A form with a harmless submit button and a guarded plain button that a script presses on Enter is not asked about.
+
 ## 1.2.0 — 2026-12-26
 
 ### Added

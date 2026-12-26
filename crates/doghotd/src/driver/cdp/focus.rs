@@ -4,11 +4,15 @@ use crate::driver::{Focus, Node, Press};
 use doghot_cdp::CdpClient;
 use serde_json::{json, Value};
 
-/// The buttons of the form around the focus, and those placed outside of the
-/// form they submit. Scripts often send from a plain button.
+/// The buttons that submit the form around the focus, and those placed outside
+/// of the form they submit.
 const SUBMITS: &str =
-    "form:focus-within :is(button:not([type=reset i]),input[type=submit i],input[type=image i],input[type=button i]),\
+    "form:focus-within :is(button:not([type=button i],[type=reset i]),input[type=submit i],input[type=image i]),\
      :is(button,input[type=submit i],input[type=image i])[form]";
+
+/// Scripts often send from a plain button: these count in a form that has no
+/// other way. A search box has one that clears it, which sends nothing.
+const PLAIN: &str = "form:focus-within :is(button[type=button i],input[type=button i])";
 
 /// Without a form, what sends is any button around.
 const BUTTONS: &str = "button,[role=button],input[type=button i],input[type=submit i]";
@@ -193,6 +197,9 @@ pub(super) async fn key_target(
         let in_form = !query(cdp, session, &root, "form:focus-within")
             .await?
             .is_empty();
+        if in_form && query(cdp, session, &root, SUBMITS).await?.is_empty() {
+            buttons.extend(query(cdp, session, &root, PLAIN).await?);
+        }
         // A search box without a form only searches.
         if !in_form && role != "searchbox" {
             buttons.extend(query(cdp, session, &root, BUTTONS).await?);

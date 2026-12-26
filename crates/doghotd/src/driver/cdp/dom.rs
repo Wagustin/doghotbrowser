@@ -167,6 +167,21 @@ pub(super) async fn accessible_name(cdp: &CdpClient, session: &str, node: Node) 
         .unwrap_or_default()
 }
 
+/// Roles of parts of a page, which are not what a click presses.
+const AREAS: [&str; 11] = [
+    "article",
+    "banner",
+    "complementary",
+    "contentinfo",
+    "form",
+    "main",
+    "navigation",
+    "region",
+    "search",
+    "list",
+    "table",
+];
+
 /// Roles whose text is their label, even when they are called something else.
 pub(super) const CONTROLS: [&str; 10] = [
     "button",
@@ -204,6 +219,9 @@ pub(super) async fn names_under(
         .elements
         .into_iter()
         .filter(|e| inside(e.rect.x, e.rect.width, x) && inside(e.rect.y, e.rect.height, y))
+        // A part of the page is named after all it holds: a search area with
+        // "delete" somewhere in it would make every click in it ask.
+        .filter(|e| !AREAS.contains(&e.role.as_str()))
         .map(|e| e.name)
         .collect();
     let hit = hit(cdp, session, x, y).await.ok_or(unknown)?;
