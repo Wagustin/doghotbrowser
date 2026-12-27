@@ -221,20 +221,37 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
 
 /// Opens the remote help door and hands the agent the link to send.
 fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
+    let viewer = &env.guard.viewer;
     let approving = env.guard.approvals.question().is_some();
-    let (url, code, secs) = env
-        .guard
-        .viewer
-        .open_door(args["reason"].as_str().unwrap_or(""), approving)?;
-    let they = match approving {
-        true => "enter the code and their PIN, press Approve or Reject",
-        false => "enter the code, press Done",
+    let watch = args["watch"].as_bool().unwrap_or(false) && !approving;
+    let (url, code, secs) =
+        viewer.open_door(args["reason"].as_str().unwrap_or(""), approving, watch)?;
+    let pin = if viewer.has_pin() {
+        " and type their PIN"
+    } else {
+        ""
     };
-    let next = format!(
-        "End your turn: send the person this url, this code and what you need. They {they} and \
-         reply. Then continue on this same tab. The code works once. Call handoff only once and \
-         wait for their reply. Never type the code into any page."
-    );
+    let finish = if approving {
+        "press Approve or Reject"
+    } else {
+        "do it, press Done"
+    };
+    let next = if watch {
+        format!(
+            "Send the person this url: one tap{pin} and they see the screen. Keep working, do not \
+             wait. If something answers human_in_control they took over: stop, tell them and end \
+             your turn."
+        )
+    } else {
+        format!(
+            "End your turn: send the person this url and what you need. They tap Sign in{pin}, \
+             {finish} and reply. Then continue on this same tab. The link works once; the code is \
+             only for typing it by hand. Call handoff only once and wait for their reply. Never \
+             open the link or type the code yourself."
+        )
+    };
+    // After the `#` the code stays in the browser: no server or tunnel logs it.
+    let url = format!("{url}/#{code}");
     Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": next}).to_string())
 }
 

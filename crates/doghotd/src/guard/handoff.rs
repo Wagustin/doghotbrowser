@@ -30,6 +30,8 @@ struct State {
     /// Gone once somebody signs in with it.
     code: Option<String>,
     reason: String,
+    /// The person only looks: the agent goes on working.
+    watch: bool,
     sessions: HashMap<String, Instant>,
     attempts: u32,
     /// Outlive every new request, or asking for help would reset the count.
@@ -48,6 +50,8 @@ pub struct Gate {
     config: Option<ViewerConfig>,
     /// The agent gets the link and the code; this it never sees.
     pin: Option<String>,
+    /// The owner lets whoever signs in with the code approve, without a PIN.
+    code_approves: bool,
     state: Mutex<State>,
     closed: watch::Sender<u64>,
 }
@@ -56,7 +60,9 @@ impl Gate {
     pub fn from_env() -> Self {
         let url = std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default();
         let pin = std::env::var("DOGHOT_VIEWER_PIN").unwrap_or_default();
-        Self::new(ViewerConfig::new(&url)).with_pin(&pin)
+        let mut gate = Self::new(ViewerConfig::new(&url)).with_pin(&pin);
+        gate.code_approves = code_approves() == Ok(true);
+        gate
     }
 
     pub fn with_pin(mut self, pin: &str) -> Self {
@@ -68,10 +74,26 @@ impl Gate {
         self.pin.is_some()
     }
 
+    /// Whether an approval button on the viewer counts.
+    pub fn can_approve(&self) -> bool {
+        self.has_pin() || self.code_approves
+    }
+
+    #[cfg(test)]
+    pub fn approving_with_the_code(mut self) -> Self {
+        self.code_approves = true;
+        self
+    }
+
+    pub fn watching(&self) -> bool {
+        self.state().watch
+    }
+
     pub fn new(config: Option<ViewerConfig>) -> Self {
         Self {
             config,
             pin: None,
+            code_approves: false,
             state: Mutex::new(State::default()),
             closed: watch::Sender::new(0),
         }
@@ -89,21 +111,29 @@ impl Gate {
     /// code to send them.
     #[cfg(test)]
     pub fn open(&self, reason: &str) -> Result<(String, String, u64), String> {
-        self.open_door(reason, false)
+        self.open_door(reason, false, false)
     }
 
-    /// As `open`; with `stay`, whoever is already signed in stays.
-    pub fn open_door(&self, reason: &str, stay: bool) -> Result<(String, String, u64), String> {
+    /// As `open`; with `stay`, whoever is already signed in stays, and so does
+    /// somebody who was watching when help is asked for.
+    pub fn open_door(
+        &self,
+        reason: &str,
+        stay: bool,
+        watch: bool,
+    ) -> Result<(String, String, u64), String> {
         let config = self.config.as_ref().ok_or(
             "remote viewer not configured; ask the person to use the local viewer instead",
         )?;
         let code = new_code()?;
-        if !stay {
+        let helps_a_watcher = !watch && self.watching();
+        if !stay && !helps_a_watcher {
             self.close();
         }
         let mut state = self.state();
         state.open_until = Some(Instant::now() + OPEN_FOR);
         state.code = Some(code.clone());
+        state.watch = watch;
         state.reason = reason.chars().take(200).collect();
         state.attempts = 0;
         Ok((config.url.clone(), code, OPEN_FOR.as_secs()))
@@ -158,9 +188,13 @@ impl Gate {
             state.wrong_pins = 0;
         }
         state.code = None;
+        // One person at a time: whoever was in before is out.
+        state.sessions.clear();
         state
             .sessions
             .insert(sid.clone(), Instant::now() + SESSION_FOR);
+        drop(state);
+        self.closed.send_modify(|n| *n += 1);
         Ok(sid)
     }
 
@@ -237,6 +271,16 @@ impl ViewerConfig {
 
     pub fn host(&self) -> &str {
         self.url.split_once("://").map_or("", |(_, host)| host)
+    }
+}
+
+/// `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN`: off unless the owner says 1.
+pub(crate) fn code_approves() -> Result<bool, &'static str> {
+    let value = std::env::var("DOGHOT_VIEWER_APPROVE_WITHOUT_PIN").unwrap_or_default();
+    match value.trim() {
+        "" | "0" => Ok(false),
+        "1" => Ok(true),
+        _ => Err("DOGHOT_VIEWER_APPROVE_WITHOUT_PIN must be 0 or 1"),
     }
 }
 

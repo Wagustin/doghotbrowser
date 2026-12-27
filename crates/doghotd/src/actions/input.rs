@@ -113,7 +113,7 @@ pub(super) async fn click_or_drag(
     // about, returns, and is repeated once they have answered.
     let mut gesture = None;
     // Without a PIN the agent could sign in with its own link and say yes.
-    if name != "move" && guard.viewer.config().is_some() && guard.viewer.has_pin() {
+    if name != "move" && guard.viewer.config().is_some() && guard.viewer.can_approve() {
         let drag = name == "drag";
         let asked = Gesture {
             what: String::new(),
@@ -315,7 +315,7 @@ fn headline(subject: &Subject) -> String {
 /// Without a PIN the agent could sign in with its own link and say yes.
 pub(super) fn remote(ctx: &super::ActionCtx<'_>) -> bool {
     let viewer = &ctx.guard.viewer;
-    viewer.config().is_some() && viewer.has_pin() && ctx.driver.can_defer()
+    viewer.config().is_some() && viewer.can_approve() && ctx.driver.can_defer()
 }
 /// Whether both ends are what `subject` says they are.
 async fn still(ctx: &super::ActionCtx<'_>, subject: &Subject) -> Result<bool, String> {

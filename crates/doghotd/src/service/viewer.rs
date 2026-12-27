@@ -87,7 +87,7 @@ async fn door_state(State(state): State<AppState>, headers: HeaderMap) -> Respon
     } else {
         String::new()
     };
-    Json(json!({"open": gate.is_open(), "loggedIn": logged_in, "reason": reason, "pin": gate.has_pin()}))
+    Json(json!({"open": gate.is_open(), "loggedIn": logged_in, "reason": reason, "pin": gate.has_pin(), "watch": gate.watching()}))
         .into_response()
 }
 
@@ -136,8 +136,10 @@ async fn question(
     if let Err(status) = session(&state, &headers) {
         return status.into_response();
     }
+    // The page follows a change from looking to helping without a new link.
+    let (watch, reason) = (state.guard.viewer.watching(), state.guard.viewer.reason());
     let Some(asked) = state.guard.approvals.question() else {
-        return Json(json!({"question": null})).into_response();
+        return Json(json!({"question": null, "watch": watch, "reason": reason})).into_response();
     };
     let (driver, page, tab) = {
         let live = state.browser.read().await;
@@ -151,7 +153,7 @@ async fn question(
     let picture = (query.have.as_ref() != Some(&asked.id))
         .then_some(asked.shown.picture)
         .flatten();
-    Json(json!({"question": {
+    Json(json!({"watch": watch, "reason": reason, "question": {
         "id": asked.id,
         "origin": asked.origin,
         "detail": asked.shown.detail,
@@ -179,10 +181,19 @@ async fn answer(
     }
     let done = state.guard.approvals.answer(&body.id, body.approve);
     let what = if body.approve { "approve" } else { "deny" };
-    state
-        .guard
-        .audit
-        .record("human", what, &json!({"id": body.id}), done, 0, "viewer");
+    state.guard.audit.record(
+        "human",
+        what,
+        &json!({"id": body.id}),
+        done,
+        0,
+        // Without a PIN nothing shows it was a person.
+        if state.guard.viewer.has_pin() {
+            "viewer"
+        } else {
+            "viewer, no PIN"
+        },
+    );
     let status = if done {
         StatusCode::OK
     } else {

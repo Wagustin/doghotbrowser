@@ -12,8 +12,8 @@
 services:
   doghot:
     container_name: doghot
-    # ARM64 (Raspberry Pi, ARM servers, Apple Silicon): use the tag v1.2.1-multiarch.
-    image: ghcr.io/wagustin/doghotbrowser:v1.2.1
+    # ARM64 (Raspberry Pi, ARM servers, Apple Silicon): use the tag v1.3.0-multiarch.
+    image: ghcr.io/wagustin/doghotbrowser:v1.3.0
     ports:
       - "127.0.0.1:7300:7300"
       # Optional remote help viewer, see docs/CONFIG.md:
@@ -31,6 +31,10 @@ services:
       # Optional remote help viewer, see docs/CONFIG.md.
       DOGHOT_VIEWER_ADDR: ${DOGHOT_VIEWER_ADDR:-}
       DOGHOT_VIEWER_URL: ${DOGHOT_VIEWER_URL:-}
+      # Approve and Reject on the viewer: set a PIN of 8 or more (safer), or 1 to
+      # trust whoever has the link, the agent included.
+      DOGHOT_VIEWER_PIN: ${DOGHOT_VIEWER_PIN:-}
+      DOGHOT_VIEWER_APPROVE_WITHOUT_PIN: ${DOGHOT_VIEWER_APPROVE_WITHOUT_PIN:-}
       DOGHOT_TOKEN_AGENT: ${DOGHOT_TOKEN_AGENT:?set a token of at least 32 characters in .env}
       DOGHOT_TOKEN_HUMAN: ${DOGHOT_TOKEN_HUMAN:?set a different token of at least 32 characters in .env}
     restart: unless-stopped

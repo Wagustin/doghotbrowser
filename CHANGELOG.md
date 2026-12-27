@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — 2026-12-27
+
+### Added
+- The handoff `url` carries the one time code: one tap signs in, with nothing to copy.
+- `doghot.handoff(reason, {watch: true})`: the person looks while the agent keeps working, and can take control.
+- `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1`: Approve and Reject without a PIN, by the owner's choice. The agent could then approve itself.
+
 ## 1.2.1 — 2026-12-26
 
 ### Fixed

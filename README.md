@@ -74,12 +74,12 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 
 | Platform | Image tag | Tested |
 |---|---|---|
-| Linux x86_64 | `v1.2.1` | Yes, in CI (Ubuntu 24.04) |
-| Linux ARM64 (4 KiB pages) | `v1.2.1-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
-| Raspberry Pi (64-bit OS) | `v1.2.1-multiarch` | Not tested on the hardware |
-| macOS, Docker Desktop, Apple Silicon | `v1.2.1-multiarch` | Not tested |
-| macOS, Docker Desktop, Intel | `v1.2.1` | Not tested |
-| Windows, Docker Desktop with WSL 2, x86_64 | `v1.2.1` | Not tested |
+| Linux x86_64 | `v1.3.0` | Yes, in CI (Ubuntu 24.04) |
+| Linux ARM64 (4 KiB pages) | `v1.3.0-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
+| Raspberry Pi (64-bit OS) | `v1.3.0-multiarch` | Not tested on the hardware |
+| macOS, Docker Desktop, Apple Silicon | `v1.3.0-multiarch` | Not tested |
+| macOS, Docker Desktop, Intel | `v1.3.0` | Not tested |
+| Windows, Docker Desktop with WSL 2, x86_64 | `v1.3.0` | Not tested |
 
   "Not tested" means it uses the same Linux image and should work, but nobody has verified it. 32-bit ARM and Windows containers are not supported. Setup: [AGENTS.md](AGENTS.md#other-platforms).
 - For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
@@ -89,7 +89,7 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
 
 ```sh
-git clone --branch v1.2.1 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v1.3.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
 ```
 
@@ -103,10 +103,10 @@ docker run -d --name doghot --restart unless-stopped \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v1.2.1
+  ghcr.io/wagustin/doghotbrowser:v1.3.0
 ```
 
-On ARM64, including Apple Silicon, use the tag `v1.2.1-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
+On ARM64, including Apple Silicon, use the tag `v1.3.0-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
 
@@ -158,7 +158,7 @@ Core environment variables — the service settings are also configurable via TO
   <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link and a one time code in the chat, the person enters the code on their phone, solves it and presses Done, and the agent continues on the same tab.">
 </p>
 
-When a CAPTCHA, a verification code or a payment needs a human, or a guarded action needs a yes, the agent calls `doghot.handoff(reason)`, sends you a link and a code that works once, and ends its turn. You open the link on your phone, paste the code, tap the screen and type as usual, press Done and reply in the chat; the agent continues on the same tab.
+When a CAPTCHA, a verification code or a payment needs a human, or a guarded action needs a yes, the agent calls `doghot.handoff(reason)`, sends you a link that works once, and ends its turn. You open the link on your phone, tap Sign in, then tap the screen and type as usual, press Done and reply in the chat; the agent continues on the same tab.
 
 ## Approving from your phone (experimental)
 
@@ -166,7 +166,9 @@ When a CAPTCHA, a verification code or a payment needs a human, or a guarded act
   <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link and a one time code, the person signs in with a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
 </p>
 
-Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
+Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. If you would rather not type one, `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1` makes the link enough, as a courtesy check the agent could answer itself.
+
+**See what your agent is doing.** Ask it: it sends you a link to watch while it keeps working, and you can take control at any moment. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
 
 ## Stability
 

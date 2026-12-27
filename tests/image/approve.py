@@ -667,6 +667,67 @@ def locked():
           "locked" in headers.get("Location", ""), str(headers))
 
 
+def one_tap():
+    """No PIN: the link signs in with a tap, one can only look, and may approve."""
+    from playwright.sync_api import sync_playwright
+    name, port = NAME + "-tap", PORT + 7
+    door = "http://127.0.0.1:7998"
+    start(name, port, "-e", f"DOGHOT_VIEWER_URL={door}", "-e", "DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1",
+          "-e", "DOGHOT_VIEWER_ADDR=0.0.0.0:7310", "-p", "127.0.0.1:7998:7310")
+
+    def link(options=""):
+        seen = script(f"return 'LINK[' + doghot.handoff('look'{options}).url + ']';", port)
+        return seen.split("LINK[")[1].split("]")[0]
+
+    def free():
+        return "human_in_control" not in script("return doghot.url();", port)
+
+    open_page(port)
+    with sync_playwright() as play:
+        browser = play.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        url = link(", {watch: true}")
+        check("the link carries the code", re.fullmatch(door + r"/#[A-Z2-9]{4}-[A-Z2-9]{4}", url), url)
+        page.goto(url)
+        page.wait_for_selector("#door-form button", state="visible")
+        check("nothing is signed in without a tap, and the code is off the address bar",
+              not page.is_visible("#help-bar") and "#" not in page.url, page.url)
+        page.click("#door-form button")
+        page.wait_for_selector("#help-take", state="visible")
+        page.wait_for_timeout(3000)
+        check("looking does not stop the agent", free())
+        page.mouse.click(195, 600)
+        page.wait_for_timeout(1000)
+        check("neither does a tap on the screen", free())
+        height = page.eval_on_selector("#desktop", "e => e.clientHeight")
+        check("on a phone the screen keeps its place under the bar", height > 500, height)
+        page.click("#help-take")
+        page.wait_for_timeout(1000)
+        check("taking control stops the agent", not free())
+        page.click("#help-take")
+        page.wait_for_timeout(1000)
+        check("and giving it back lets it go on", free())
+
+        script("doghot.handoff('a captcha'); return 1;", port)
+        page.wait_for_timeout(3000)
+        page.mouse.click(195, 600)
+        page.wait_for_timeout(1000)
+        check("help asked of a watcher takes control only by the button",
+              free() and page.is_visible("#help-take"))
+        before = clicks()
+        held("asks with no PIN, by the owner's choice", script(pay(), port), before)
+        link()
+        page.wait_for_selector("#ask-yes", state="visible")
+        page.wait_for_timeout(1500)
+        page.click("#ask-yes")
+        page.wait_for_selector("#ask", state="hidden")
+        seen = script(pay(), port)
+        check("approved by whoever was watching, clicked once", clicks() == before + 1, (seen, HITS))
+        page.click("#help-done")
+        page.wait_for_selector("#door", state="visible")
+        browser.close()
+
+
 def popup_to_the_viewer():
     """No tab may reach the published address, not just the agent's own."""
     name, port = NAME + "-popup", PORT + 3
@@ -819,6 +880,7 @@ def main():
     remote_only_domains()
     bypasses()
     popup_to_the_viewer()
+    one_tap()
 
     # Nobody can answer from afar: it waits, as before.
     start(NAME + "-local", PORT + 1, "-e", "DOGHOT_APPROVAL_TTL_SECS=5", *vault())
@@ -867,7 +929,8 @@ if __name__ == "__main__":
         main()
     finally:
         for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup", NAME + "-keys",
-                     NAME + "-site", NAME + "-bypass"):
+                     NAME + "-site", NAME + "-bypass",
+                     NAME + "-tap"):
             if FAILED:
                 print(subprocess.run(["docker", "logs", "--tail", "40", name], text=True,
                                      capture_output=True).stdout)

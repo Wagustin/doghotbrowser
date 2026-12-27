@@ -44,6 +44,7 @@ function setControlUI(active, label) {
   desktop.dataset.controlled = active ? "true" : "false";
   modePill.dataset.controlled = active ? "true" : "false";
   modePill.textContent = active ? "Human in control" : "Viewer mode";
+  document.querySelector("#help-take").textContent = active ? "Give control back" : "Take control";
   releaseBtn.hidden = !active;
   hudReleaseBtn.hidden = !active;
   if (label) statusEl.textContent = label;
@@ -188,8 +189,9 @@ softKb.addEventListener("keydown", (e) => {
 desktop.addEventListener("pointerdown", (e) => {
   if (!rfb) return;
   softMode = document.body.classList.contains("remote") && e.pointerType !== "mouse";
-  if (!controlled) takeControl();
-  else if (!softMode) rfb.focus();
+  if (!controlled) {
+    if (!handsOff) takeControl();
+  } else if (!softMode) rfb.focus();
 }, true);
 
 // iOS opens the keyboard only for a focus made inside the touch gesture, and
@@ -333,6 +335,38 @@ function showDoor(message, withForm) {
   document.querySelector("#door-form").hidden = !withForm;
 }
 
+// Looking only: the agent goes on until the person takes control. Once they
+// have looked, nothing but the button takes it, not even when help is asked
+// for, or a tap meant to scroll would click for real.
+let watching = false;
+let handsOff = false;
+let shown = "";
+
+function follow(watch, reason) {
+  if (`${watch} ${reason}` === shown) return false;
+  shown = `${watch} ${reason}`;
+  const changed = watch !== watching;
+  watching = watch;
+  document.querySelector("#help-reason").textContent = reason
+    || (watch ? "You are watching the agent." : "The agent needs help.");
+  if (watch) handsOff = true;
+  document.querySelector("#help-take").hidden = !handsOff;
+  document.querySelector("#help-done").textContent = watch ? "Close" : "Done, back to the agent";
+  return changed;
+}
+
+/** The link carries the code after `#`; a tap signs in, so previews cannot. */
+function oneTap() {
+  const code = location.hash.slice(1);
+  if (!/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  showDoor("The agent sent you this link.", true);
+  const field = document.querySelector("#door-form input[name=code]");
+  field.value = code;
+  field.hidden = true;
+  return true;
+}
+
 function startRemote(state) {
   document.body.classList.add("remote");
   if (!state.loggedIn) {
@@ -341,14 +375,25 @@ function startRemote(state) {
     pin.hidden = !state.pin;
     pin.required = !!state.pin;
     if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
-    else if (!state.open) showDoor("No help requested right now.", false);
-    else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN." : "Wrong code.", true);
+    else if (!state.open) showDoor("This link was used or has expired. Ask the agent for a new one.", false);
+    else if (!login && oneTap()) return;
+    else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN. Open the link again, or paste the code." : "Wrong code.", true);
     else showDoor("Paste the code the agent sent you.", true);
     return;
   }
   history.replaceState(null, "", "/");
   document.querySelector("#help-bar").hidden = false;
-  document.querySelector("#help-reason").textContent = state.reason || "The agent needs help.";
+  follow(state.watch, state.reason);
+  if (handsOff) look();
+  document.querySelector("#help-take").addEventListener("click", (event) => {
+    if (controlled) return releaseControl();
+    takeControl();
+    // Helping, from here on it works as any request for help.
+    if (!watching) {
+      handsOff = false;
+      event.target.hidden = true;
+    }
+  });
   document.querySelector("#help-done").addEventListener("click", async () => {
     softKb.blur();
     await releaseControl();
@@ -361,6 +406,8 @@ function startRemote(state) {
   document.addEventListener("visibilitychange", () => {
     if (!door.hidden) return;
     if (document.hidden) releaseControl();
+    // A phone may have cut the screen while the chat was in front.
+    else if (handsOff) look();
     else if (asking.hidden && backButton.hidden) takeControl();
   });
 }
@@ -418,8 +465,15 @@ function gone(message) {
 async function readQuestion() {
   const have = current?.id || "";
   const response = await fetch(`/viewer/approval?have=${have}`, { cache: "no-store" }).catch(() => null);
+  // After Done the door already says what to do.
+  if (response?.status === 401 && door.hidden) {
+    rfb?.disconnect();
+    showDoor("This session ended. Ask the agent for a new link.", false);
+  }
   if (!response?.ok) return undefined;
-  return (await response.json()).question;
+  const body = await response.json();
+  if (follow(body.watch, body.reason) && watching) releaseControl();
+  return body.question;
 }
 
 function update(question) {
@@ -484,12 +538,19 @@ async function watchQuestions() {
   while (door.hidden) {
     update(await readQuestion());
     // With nothing asked the person is here to act: the first tap must click.
-    if (first && asking.hidden) takeControl();
+    if (first && asking.hidden && !handsOff) takeControl();
     first = false;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   asking.hidden = true;
 }
+
+function look() {
+  connectViewer("/watch", true, "Viewer mode (agent active)", true);
+}
+
+// A newer link opened in the same tab only changes what follows the `#`.
+window.addEventListener("hashchange", () => location.reload());
 
 async function start() {
   const state = await fetch("/viewer/state", { cache: "no-store" })

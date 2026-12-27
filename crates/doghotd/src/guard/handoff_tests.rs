@@ -79,3 +79,29 @@ fn a_pin_is_asked_and_wrong_ones_lock_the_door() {
     assert_eq!(gate.login(&code, "owner-pin-1"), Err(LoginError::Locked));
     assert!(!super::Gate::new(None).with_pin("short").has_pin());
 }
+
+#[test]
+fn somebody_watching_stays_when_help_is_asked_for() {
+    let gate = gate();
+    let (_, code, _) = gate.open_door("look", false, true).unwrap();
+    assert!(gate.watching());
+    let mine = cookie(&format!("doghot_viewer={}", gate.login(&code, "").unwrap()));
+    gate.open("captcha").unwrap();
+    assert!(!gate.watching());
+    assert!(gate.session(&mine).is_some());
+    // Whoever signs in next takes the place of who was there.
+    let (_, code, _) = gate.open_door("again", true, false).unwrap();
+    let next = cookie(&format!("doghot_viewer={}", gate.login(&code, "").unwrap()));
+    assert!(gate.session(&mine).is_none());
+    let mine = next;
+    // A new link to look ends the earlier session.
+    gate.open_door("look again", false, true).unwrap();
+    assert!(gate.session(&mine).is_none());
+}
+
+#[test]
+fn approving_needs_the_pin_or_the_owners_word() {
+    assert!(!gate().can_approve());
+    assert!(gate().with_pin("correct horse").can_approve());
+    assert!(gate().approving_with_the_code().can_approve());
+}

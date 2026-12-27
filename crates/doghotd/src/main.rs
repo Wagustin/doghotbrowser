@@ -105,6 +105,6 @@ fn run_healthz() -> Result<(), String> {
 mod tests {
     #[test]
     fn reports_package_version() {
-        assert_eq!(env!("CARGO_PKG_VERSION"), "1.2.1");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "1.3.0");
     }
 }

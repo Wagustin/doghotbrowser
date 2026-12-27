@@ -297,6 +297,21 @@ It is closed until the agent asks. Each request makes a new code that works once
 
 The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.
 
+### The link, watching and approving
+
+`doghot.handoff(reason)` returns a `url` that carries the code after `#`: open it and tap
+**Sign in**. Nothing is used until that tap, and what follows `#` is not sent to any server.
+
+`doghot.handoff(reason, {watch: true})` is for looking: ask your agent to show you what it is
+doing. It keeps working; **Take control** stops it, **Give control back** lets it go on.
+
+**Approve and Reject** need one of these:
+
+| Variable | What it means |
+|---|---|
+| `DOGHOT_VIEWER_PIN` | 8 characters or more, typed with each sign in. The agent does not know it |
+| `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1` | The link is enough. **The agent has the link too and could approve itself**: it is a courtesy check, not a barrier |
+
 ### Quick try, no account
 
 1. Start the tunnel and leave it running. It prints an `https://….trycloudflare.com` address:
