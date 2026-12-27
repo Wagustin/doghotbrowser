@@ -3,6 +3,11 @@ all-features = true
 
 [advisories]
 version = 2
+ignore = [
+    # Fixed only in zbus 6. Used by the experimental computer driver alone, on the
+    # private session bus inside the container. Remove with the move to zbus 6.
+    { id = "RUSTSEC-2026-0724", reason = "needs zbus 6; private bus, experimental driver" },
+]
 
 [licenses]
 version = 2
