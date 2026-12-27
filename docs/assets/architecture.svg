@@ -32,13 +32,14 @@
 <text class="mono" x="804" y="252" font-size="12" text-anchor="middle" fill="#6B6964">XTest</text>
 <text class="mono" x="804" y="338" font-size="12" text-anchor="middle" fill="#6B6964">CDP pipe</text>
 <rect x="848" y="152" width="296" height="300" rx="10" fill="#18181A"/>
-<text class="sans" x="872" y="198" font-size="22" font-weight="700" fill="#F2F0EA">Inside the container</text>
-<g class="sans" font-size="16" fill="#F2F0EA">
-<rect x="872" y="230" width="5" height="20" fill="#5A2A12"/><text x="890" y="246">Xvnc: X11 + noVNC for humans</text>
-<rect x="872" y="270" width="5" height="20" fill="#5A2A12"/><text x="890" y="286">Headful Chromium, real window</text>
-<rect x="872" y="310" width="5" height="20" fill="#5A2A12"/><text x="890" y="326">Sandbox on, no --no-sandbox</text>
-<rect x="872" y="350" width="5" height="20" fill="#5A2A12"/><text x="890" y="366">/data/profile survives restarts</text>
-<rect x="872" y="390" width="5" height="20" fill="#5A2A12"/><text x="890" y="406">A person approves or takes over</text></g>
+<text class="sans" x="996" y="207" font-size="22" font-weight="700" text-anchor="middle" fill="#F2F0EA">Inside the container</text>
+<rect x="976" y="224" width="40" height="3" fill="#B5400F"/>
+<g class="sans" font-size="16" text-anchor="middle" fill="#F2F0EA">
+<text x="996" y="255">Xvnc: X11 + noVNC for humans</text>
+<text x="996" y="295">Headful Chromium, real window</text>
+<text x="996" y="335">Sandbox on, no --no-sandbox</text>
+<text x="996" y="375">/data/profile survives restarts</text>
+<text x="996" y="415">A person approves or takes over</text></g>
 <text class="sans" x="56" y="492" font-size="16" fill="#6B6964">By default the agent reads a text view of the page (a screenshot is one call away) and acts through real X11 input.</text>
 <text class="sans" x="56" y="516" font-size="16" fill="#6B6964">A guarded action can wait for a person, who approves it from a link on their phone or takes over the same session.</text>
 </svg>
