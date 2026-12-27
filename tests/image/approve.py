@@ -667,6 +667,86 @@ def locked():
           "locked" in headers.get("Location", ""), str(headers))
 
 
+KEY_DOOR = "http://localhost:7998"
+
+
+def virtual_phone(context, page):
+    """A security key inside the browser that always says the owner is there."""
+    cdp = context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+        "protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
+        "hasUserVerification": True, "isUserVerified": True,
+        "automaticPresenceSimulation": True}})
+
+
+def security_key():
+    """Code and PIN once to make the key; from then on only the key opens."""
+    from playwright.sync_api import sync_playwright
+    name, port = NAME + "-passkey", PORT + 7
+    start(name, port, "-e", f"DOGHOT_VIEWER_URL={KEY_DOOR}", "-e", f"DOGHOT_VIEWER_PIN={PIN}",
+          "-e", "DOGHOT_VIEWER_ADDR=0.0.0.0:7310", "-p", "127.0.0.1:7998:7310")
+
+    def handoff():
+        return script("return 'CODE[' + String(doghot.handoff('I want to pay').code) + ']';",
+                      port).split("CODE[")[1].split("]")[0]
+
+    open_page(port)
+    with sync_playwright() as play:
+        browser = play.chromium.launch(channel="chrome")
+        phone = browser.new_context(viewport={"width": 390, "height": 844})
+        page = phone.new_page()
+        virtual_phone(phone, page)
+        code = handoff()
+        page.goto(KEY_DOOR)
+        page.fill("input[name=code]", code)
+        page.fill("#door-pin", PIN)
+        page.click("#door-form button")
+        page.wait_for_selector("#new-key", state="visible")
+        page.click("#new-key")
+        page.wait_for_selector("#new-key", state="hidden")
+        saved = docker("exec", name, "cat", "/data/state/passkey.json")
+        check("the key is saved", '"rp_id":"localhost"' in saved, saved)
+
+        code = handoff()
+        check("with a key there is no code", code == "null", code)
+        form = urllib.parse.urlencode({"code": "ABCD-EFGH", "pin": PIN}).encode()
+        req = urllib.request.Request(KEY_DOOR + "/viewer/login", form, {
+            "Origin": KEY_DOOR, "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            urllib.request.build_opener(Stay).open(req, timeout=20)
+        except urllib.error.HTTPError as error:
+            headers = error.headers
+        check("and the PIN no longer opens the door",
+              "Set-Cookie" not in headers and "failed" in headers.get("Location", ""), str(headers))
+
+        stranger = browser.new_context()
+        other = stranger.new_page()
+        virtual_phone(stranger, other)
+        other.goto(KEY_DOOR)
+        other.click("#door-key")
+        other.wait_for_function(
+            "document.querySelector('#door-msg').textContent.includes('did not unlock')",
+            timeout=90000)
+        check("another phone does not get in", not other.is_visible("#help-bar"))
+
+        before = clicks()
+        held("asks with a key registered", script(pay(), port), before)
+        page.goto(KEY_DOOR)
+        page.click("#door-key")
+        page.wait_for_selector("#ask-yes", state="visible")
+        page.wait_for_timeout(1500)
+        page.click("#ask-yes")
+        page.wait_for_selector("#ask", state="hidden")
+        seen = script(pay(), port)
+        check("unlocked with the key, approved, clicked once", clicks() == before + 1, (seen, HITS))
+
+        docker("exec", name, "rm", "/data/state/passkey.json")
+        code = handoff()
+        check("deleting the key brings the code back", re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", code), code)
+        browser.close()
+
+
 def popup_to_the_viewer():
     """No tab may reach the published address, not just the agent's own."""
     name, port = NAME + "-popup", PORT + 3
@@ -819,6 +899,7 @@ def main():
     remote_only_domains()
     bypasses()
     popup_to_the_viewer()
+    security_key()
 
     # Nobody can answer from afar: it waits, as before.
     start(NAME + "-local", PORT + 1, "-e", "DOGHOT_APPROVAL_TTL_SECS=5", *vault())
@@ -867,7 +948,8 @@ if __name__ == "__main__":
         main()
     finally:
         for name in (NAME, NAME + "-local", NAME + "-framed", NAME + "-popup", NAME + "-keys",
-                     NAME + "-site", NAME + "-bypass"):
+                     NAME + "-site", NAME + "-bypass",
+                     NAME + "-passkey"):
             if FAILED:
                 print(subprocess.run(["docker", "logs", "--tail", "40", name], text=True,
                                      capture_output=True).stdout)

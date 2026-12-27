@@ -5,6 +5,7 @@ pub mod approval;
 pub mod audit;
 pub mod handoff;
 pub mod net;
+pub mod passkey;
 pub(crate) mod permit;
 pub mod scrub;
 
@@ -23,7 +24,7 @@ impl Guard {
             audit: audit::AuditLog::new(state_dir.join("audit.jsonl")),
             approvals: approval::ApprovalGate::from_env(),
             scrub: scrub::SecretScrubber::default(),
-            viewer: handoff::Gate::from_env(),
+            viewer: handoff::Gate::from_env(state_dir),
         }
     }
 }

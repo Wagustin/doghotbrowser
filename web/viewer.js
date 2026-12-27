@@ -331,6 +331,76 @@ function showDoor(message, withForm) {
   document.querySelector("#help-bar").hidden = true;
   document.querySelector("#door-msg").textContent = message;
   document.querySelector("#door-form").hidden = !withForm;
+  document.querySelector("#door-key").hidden = true;
+}
+
+// The security key: the phone unlocks it with a face or a finger.
+const bytes = (text) => new TextEncoder().encode(text);
+const to64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const from64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+async function sendKey(path, credential, more) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: to64(credential.rawId),
+      clientData: to64(credential.response.clientDataJSON),
+      ...more,
+    }),
+  });
+  if (!response.ok) throw new Error("refused");
+}
+
+function offerUnlock(state) {
+  showDoor("The agent asked for your help.", false);
+  const button = document.querySelector("#door-key");
+  button.hidden = false;
+  button.onclick = async () => {
+    try {
+      const credential = await navigator.credentials.get({ publicKey: {
+        challenge: bytes(state.key.challenge),
+        rpId: state.host,
+        allowCredentials: [{ type: "public-key", id: from64(state.key.id) }],
+        userVerification: "required",
+      } });
+      await sendKey("/viewer/passkey/login", credential, {
+        authData: to64(credential.response.authenticatorData),
+        signature: to64(credential.response.signature),
+      });
+      location.replace("/");
+    } catch {
+      document.querySelector("#door-msg").textContent =
+        "It did not unlock. Try again, or open the link in Safari or Chrome.";
+    }
+  };
+}
+
+function offerNewKey(state) {
+  const button = document.querySelector("#new-key");
+  button.hidden = !state.enroll || !window.PublicKeyCredential;
+  button.onclick = async () => {
+    await releaseControl();
+    try {
+      const credential = await navigator.credentials.create({ publicKey: {
+        challenge: bytes(state.enroll),
+        rp: { id: state.host, name: "doghot" },
+        user: { id: bytes(`owner@${state.host}`), name: state.host, displayName: "doghot owner" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+        attestation: "none",
+      } });
+      await sendKey("/viewer/passkey/register", credential, {
+        authData: to64(credential.response.getAuthenticatorData()),
+        publicKey: to64(credential.response.getPublicKey()),
+      });
+      location.replace("/");
+    } catch {
+      document.querySelector("#help-reason").textContent =
+        "The key was not created. Try again, or open the link in Safari or Chrome.";
+    }
+  };
 }
 
 function startRemote(state) {
@@ -340,7 +410,9 @@ function startRemote(state) {
     const pin = document.querySelector("#door-pin");
     pin.hidden = !state.pin;
     pin.required = !!state.pin;
-    if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
+    if (state.key) offerUnlock(state);
+    else if (state.wantsKey && state.open) showDoor("The saved security key cannot be read.", false);
+    else if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
     else if (!state.open) showDoor("No help requested right now.", false);
     else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN." : "Wrong code.", true);
     else showDoor("Paste the code the agent sent you.", true);
@@ -356,6 +428,7 @@ function startRemote(state) {
     rfb?.disconnect();
     showDoor(response.ok ? "Closed. Now reply to the agent." : "This session already ended.", false);
   });
+  offerNewKey(state);
   watchQuestions();
   // Switching back to the chat must not leave the agent locked out.
   document.addEventListener("visibilitychange", () => {

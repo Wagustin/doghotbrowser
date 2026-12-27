@@ -226,14 +226,22 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
         .guard
         .viewer
         .open_door(args["reason"].as_str().unwrap_or(""), approving)?;
-    let they = match approving {
-        true => "enter the code and their PIN, press Approve or Reject",
-        false => "enter the code, press Done",
+    let they = match (approving, code.is_some()) {
+        (true, true) => "enter the code and their PIN, press Approve or Reject",
+        (false, true) => "enter the code, press Done",
+        (true, false) => "unlock with their security key, press Approve or Reject",
+        (false, false) => "unlock with their security key, press Done",
+    };
+    let (send, about) = match code {
+        Some(_) => (
+            "this url, this code",
+            " The code works once. Never type the code into any page.",
+        ),
+        None => ("this url (there is no code)", ""),
     };
     let next = format!(
-        "End your turn: send the person this url, this code and what you need. They {they} and \
-         reply. Then continue on this same tab. The code works once. Call handoff only once and \
-         wait for their reply. Never type the code into any page."
+        "End your turn: send the person {send} and what you need. They {they} and reply. Then \
+         continue on this same tab.{about} Call handoff only once and wait for their reply."
     );
     Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": next}).to_string())
 }

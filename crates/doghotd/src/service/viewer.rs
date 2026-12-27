@@ -1,7 +1,10 @@
 //! The only routes meant to be reachable from outside: the viewer behind the
 //! remote help door. No agent API and no tokens are accepted here.
 use super::handlers::AppState;
-use crate::guard::handoff::{LoginError, ViewerConfig};
+use crate::guard::{
+    handoff::{LoginError, ViewerConfig},
+    passkey::Reply,
+};
 use axum::{
     extract::{ws::WebSocketUpgrade, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -18,6 +21,8 @@ pub(super) fn router(state: AppState) -> Router {
         .route("/viewer/state", get(door_state))
         .route("/viewer/login", post(login))
         .route("/viewer/done", post(done))
+        .route("/viewer/passkey/login", post(key_login))
+        .route("/viewer/passkey/register", post(key_register))
         .route("/viewer/approval", get(question).post(answer))
         .route("/vnc", get(vnc))
         .route("/watch", post(watch))
@@ -87,8 +92,60 @@ async fn door_state(State(state): State<AppState>, headers: HeaderMap) -> Respon
     } else {
         String::new()
     };
-    Json(json!({"open": gate.is_open(), "loggedIn": logged_in, "reason": reason, "pin": gate.has_pin()}))
-        .into_response()
+    let question = (!logged_in).then(|| gate.key_question()).flatten();
+    Json(json!({
+        "open": gate.is_open(),
+        "loggedIn": logged_in,
+        "reason": reason,
+        "pin": gate.has_pin(),
+        "wantsKey": gate.wants_key(),
+        "host": gate.key_host(),
+        "key": question.map(|(challenge, id)| json!({"challenge": challenge, "id": id})),
+        "enroll": gate.enrolment(&headers),
+    }))
+    .into_response()
+}
+
+async fn key_login(State(state): State<AppState>, Json(reply): Json<Reply>) -> Response {
+    let result = state.guard.viewer.login_key(&reply);
+    state.guard.audit.record(
+        "human",
+        "viewer_key_login",
+        &json!({}),
+        result.is_ok(),
+        0,
+        "",
+    );
+    match result {
+        Ok(sid) => {
+            let cookie = state.guard.viewer.cookie(&sid);
+            (
+                [(header::SET_COOKIE, cookie)],
+                Json(json!({"loggedIn": true})),
+            )
+                .into_response()
+        }
+        Err(_) => {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            StatusCode::UNAUTHORIZED.into_response()
+        }
+    }
+}
+
+async fn key_register(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(reply): Json<Reply>,
+) -> Response {
+    let result = state.guard.viewer.register_key(&headers, &reply);
+    state
+        .guard
+        .audit
+        .record("human", "viewer_key_new", &json!({}), result.is_ok(), 0, "");
+    match result {
+        Ok(()) => Json(json!({"saved": true})).into_response(),
+        Err(why) => (StatusCode::FORBIDDEN, why).into_response(),
+    }
 }
 
 #[derive(serde::Deserialize)]

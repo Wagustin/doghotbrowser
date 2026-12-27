@@ -1,9 +1,14 @@
 //! Remote help: a door to the viewer that stays closed until the agent asks a
-//! person for help, and opens with a code that works once.
-use super::approval::random_id;
+//! person for help, and opens with a code that works once. An owner with the
+//! PIN can register a security key; from then on only the key opens it.
+use super::{
+    approval::random_id,
+    passkey::{Registered, Reply, Store},
+};
 use axum::http::{header, HeaderMap};
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -24,13 +29,22 @@ pub struct ViewerConfig {
     pub url: String,
 }
 
+struct Session {
+    until: Instant,
+    /// What a new key must sign. Only sessions opened with the PIN, while no
+    /// key exists, have one.
+    enroll: Option<String>,
+}
+
 #[derive(Default)]
 struct State {
     open_until: Option<Instant>,
     /// Gone once somebody signs in with it.
     code: Option<String>,
+    /// What the key must sign to come in through this door.
+    challenge: String,
     reason: String,
-    sessions: HashMap<String, Instant>,
+    sessions: HashMap<String, Session>,
     attempts: u32,
     /// Outlive every new request, or asking for help would reset the count.
     wrong_pins: u32,
@@ -48,15 +62,42 @@ pub struct Gate {
     config: Option<ViewerConfig>,
     /// The agent gets the link and the code; this it never sees.
     pin: Option<String>,
+    keys: Option<Store>,
     state: Mutex<State>,
     closed: watch::Sender<u64>,
 }
 
 impl Gate {
-    pub fn from_env() -> Self {
+    pub fn from_env(state_dir: &Path) -> Self {
         let url = std::env::var("DOGHOT_VIEWER_URL").unwrap_or_default();
         let pin = std::env::var("DOGHOT_VIEWER_PIN").unwrap_or_default();
-        Self::new(ViewerConfig::new(&url)).with_pin(&pin)
+        Self::new(ViewerConfig::new(&url))
+            .with_pin(&pin)
+            .with_keys(state_dir)
+    }
+
+    pub fn with_keys(mut self, state_dir: &Path) -> Self {
+        self.keys = self
+            .config
+            .as_ref()
+            .and_then(|c| Store::new(state_dir, &c.url));
+        self
+    }
+
+    fn key(&self) -> Registered {
+        self.keys
+            .as_ref()
+            .map_or(Registered::None, Store::registered)
+    }
+
+    /// Whether the code no longer opens the door.
+    pub fn wants_key(&self) -> bool {
+        self.key() != Registered::None
+    }
+
+    /// Whether only the owner can get in, so an approval button can be trusted.
+    pub fn can_approve(&self) -> bool {
+        self.has_pin() || self.wants_key()
     }
 
     pub fn with_pin(mut self, pin: &str) -> Self {
@@ -72,6 +113,7 @@ impl Gate {
         Self {
             config,
             pin: None,
+            keys: None,
             state: Mutex::new(State::default()),
             closed: watch::Sender::new(0),
         }
@@ -88,31 +130,40 @@ impl Gate {
     /// Ends any earlier help and lets one person in. Returns the link and the
     /// code to send them.
     #[cfg(test)]
-    pub fn open(&self, reason: &str) -> Result<(String, String, u64), String> {
+    pub fn open(&self, reason: &str) -> Result<(String, Option<String>, u64), String> {
         self.open_door(reason, false)
     }
 
-    /// As `open`; with `stay`, whoever is already signed in stays.
-    pub fn open_door(&self, reason: &str, stay: bool) -> Result<(String, String, u64), String> {
+    /// As `open`; with `stay`, whoever is already signed in stays. There is no
+    /// code to send once the owner has a key.
+    pub fn open_door(
+        &self,
+        reason: &str,
+        stay: bool,
+    ) -> Result<(String, Option<String>, u64), String> {
         let config = self.config.as_ref().ok_or(
             "remote viewer not configured; ask the person to use the local viewer instead",
         )?;
-        let code = new_code()?;
+        let code = match self.wants_key() {
+            true => None,
+            false => Some(new_code()?),
+        };
+        let challenge = random_id()?;
         if !stay {
             self.close();
         }
         let mut state = self.state();
         state.open_until = Some(Instant::now() + OPEN_FOR);
-        state.code = Some(code.clone());
+        state.code = code.clone();
+        state.challenge = challenge;
         state.reason = reason.chars().take(200).collect();
         state.attempts = 0;
         Ok((config.url.clone(), code, OPEN_FOR.as_secs()))
     }
 
-    /// Whether a code is still waiting to be used.
+    /// Whether somebody is still expected.
     pub fn is_open(&self) -> bool {
-        let state = self.state();
-        state.code.is_some() && state.open_until.is_some_and(|t| t > Instant::now())
+        self.state().open_until.is_some_and(|t| t > Instant::now())
     }
 
     pub fn reason(&self) -> String {
@@ -123,6 +174,9 @@ impl Gate {
     pub fn login(&self, typed: &str, pin: &str) -> Result<String, LoginError> {
         if !self.is_open() {
             return Err(LoginError::Closed);
+        }
+        if self.wants_key() {
+            return Err(LoginError::Bad);
         }
         let sid = random_id().map_err(|_| LoginError::Closed)?;
         let typed: String = typed
@@ -157,11 +211,68 @@ impl Gate {
             }
             state.wrong_pins = 0;
         }
-        state.code = None;
-        state
-            .sessions
-            .insert(sid.clone(), Instant::now() + SESSION_FOR);
+        let enroll = (self.pin.is_some() && self.keys.is_some())
+            .then(|| random_id().ok())
+            .flatten();
+        admit(&mut state, sid.clone(), enroll);
         Ok(sid)
+    }
+
+    /// The door challenge and the key that may answer it.
+    pub fn key_question(&self) -> Option<(String, String)> {
+        let Registered::Key(id) = self.key() else {
+            return None;
+        };
+        if !self.is_open() {
+            return None;
+        }
+        Some((self.state().challenge.clone(), id))
+    }
+
+    /// Signs in with the security key.
+    pub fn login_key(&self, reply: &Reply) -> Result<String, LoginError> {
+        let keys = self.keys.as_ref().ok_or(LoginError::Bad)?;
+        if !self.is_open() {
+            return Err(LoginError::Closed);
+        }
+        let sid = random_id().map_err(|_| LoginError::Closed)?;
+        let mut state = self.state();
+        if state.open_until.is_none() {
+            return Err(LoginError::Closed);
+        }
+        if !keys.verify(reply, &state.challenge) {
+            return Err(LoginError::Bad);
+        }
+        admit(&mut state, sid.clone(), None);
+        Ok(sid)
+    }
+
+    /// What a new key must sign, if this session may make one.
+    pub fn enrolment(&self, headers: &HeaderMap) -> Option<String> {
+        if self.wants_key() {
+            return None;
+        }
+        let (sid, _) = self.session(headers)?;
+        self.state().sessions.get(&sid)?.enroll.clone()
+    }
+
+    pub fn key_host(&self) -> Option<&str> {
+        self.keys.as_ref().map(Store::rp_id)
+    }
+
+    /// Keeps the owner's key and ends every other session.
+    pub fn register_key(&self, headers: &HeaderMap, reply: &Reply) -> Result<(), String> {
+        let challenge = self.enrolment(headers).ok_or("sign in again first")?;
+        let keys = self.keys.as_ref().ok_or("no security key here")?;
+        let (sid, _) = self.session(headers).ok_or("sign in again first")?;
+        keys.register(reply, &challenge)?;
+        let mut state = self.state();
+        state.sessions.retain(|other, _| *other == sid);
+        state.code = None;
+        state.open_until = None;
+        drop(state);
+        self.closed.send_modify(|n| *n += 1);
+        Ok(())
     }
 
     /// The session named by the request cookie and when it ends.
@@ -173,7 +284,7 @@ impl Gate {
             .split(';')
             .find_map(|part| part.trim().strip_prefix(COOKIE)?.strip_prefix('='))?
             .to_owned();
-        let until = *self.state().sessions.get(&sid)?;
+        let until = self.state().sessions.get(&sid)?.until;
         (until > Instant::now()).then_some((sid, until))
     }
 
@@ -215,6 +326,15 @@ impl Gate {
             }
         }
     }
+}
+
+/// Spends the door and starts the one session it was for.
+fn admit(state: &mut State, sid: String, enroll: Option<String>) {
+    state.code = None;
+    state.open_until = None;
+    state.challenge.clear();
+    let until = Instant::now() + SESSION_FOR;
+    state.sessions.insert(sid, Session { until, enroll });
 }
 
 impl ViewerConfig {
