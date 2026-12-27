@@ -293,7 +293,7 @@ The listener is off unless `DOGHOT_VIEWER_ADDR` is set.
 
 Tapping the screen takes control and opens the phone keyboard.
 
-It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again (unless an approval is waiting), or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
+It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done or answers an approval (unless they came to watch), after five wrong codes, when the agent asks again (unless an approval is waiting), or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
 
 Whoever gets the link before you, while it is unused, can get in.
 

@@ -147,7 +147,7 @@ Core environment variables — the service settings are also configurable via TO
 - `DOGHOT_REST_LIGHT_AFTER` (`5m`), `DOGHOT_REST_DEEP_AFTER` (`45m`), `DOGHOT_REST_PROPOSAL_TTL` (`60m`), `DOGHOT_REST_DEEP_MODE` (`hibernate` default, or `pause`)
 - Navigation guard: `DOGHOT_ALLOW_DOMAINS`, `DOGHOT_BLOCK_DOMAINS` (CSV host lists), `DOGHOT_ALLOW_LOCAL` (permit private and loopback addresses; in the image, `file:` stays blocked by browser policy)
 - Approvals: `DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS` (off by default), `DOGHOT_APPROVAL_TTL_SECS` (`45`, capped at `DOGHOT_SCRIPT_TIMEOUT_SECS` minus 10 s, at least 5 s)
-- Remote viewer: `DOGHOT_VIEWER_ADDR`, `DOGHOT_VIEWER_URL`, `DOGHOT_VIEWER_PIN` (8 characters or more; needed to approve from the link)
+- Remote viewer: `DOGHOT_VIEWER_ADDR`, `DOGHOT_VIEWER_URL`, `DOGHOT_VIEWER_PIN` (optional, 8 characters or more), `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN` (`1`: the link alone approves)
 - Vault: `DOGHOT_VAULT_FILE`, `DOGHOT_VAULT_AGE_KEY`, `DOGHOT_VAULT_CMD`, `DOGHOT_VAULT_HERMES_DIR`, `DOGHOT_VAULT_HERMES_ITEMS`
 - Code Mode: `DOGHOT_MODE` (`code-js` default, or `classic`), `DOGHOT_MAX_SCRIPT_CALLS` (`32`), `DOGHOT_SCRIPT_TIMEOUT_SECS` (`60`), `DOGHOT_MAX_OUTPUT_BYTES` (`262144`)
 - `DOGHOT_EPHEMERAL` (delete the profile's `Default` directory at startup), `DOGHOT_INSECURE_DEV` (skip token validation, localhost only)
@@ -155,7 +155,7 @@ Core environment variables — the service settings are also configurable via TO
 ## Asking a person for help (experimental)
 
 <p align="center">
-  <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link and a one time code in the chat, the person enters the code on their phone, solves it and presses Done, and the agent continues on the same tab.">
+  <img src="docs/assets/handoff.svg" width="100%" alt="Animated example: the agent meets a CAPTCHA, sends a link in the chat, the person opens it on their phone, solves it and presses Done, and the agent continues on the same tab.">
 </p>
 
 When a CAPTCHA, a verification code or a payment needs a human, or a guarded action needs a yes, the agent calls `doghot.handoff(reason)`, sends you a link that works once, and ends its turn. You open the link on your phone and you are in: tap the screen and type as usual, press Done and reply in the chat (after Approve or Reject it closes by itself); the agent continues on the same tab.
@@ -163,10 +163,10 @@ When a CAPTCHA, a verification code or a payment needs a human, or a guarded act
 ## Approving from your phone (experimental)
 
 <p align="center">
-  <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link and a one time code, the person signs in with a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
+  <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link, the person opens it on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
 </p>
 
-Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. If you would rather not type one, `DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1` makes the link enough, as a courtesy check the agent could answer itself.
+Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and choose how you sign: the link alone (`DOGHOT_VIEWER_APPROVE_WITHOUT_PIN=1`), or also a PIN (`DOGHOT_VIEWER_PIN`). A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. With the link alone there is nothing to type, but the agent has the link too and could answer itself: it is a check against mistakes. The PIN is what stops that: set it yourself on the server and never send it in a chat.
 
 **See what your agent is doing.** Ask it: it sends you a link to watch while it keeps working, and you can take control at any moment. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
 
