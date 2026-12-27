@@ -530,7 +530,7 @@ def viewer(path, data=None, cookie="", origin=DOOR, kind="application/json"):
 
 
 def help_code():
-    seen = script("return doghot.handoff('I want to pay').code;")
+    seen = script("return doghot.handoff('I want to pay').url;")
     return re.search(r"[A-Z2-9]{4}-[A-Z2-9]{4}", seen).group(0)
 
 
@@ -652,7 +652,8 @@ def in_a_browser():
         page.wait_for_selector("#ask-yes", state="visible")
         before = clicks()
         page.click("#ask-yes")
-        page.wait_for_selector("#ask", state="hidden")
+        page.wait_for_selector("#door", state="visible")
+        check("answering closes the session by itself", not page.is_visible("#ask"))
         seen = script(pay())
         check("approved on the page, clicked once", clicks() == before + 1, (seen, HITS))
         browser.close()
@@ -668,7 +669,7 @@ def locked():
 
 
 def one_tap():
-    """No PIN: the link signs in with a tap, one can only look, and may approve."""
+    """No PIN: opening the link signs in, one can only look, and may approve."""
     from playwright.sync_api import sync_playwright
     name, port = NAME + "-tap", PORT + 7
     door = "http://127.0.0.1:7998"
@@ -688,12 +689,18 @@ def one_tap():
         page = browser.new_page(viewport={"width": 390, "height": 844})
         url = link(", {watch: true}")
         check("the link carries the code", re.fullmatch(door + r"/#[A-Z2-9]{4}-[A-Z2-9]{4}", url), url)
+        trail = []
+        page.on("request", lambda r: trail.append(f"{r.method} {r.url.split('#')[0]}") if "vendor" not in r.url else None)
+        page.on("console", lambda m: trail.append(m.text))
+        page.on("pageerror", lambda e: trail.append(str(e)))
         page.goto(url)
-        page.wait_for_selector("#door-form button", state="visible")
-        check("nothing is signed in without a tap, and the code is off the address bar",
-              not page.is_visible("#help-bar") and "#" not in page.url, page.url)
-        page.click("#door-form button")
-        page.wait_for_selector("#help-take", state="visible")
+        try:
+            page.wait_for_selector("#help-take", state="visible")
+        except Exception:
+            print(page.url, page.inner_text("body")[:600], *trail[-30:], sep="\n")
+            raise
+        check("opening it signs in, and the code is off the address bar",
+              "#" not in page.url, page.url)
         page.wait_for_timeout(3000)
         check("looking does not stop the agent", free())
         page.mouse.click(195, 600)
@@ -719,12 +726,15 @@ def one_tap():
         link()
         page.wait_for_selector("#ask-yes", state="visible")
         page.wait_for_timeout(1500)
+        check("opening and looking approves nothing", clicks() == before, HITS)
         page.click("#ask-yes")
-        page.wait_for_selector("#ask", state="hidden")
-        seen = script(pay(), port)
-        check("approved by whoever was watching, clicked once", clicks() == before + 1, (seen, HITS))
-        page.click("#help-done")
         page.wait_for_selector("#door", state="visible")
+        seen = script(pay(), port)
+        check("approved on the link, clicked once", clicks() == before + 1, (seen, HITS))
+        spanish = browser.new_page(locale="es-PE")
+        spanish.goto(door)
+        spanish.wait_for_function("document.querySelector('#door-msg').textContent.includes('enlace')")
+        check("a phone in Spanish reads Spanish", spanish.locator("#ask-yes").text_content() == "Aprobar")
         browser.close()
 
 

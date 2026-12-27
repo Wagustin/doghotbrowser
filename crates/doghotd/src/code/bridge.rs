@@ -232,27 +232,26 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
         ""
     };
     let finish = if approving {
-        "press Approve or Reject"
+        "approve or reject"
     } else {
         "do it, press Done"
     };
     let next = if watch {
         format!(
-            "Send the person this url: one tap{pin} and they see the screen. Keep working, do not \
+            "Send the person only this url: they open it{pin} and see the screen. Keep working, do not \
              wait. If something answers human_in_control they took over: stop, tell them and end \
              your turn."
         )
     } else {
         format!(
-            "End your turn: send the person this url and what you need. They tap Sign in{pin}, \
-             {finish} and reply. Then continue on this same tab. The link works once; the code is \
-             only for typing it by hand. Call handoff only once and wait for their reply. Never \
-             open the link or type the code yourself."
+            "End your turn: send the person only this url and what you need. They open it{pin}, \
+             {finish} and reply. Then continue on this same tab. The link works once. Call handoff \
+             only once and wait for their reply. Never open the link yourself."
         )
     };
     // After the `#` the code stays in the browser: no server or tunnel logs it.
     let url = format!("{url}/#{code}");
-    Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": next}).to_string())
+    Ok(json!({"url": url, "expiresInSecs": secs, "next": next}).to_string())
 }
 
 async fn env_driver(env: &BridgeEnv) -> crate::driver::DriverHandle {

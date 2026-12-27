@@ -267,7 +267,7 @@ them for the command vault provider's child process (`sh -c "$DOGHOT_VAULT_CMD"`
 
 ## Remote help viewer (experimental)
 
-When the agent hits a CAPTCHA, a verification code or a payment, a person can take over the browser from a phone. The agent calls `doghot.handoff(reason)` and gets a link and a code to send in the chat.
+When the agent hits a CAPTCHA, a verification code or a payment, a person can take over the browser from a phone. The agent calls `doghot.handoff(reason)` and gets a link to send in the chat.
 
 ### What you need
 
@@ -295,12 +295,16 @@ Tapping the screen takes control and opens the phone keyboard.
 
 It is closed until the agent asks. Each request makes a new code that works once, for 15 minutes; the session it opens lasts at most 30. It closes when the person presses Done, after five wrong codes, when the agent asks again (unless an approval is waiting), or on restart. This listener serves the viewer only: no `/mcp`, no script routes, no tokens. The agent's own browser is refused the published address.
 
-The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.
+Whoever gets the link before you, while it is unused, can get in.
 
 ### The link, watching and approving
 
-`doghot.handoff(reason)` returns a `url` that carries the code after `#`: open it and tap
-**Sign in**. Nothing is used until that tap, and what follows `#` is not sent to any server.
+`doghot.handoff(reason)` returns a `url` that carries the code after `#`, which is not sent to
+any server. Without a PIN, opening it signs you in; with a PIN you type it first. A chat preview
+does not spend the link, but a scanner that runs the page's JavaScript with the whole address
+would: if a link says it was used and it was not you, ask for another. Approving or rejecting
+closes the session, unless you came to watch. The page is in Spanish on a phone set to Spanish,
+and in English otherwise.
 
 `doghot.handoff(reason, {watch: true})` is for looking: ask your agent to show you what it is
 doing. It keeps working; **Take control** stops it, **Give control back** lets it go on.

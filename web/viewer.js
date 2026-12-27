@@ -1,6 +1,10 @@
 import RFB from "/vendor/novnc/core/rfb.js";
 import { attachKeyboardBridge, detectOS, keysymForPrintable, osLabel, releaseShortcutLabel } from "/keyboard.js";
 
+// What the person on the phone reads follows the phone: Spanish or English.
+const spanish = navigator.language?.toLowerCase().startsWith("es");
+const t = (english, es) => (spanish ? es : english);
+
 const statusEl = document.querySelector("#status");
 const connectionEl = document.querySelector("#connection");
 const tokenInput = document.querySelector("#token");
@@ -44,7 +48,7 @@ function setControlUI(active, label) {
   desktop.dataset.controlled = active ? "true" : "false";
   modePill.dataset.controlled = active ? "true" : "false";
   modePill.textContent = active ? "Human in control" : "Viewer mode";
-  document.querySelector("#help-take").textContent = active ? "Give control back" : "Take control";
+  document.querySelector("#help-take").textContent = active ? t("Give control back", "Devolver el control") : t("Take control", "Tomar el control");
   releaseBtn.hidden = !active;
   hudReleaseBtn.hidden = !active;
   if (label) statusEl.textContent = label;
@@ -348,37 +352,91 @@ function follow(watch, reason) {
   const changed = watch !== watching;
   watching = watch;
   document.querySelector("#help-reason").textContent = reason
-    || (watch ? "You are watching the agent." : "The agent needs help.");
+    || (watch ? t("You are watching the agent.", "Estás viendo al agente.")
+      : t("The agent needs help.", "El agente necesita ayuda."));
   if (watch) handsOff = true;
   document.querySelector("#help-take").hidden = !handsOff;
-  document.querySelector("#help-done").textContent = watch ? "Close" : "Done, back to the agent";
+  document.querySelector("#help-done").textContent = watch ? t("Close", "Cerrar") : t("Done, back to the agent", "Terminé");
   return changed;
 }
 
-/** The link carries the code after `#`; a tap signs in, so previews cannot. */
-function oneTap() {
+/**
+ * The link carries the code after `#`, which no chat preview sends anywhere.
+ * With no PIN to type, opening it signs in; the button stays in case it does not.
+ */
+function oneTap(pin) {
   const code = location.hash.slice(1);
   if (!/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)) return false;
   history.replaceState(null, "", location.pathname + location.search);
-  showDoor("The agent sent you this link.", true);
+  showDoor(pin ? t("Type your PIN.", "Escribe tu PIN.") : t("Signing in...", "Entrando..."), true);
   const field = document.querySelector("#door-form input[name=code]");
   field.value = code;
   field.hidden = true;
+  if (!pin) {
+    // Not before the person is looking at the page.
+    const send = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", send);
+      document.querySelector("#door-form").requestSubmit();
+    };
+    document.addEventListener("visibilitychange", send);
+    // Nor before the page has loaded. The button stays if it does not go.
+    if (document.readyState === "complete") send();
+    else window.addEventListener("load", send, { once: true });
+  }
   return true;
+}
+
+/** Ends the session and says what to do next. */
+async function finish(message, failed = t("This session already ended.", "Esta sesión ya terminó.")) {
+  softKb.blur();
+  await releaseControl();
+  const response = await fetch("/viewer/done", { method: "POST" }).catch(() => null);
+  rfb?.disconnect();
+  showDoor(response?.ok ? message : failed, false);
+}
+
+const SPANISH = [
+  ["#door-msg", "Nadie ha pedido ayuda ahora."],
+  ["#door-form button", "Entrar"],
+  ["#help-why small", "Lo escribe el agente. No mandes claves por el chat."],
+  ["#ask-back", "Volver a la petición"],
+  ["#ask h2", "El agente quiere:"],
+  ["#ask-no-picture", "No hay imagen de la página."],
+  ["#ask-yes", "Aprobar"],
+  ["#ask-no", "Rechazar"],
+  ["#ask-next", "Ver la nueva petición"],
+  ["#ask-close", "Ver la pantalla"],
+  ["#desktop-hint", "Toca la pantalla para tomar el control"],
+];
+
+function translate() {
+  if (!spanish) return;
+  document.documentElement.lang = "es";
+  for (const [selector, text] of SPANISH) document.querySelector(selector).textContent = text;
+  const code = document.querySelector("#door-form input[name=code]");
+  code.placeholder = "Código del chat";
+  code.setAttribute("aria-label", "Código");
+  document.querySelector("#door-pin").placeholder = "Tu PIN";
+  document.querySelector("#ask-picture img").alt = "La página cuando se pidió";
 }
 
 function startRemote(state) {
   document.body.classList.add("remote");
+  translate();
   if (!state.loggedIn) {
     const login = new URLSearchParams(location.search).get("login");
     const pin = document.querySelector("#door-pin");
     pin.hidden = !state.pin;
     pin.required = !!state.pin;
-    if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
-    else if (!state.open) showDoor("This link was used or has expired. Ask the agent for a new one.", false);
-    else if (!login && oneTap()) return;
-    else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN. Open the link again, or paste the code." : "Wrong code.", true);
-    else showDoor("Paste the code the agent sent you.", true);
+    if (login === "locked") showDoor(t("Too many wrong PINs. Try again in an hour.", "Demasiados PIN incorrectos. Prueba en una hora."), false);
+    else if (!state.open) showDoor(t("This link was used or has expired. Ask the agent for a new one.",
+      "Este enlace ya se usó o caducó. Pide otro al agente."), false);
+    else if (!login && oneTap(state.pin)) return;
+    else if (login === "failed") showDoor(state.pin
+      ? t("Wrong code or PIN. Open the link again, or paste the code.", "Código o PIN incorrecto. Abre otra vez el enlace.")
+      : t("Wrong code.", "Código incorrecto."), true);
+    else showDoor(t("Paste the code the agent sent you.", "Pega el código que te mandó el agente."), true);
     return;
   }
   history.replaceState(null, "", "/");
@@ -394,12 +452,8 @@ function startRemote(state) {
       event.target.hidden = true;
     }
   });
-  document.querySelector("#help-done").addEventListener("click", async () => {
-    softKb.blur();
-    await releaseControl();
-    const response = await fetch("/viewer/done", { method: "POST" });
-    rfb?.disconnect();
-    showDoor(response.ok ? "Closed. Now reply to the agent." : "This session already ended.", false);
+  document.querySelector("#help-done").addEventListener("click", () => {
+    finish(t("Closed. Now reply to the agent.", "Listo. Vuelve al chat y dile al agente que siga."));
   });
   watchQuestions();
   // Switching back to the chat must not leave the agent locked out.
@@ -468,7 +522,7 @@ async function readQuestion() {
   // After Done the door already says what to do.
   if (response?.status === 401 && door.hidden) {
     rfb?.disconnect();
-    showDoor("This session ended. Ask the agent for a new link.", false);
+    showDoor(t("This session ended. Ask the agent for a new link.", "La sesión terminó. Pide otro enlace al agente."), false);
   }
   if (!response?.ok) return undefined;
   const body = await response.json();
@@ -480,7 +534,7 @@ function update(question) {
   if (question === undefined) return;
   if (question === null) {
     if (current && current.id !== answeredId) {
-      gone("This request ran out or was withdrawn.");
+      gone(t("This request ran out or was withdrawn.", "La petición caducó o fue retirada."));
       nextButton.hidden = true;
       backButton.hidden = true;
     }
@@ -492,14 +546,15 @@ function update(question) {
     fill(question);
     open();
   } else if (question.id !== current.id) {
-    gone("The request changed.");
+    gone(t("The request changed.", "La petición cambió."));
     nextButton.hidden = false;
     return;
   }
   const minutes = Math.floor(question.secsLeft / 60);
   const seconds = String(question.secsLeft % 60).padStart(2, "0");
-  if (question.stale) gone("The page changed since this was asked, so approving would do nothing. Tell the agent to try again.");
-  else askState.textContent = `Expires in ${minutes}:${seconds}`;
+  if (question.stale) gone(t("The page changed since this was asked, so approving would do nothing. Tell the agent to try again.",
+    "La página cambió y aprobar ya no sirve. Dile al agente que lo intente otra vez."));
+  else askState.textContent = `${t("Expires in", "Caduca en")} ${minutes}:${seconds}`;
 }
 
 async function answerQuestion(approve) {
@@ -510,14 +565,19 @@ async function answerQuestion(approve) {
     body: JSON.stringify({ id, approve }),
   }).catch(() => null);
   if (!response?.ok) {
-    askState.textContent = "This request changed or ran out. Nothing was answered.";
+    askState.textContent = t("This request changed or ran out. Nothing was answered.",
+      "La petición cambió o caducó. No se respondió nada.");
     return;
   }
   answeredId = id;
   asking.hidden = true;
-  document.querySelector("#help-reason").textContent = approve
-    ? "Approved. Press Done and reply to the agent."
-    : "Rejected. Press Done and reply to the agent.";
+  const message = approve
+    ? t("Approved. Now reply to the agent.", "Aprobado. Vuelve al chat y dile al agente que siga.")
+    : t("Rejected. Now reply to the agent.", "Rechazado. Vuelve al chat y avisa al agente.");
+  // Someone who only came to answer is finished; someone watching stays.
+  if (watching) document.querySelector("#help-reason").textContent = message;
+  // The answer was taken: say so even if closing fails.
+  else await finish(message, message);
 }
 
 async function watchQuestions() {
@@ -527,7 +587,7 @@ async function watchQuestions() {
     current = null;
     const question = await readQuestion();
     if (question) update(question);
-    else gone("This request ran out or was withdrawn.");
+    else gone(t("This request ran out or was withdrawn.", "La petición caducó o fue retirada."));
   });
   document.querySelector("#ask-close").addEventListener("click", () => {
     asking.hidden = true;

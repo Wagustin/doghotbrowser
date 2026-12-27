@@ -110,7 +110,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
     (
         "handoff",
-        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, approval_needed, refused or expired approval), or with {watch: true} let them look when they ask to see what you do. Send them the url (it signs them in with one tap). For help end your turn; when watching, keep working.\ndoghot.handoff(reason: string, opts?: { watch?: boolean }): { url: string; code: string; expiresInSecs: number; next: string };",
+        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, approval_needed, refused or expired approval), or with {watch: true} let them look when they ask to see what you do. Send them only the url (opening it signs them in, it works once). Write the reason in the person's language. For help end your turn; when watching, keep working.\ndoghot.handoff(reason: string, opts?: { watch?: boolean }): { url: string; expiresInSecs: number; next: string };",
     ),
     (
         "helpers",

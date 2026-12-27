@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-27
+
+### Changed
+- Without a PIN, opening the handoff link signs in: there is no button to tap.
+- Approving or rejecting closes the session, unless the person is watching.
+- The remote page is in Spanish on a phone set to Spanish.
+- `doghot.handoff` returns the `url` only; the separate `code` field is gone.
+
 ## 1.3.0 — 2026-12-27
 
 ### Added
