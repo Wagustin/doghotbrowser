@@ -297,6 +297,30 @@ It is closed until the agent asks. Each request makes a new code that works once
 
 The link and the code travel in the same chat. Whoever reads that chat before you, while the code is unused, can get in.
 
+### Security key
+
+A passkey (WebAuthn) can take the place of the code. It needs `DOGHOT_VIEWER_PIN` and a
+lasting name in `DOGHOT_VIEWER_URL`: not an IP address and not a `trycloudflare.com` tunnel.
+
+1. Ask the agent for help, open the link on your phone, sign in with code and PIN.
+2. Press **Create a security key** and confirm with your face or finger. Check the address
+   bar first: the key is made for that host only.
+3. From then on `doghot.handoff` sends the link alone and the page asks for the key. Code and
+   PIN no longer open the door, and a signed in key is enough to approve.
+
+There is one key per host. Phones sync it through their account (iCloud, Google), and a
+computer can use the phone through the browser's QR code. Create it on the phone or
+somewhere that syncs to the phone. In-app browsers of some chat apps cannot use keys: open
+the link in Safari or Chrome.
+
+**Lost the key:** delete `/data/state/passkey.json`
+(`docker compose exec <service> rm /data/state/passkey.json`) and ask for help again; code
+and PIN work once more. It takes effect at once, but sessions already open last up to 30
+minutes unless the container is restarted. A file that cannot be read keeps everybody out
+until it is deleted. Changing the host of `DOGHOT_VIEWER_URL` also leaves the key unused.
+
+Whoever can use Docker on the host, or write to the data volume, can replace the key.
+
 ### Quick try, no account
 
 1. Start the tunnel and leave it running. It prints an `https://….trycloudflare.com` address:

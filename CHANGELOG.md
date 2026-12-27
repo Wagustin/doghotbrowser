@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 — 2026-12-27
+
+### Added
+- Security key for the remote viewer (experimental): after signing in once with code and PIN, the owner can create a passkey and then open the link with Face ID, a fingerprint or a hardware key. `doghot.handoff` returns `code: null` once there is one. One key per host; delete `/data/state/passkey.json` to start over.
+
+### Changed
+- New dependency: `ring`, to verify the key's signature.
+
 ## 1.2.1 — 2026-12-26
 
 ### Fixed

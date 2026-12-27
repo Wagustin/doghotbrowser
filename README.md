@@ -74,12 +74,12 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 
 | Platform | Image tag | Tested |
 |---|---|---|
-| Linux x86_64 | `v1.2.1` | Yes, in CI (Ubuntu 24.04) |
-| Linux ARM64 (4 KiB pages) | `v1.2.1-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
-| Raspberry Pi (64-bit OS) | `v1.2.1-multiarch` | Not tested on the hardware |
-| macOS, Docker Desktop, Apple Silicon | `v1.2.1-multiarch` | Not tested |
-| macOS, Docker Desktop, Intel | `v1.2.1` | Not tested |
-| Windows, Docker Desktop with WSL 2, x86_64 | `v1.2.1` | Not tested |
+| Linux x86_64 | `v1.3.0` | Yes, in CI (Ubuntu 24.04) |
+| Linux ARM64 (4 KiB pages) | `v1.3.0-multiarch` | Yes, in CI (Ubuntu 24.04): unit tests, image smoke test, RAM budget. Not the full e2e suite |
+| Raspberry Pi (64-bit OS) | `v1.3.0-multiarch` | Not tested on the hardware |
+| macOS, Docker Desktop, Apple Silicon | `v1.3.0-multiarch` | Not tested |
+| macOS, Docker Desktop, Intel | `v1.3.0` | Not tested |
+| Windows, Docker Desktop with WSL 2, x86_64 | `v1.3.0` | Not tested |
 
   "Not tested" means it uses the same Linux image and should work, but nobody has verified it. 32-bit ARM and Windows containers are not supported. Setup: [AGENTS.md](AGENTS.md#other-platforms).
 - For remote help from a phone: `cloudflared` (or another TLS proxy). A fixed address also needs a Cloudflare account, a domain on Cloudflare and the tunnel credentials. Everything else works without them. Steps: [docs/CONFIG.md](docs/CONFIG.md#remote-help-viewer-experimental).
@@ -89,7 +89,7 @@ One cold-start Hermes task (search for a company on a public stock-quote site an
 **Installing with an AI agent?** Give it this repository and point it to [AGENTS.md](AGENTS.md): step-by-step install, checks and MCP client setup.
 
 ```sh
-git clone --branch v1.2.1 https://github.com/Wagustin/doghotbrowser.git
+git clone --branch v1.3.0 https://github.com/Wagustin/doghotbrowser.git
 cd doghotbrowser
 ```
 
@@ -103,10 +103,10 @@ docker run -d --name doghot --restart unless-stopped \
   --shm-size=512m --cap-drop ALL --security-opt no-new-privileges \
   --security-opt seccomp="$PWD/docker/seccomp-doghot.json" \
   --env-file .env \
-  ghcr.io/wagustin/doghotbrowser:v1.2.1
+  ghcr.io/wagustin/doghotbrowser:v1.3.0
 ```
 
-On ARM64, including Apple Silicon, use the tag `v1.2.1-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
+On ARM64, including Apple Silicon, use the tag `v1.3.0-multiarch`. For Windows PowerShell, see [AGENTS.md](AGENTS.md#windows).
 
 If the image pull is refused, build the image from the release binary as described in [AGENTS.md](AGENTS.md#install).
 
@@ -163,10 +163,12 @@ When a CAPTCHA, a verification code or a payment needs a human, or a guarded act
 ## Approving from your phone (experimental)
 
 <p align="center">
-  <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link and a one time code, the person signs in with a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
+  <img src="docs/assets/approve.svg" width="100%" alt="Animated example: the agent reaches a guarded Pay button and does not press it, sends a link, the person unlocks with a security key or a PIN on their phone, sees what would be pressed and a picture of the page, approves, and the agent presses it once.">
 </p>
 
 Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
+
+**Security key instead of the code.** With a fixed address and the PIN set, sign in once with code and PIN and press *Create a security key*. From then on the link opens with Face ID, a fingerprint or a hardware key: there is nothing to copy, and neither code nor PIN opens the door. Details and recovery: [docs/CONFIG.md](docs/CONFIG.md#security-key).
 
 ## Stability
 

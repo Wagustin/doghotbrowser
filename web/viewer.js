@@ -373,6 +373,11 @@ function offerUnlock(state) {
     } catch {
       document.querySelector("#door-msg").textContent =
         "It did not unlock. Try again, or open the link in Safari or Chrome.";
+      // Asking for help again changes what the key must sign.
+      const next = await fetch("/viewer/state", { cache: "no-store" })
+        .then((response) => response.json())
+        .catch(() => null);
+      if (next?.key) state.key = next.key;
     }
   };
 }
@@ -380,13 +385,14 @@ function offerUnlock(state) {
 function offerNewKey(state) {
   const button = document.querySelector("#new-key");
   button.hidden = !state.enroll || !window.PublicKeyCredential;
+  document.querySelector("#new-key-note").hidden = button.hidden;
   button.onclick = async () => {
-    await releaseControl();
+    releaseControl();
     try {
       const credential = await navigator.credentials.create({ publicKey: {
         challenge: bytes(state.enroll),
         rp: { id: state.host, name: "doghot" },
-        user: { id: bytes(`owner@${state.host}`), name: state.host, displayName: "doghot owner" },
+        user: { id: bytes("doghot-owner"), name: state.host, displayName: "doghot owner" },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }],
         authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
         attestation: "none",

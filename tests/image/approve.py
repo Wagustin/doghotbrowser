@@ -703,6 +703,8 @@ def security_key():
         page.fill("#door-pin", PIN)
         page.click("#door-form button")
         page.wait_for_selector("#new-key", state="visible")
+        height = page.eval_on_selector("#desktop", "e => e.clientHeight")
+        check("on a phone the screen keeps its place under the bar", height > 500, height)
         page.click("#new-key")
         page.wait_for_selector("#new-key", state="hidden")
         saved = docker("exec", name, "cat", "/data/state/passkey.json")
