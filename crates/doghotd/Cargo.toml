@@ -34,7 +34,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 cbc = { version = "0.1", features = ["alloc"] }
 hmac = "0.12"
 sha2 = "0.10"
-p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+ring = "0.17"
 
 [[bin]]
 name = "doghot"

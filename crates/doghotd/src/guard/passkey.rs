@@ -1,7 +1,7 @@
 //! The owner's security key (WebAuthn, ES256) for the remote viewer. There is
 //! one per host: phones sync it, and losing it means deleting the file.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
@@ -137,7 +137,10 @@ impl Store {
         }
         let der = decode(&reply.public_key).ok_or(REFUSED)?;
         let point = der.strip_prefix(&SPKI[..]).ok_or(REFUSED)?;
-        VerifyingKey::from_sec1_bytes(point).map_err(|_| REFUSED)?;
+        // Uncompressed: a marker and two coordinates.
+        if point.len() != 65 || point[0] != 4 {
+            return Err(REFUSED.into());
+        }
         let credential = Credential {
             rp_id: self.rp_id.clone(),
             id: reply.id.clone(),
@@ -170,9 +173,9 @@ impl Store {
             }
             let (client, mut signed) = self.checked(reply, "webauthn.get", challenge)?;
             signed.extend_from_slice(&Sha256::digest(&client));
-            let key = VerifyingKey::from_sec1_bytes(&decode(&known.point)?).ok()?;
-            let signature = Signature::from_der(&decode(&reply.signature)?).ok()?;
-            key.verify(&signed, &signature).ok()
+            UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, decode(&known.point)?)
+                .verify(&signed, &decode(&reply.signature)?)
+                .ok()
         };
         check().is_some()
     }

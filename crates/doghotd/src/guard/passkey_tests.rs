@@ -1,12 +1,15 @@
 use super::*;
-use p256::ecdsa::{signature::Signer, SigningKey};
+use ring::{
+    rand::SystemRandom,
+    signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING},
+};
 
 const ORIGIN: &str = "https://help.example";
 
 /// What a phone would answer, so each part can be spoiled on its own.
 #[derive(Clone)]
 pub(crate) struct Phone {
-    key: SigningKey,
+    pkcs8: Vec<u8>,
     pub id: Vec<u8>,
     pub rp_id: &'static str,
     pub origin: &'static str,
@@ -16,12 +19,23 @@ pub(crate) struct Phone {
 impl Phone {
     pub fn new(seed: u8) -> Self {
         Self {
-            key: SigningKey::from_slice(&[seed; 32]).unwrap(),
+            pkcs8: EcdsaKeyPair::generate_pkcs8(
+                &ECDSA_P256_SHA256_ASN1_SIGNING,
+                &SystemRandom::new(),
+            )
+            .unwrap()
+            .as_ref()
+            .to_vec(),
             id: vec![seed; 20],
             rp_id: "help.example",
             origin: ORIGIN,
             flags: PRESENT | VERIFIED,
         }
+    }
+
+    fn key(&self) -> EcdsaKeyPair {
+        let random = SystemRandom::new();
+        EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &self.pkcs8, &random).unwrap()
     }
 
     fn client(&self, kind: &str, challenge: &str) -> Vec<u8> {
@@ -54,8 +68,8 @@ impl Phone {
         data.extend(u16::try_from(self.id.len()).unwrap().to_be_bytes());
         data.extend(&self.id);
         let mut reply = self.reply(&self.client("webauthn.create", challenge), &data);
-        let point = self.key.verifying_key().to_encoded_point(false);
-        reply.public_key = URL_SAFE_NO_PAD.encode([&SPKI[..], point.as_bytes()].concat());
+        let key = self.key();
+        reply.public_key = URL_SAFE_NO_PAD.encode([&SPKI[..], key.public_key().as_ref()].concat());
         reply
     }
 
@@ -64,8 +78,8 @@ impl Phone {
         let data = self.data(self.flags);
         let mut reply = self.reply(&client, &data);
         let signed = [data, Sha256::digest(&client).to_vec()].concat();
-        let signature: Signature = self.key.sign(&signed);
-        reply.signature = URL_SAFE_NO_PAD.encode(signature.to_der());
+        let signature = self.key().sign(&SystemRandom::new(), &signed).unwrap();
+        reply.signature = URL_SAFE_NO_PAD.encode(signature.as_ref());
         reply
     }
 }

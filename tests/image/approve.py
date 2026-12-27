@@ -708,6 +708,8 @@ def security_key():
         saved = docker("exec", name, "cat", "/data/state/passkey.json")
         check("the key is saved", '"rp_id":"localhost"' in saved, saved)
 
+        page.click("#help-done")
+        page.wait_for_selector("#door", state="visible")
         code = handoff()
         check("with a key there is no code", code == "null", code)
         form = urllib.parse.urlencode({"code": "ABCD-EFGH", "pin": PIN}).encode()
@@ -741,6 +743,8 @@ def security_key():
         seen = script(pay(), port)
         check("unlocked with the key, approved, clicked once", clicks() == before + 1, (seen, HITS))
 
+        page.click("#help-done")
+        page.wait_for_selector("#door", state="visible")
         docker("exec", name, "rm", "/data/state/passkey.json")
         code = handoff()
         check("deleting the key brings the code back", re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", code), code)
