@@ -713,26 +713,44 @@ def security_key():
         page.click("#help-done")
         page.wait_for_selector("#door", state="visible")
         code = handoff()
-        check("with a key there is no code", code == "null", code)
-        form = urllib.parse.urlencode({"code": "ABCD-EFGH", "pin": PIN}).encode()
+        check("the code is still sent for other devices", re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", code), code)
+        form = urllib.parse.urlencode({"code": code, "pin": ""}).encode()
         req = urllib.request.Request(KEY_DOOR + "/viewer/login", form, {
             "Origin": KEY_DOOR, "Content-Type": "application/x-www-form-urlencoded"})
         try:
             urllib.request.build_opener(Stay).open(req, timeout=20)
         except urllib.error.HTTPError as error:
             headers = error.headers
-        check("and the PIN no longer opens the door",
+        check("and alone it opens nothing",
               "Set-Cookie" not in headers and "failed" in headers.get("Location", ""), str(headers))
 
-        stranger = browser.new_context()
-        other = stranger.new_page()
-        virtual_phone(stranger, other)
+        laptop = browser.new_context()
+        other = laptop.new_page()
+        virtual_phone(laptop, other)
         other.goto(KEY_DOOR)
         other.click("#door-key")
         other.wait_for_function(
             "document.querySelector('#door-msg').textContent.includes('did not unlock')",
             timeout=90000)
-        check("another phone does not get in", not other.is_visible("#help-bar"))
+        check("a device without a key does not get in", not other.is_visible("#help-bar"))
+        other.click("#door-other")
+        other.fill("input[name=code]", code)
+        other.fill("#door-pin", PIN)
+        other.click("#door-form button")
+        other.click("#new-key")
+        other.wait_for_selector("#new-key", state="hidden")
+        saved = docker("exec", name, "cat", "/data/state/passkey.json")
+        check("with code and PIN it gets its own key", saved.count('"rp_id"') == 2, saved)
+        other.click("#help-done")
+        other.wait_for_selector("#door", state="visible")
+        handoff()
+        other.goto(KEY_DOOR)
+        other.click("#door-key")
+        other.wait_for_selector("#help-bar", state="visible")
+        check("and from then on opens with it", other.is_visible("#help-done"))
+        other.click("#help-done")
+        other.wait_for_selector("#door", state="visible")
+        handoff()
 
         before = clicks()
         held("asks with a key registered", script(pay(), port), before)

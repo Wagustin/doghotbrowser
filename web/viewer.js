@@ -332,6 +332,7 @@ function showDoor(message, withForm) {
   document.querySelector("#door-msg").textContent = message;
   document.querySelector("#door-form").hidden = !withForm;
   document.querySelector("#door-key").hidden = true;
+  document.querySelector("#door-other").hidden = true;
 }
 
 // The security key: the phone unlocks it with a face or a finger.
@@ -353,8 +354,19 @@ async function sendKey(path, credential, more) {
   if (!response.ok) throw new Error("refused");
 }
 
-function offerUnlock(state) {
-  showDoor("The agent asked for your help.", false);
+function offerUnlock(state, login) {
+  const locked = login === "locked";
+  const failed = login === "failed";
+  if (locked) showDoor("Too many wrong PINs. Your security key still works.", false);
+  else showDoor(failed ? "Wrong code or PIN." : "The agent asked for your help.", failed);
+  const other = document.querySelector("#door-other");
+  other.hidden = !state.takesCode || locked || failed;
+  other.onclick = () => {
+    other.hidden = true;
+    document.querySelector("#door-form").hidden = false;
+    document.querySelector("#door-msg").textContent =
+      "Enter the code the agent sent and your PIN. Then you can add this device.";
+  };
   const button = document.querySelector("#door-key");
   button.hidden = false;
   button.onclick = async () => {
@@ -362,7 +374,7 @@ function offerUnlock(state) {
       const credential = await navigator.credentials.get({ publicKey: {
         challenge: bytes(state.key.challenge),
         rpId: state.host,
-        allowCredentials: [{ type: "public-key", id: from64(state.key.id) }],
+        allowCredentials: state.key.ids.map((id) => ({ type: "public-key", id: from64(id) })),
         userVerification: "required",
       } });
       await sendKey("/viewer/passkey/login", credential, {
@@ -385,7 +397,13 @@ function offerUnlock(state) {
 function offerNewKey(state) {
   const button = document.querySelector("#new-key");
   button.hidden = !state.enroll || !window.PublicKeyCredential;
-  document.querySelector("#new-key-note").hidden = button.hidden;
+  const note = document.querySelector("#new-key-note");
+  note.hidden = button.hidden;
+  if (state.keys.length) {
+    const newest = new Date(state.newestKey * 1000).toLocaleDateString();
+    note.firstElementChild.textContent =
+      `Security keys on this agent: ${state.keys.length}, last added ${newest}.`;
+  }
   button.onclick = async () => {
     releaseControl();
     try {
@@ -396,15 +414,17 @@ function offerNewKey(state) {
         pubKeyCredParams: [{ type: "public-key", alg: -7 }],
         authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
         attestation: "none",
+        excludeCredentials: state.keys.map((id) => ({ type: "public-key", id: from64(id) })),
       } });
       await sendKey("/viewer/passkey/register", credential, {
         authData: to64(credential.response.getAuthenticatorData()),
         publicKey: to64(credential.response.getPublicKey()),
       });
       location.replace("/");
-    } catch {
-      document.querySelector("#help-reason").textContent =
-        "The key was not created. Try again, or open the link in Safari or Chrome.";
+    } catch (error) {
+      document.querySelector("#help-reason").textContent = error?.name === "InvalidStateError"
+        ? "This device already has a key."
+        : "The key was not created. Try again, or open the link in Safari or Chrome.";
     }
   };
 }
@@ -416,10 +436,10 @@ function startRemote(state) {
     const pin = document.querySelector("#door-pin");
     pin.hidden = !state.pin;
     pin.required = !!state.pin;
-    if (state.key) offerUnlock(state);
-    else if (state.wantsKey && state.open) showDoor("The saved security key cannot be read.", false);
+    if (state.key) offerUnlock(state, login);
     else if (login === "locked") showDoor("Too many wrong PINs. Try again in an hour.", false);
     else if (!state.open) showDoor("No help requested right now.", false);
+    else if (!state.takesCode) showDoor("The saved security keys cannot be read.", false);
     else if (login === "failed") showDoor(state.pin ? "Wrong code or PIN." : "Wrong code.", true);
     else showDoor("Paste the code the agent sent you.", true);
     return;

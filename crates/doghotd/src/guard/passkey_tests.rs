@@ -98,7 +98,7 @@ fn a_key_is_kept_and_signs_in() {
     let phone = Phone::new(7);
     assert_eq!(store.registered(), Registered::None);
     store.register(&phone.create("one"), "one").unwrap();
-    assert!(matches!(store.registered(), Registered::Key(_)));
+    assert!(matches!(store.registered(), Registered::Keys(_)));
     assert!(store.verify(&phone.get("two"), "two"));
     // A reply to an earlier question is worth nothing.
     assert!(!store.verify(&phone.get("two"), "three"));
@@ -159,4 +159,19 @@ fn only_a_lasting_name_can_hold_a_key() {
     }
     let local = Store::new(&dir, "http://localhost:7999").unwrap();
     assert_eq!(local.rp_id(), "localhost");
+}
+
+#[test]
+fn keys_add_up_to_a_limit_and_a_broken_file_stays() {
+    let dir = folder("many");
+    let store = Store::new(&dir, ORIGIN).unwrap();
+    for seed in 0..10 {
+        store.register(&Phone::new(seed).create("c"), "c").unwrap();
+    }
+    assert!(store.register(&Phone::new(10).create("c"), "c").is_err());
+    assert!(store.register(&Phone::new(1).create("c"), "c").is_err());
+    assert!(store.newest().is_some());
+    std::fs::write(dir.join(FILE), "[").unwrap();
+    assert!(store.register(&Phone::new(1).create("c"), "c").is_err());
+    assert_eq!(std::fs::read(dir.join(FILE)).unwrap(), b"[");
 }

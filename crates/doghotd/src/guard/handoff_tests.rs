@@ -87,41 +87,82 @@ fn a_pin_is_asked_and_wrong_ones_lock_the_door() {
     assert!(!super::Gate::new(None).with_pin("short").has_pin());
 }
 
+/// Signs in with code and PIN and registers this phone's key.
+fn add_key(gate: &Gate, phone: &crate::guard::passkey::tests::Phone) -> HeaderMap {
+    let (_, code, _) = gate.open("add").unwrap();
+    let sid = gate.login(&code.unwrap(), "correct horse").unwrap();
+    let mine = cookie(&format!("doghot_viewer={sid}"));
+    let challenge = gate.enrolment(&mine).unwrap();
+    gate.register_key(&mine, &phone.create(&challenge)).unwrap();
+    mine
+}
+
+fn unlock(gate: &Gate, phone: &crate::guard::passkey::tests::Phone) -> Result<String, LoginError> {
+    let (challenge, _) = gate.key_question().ok_or(LoginError::Closed)?;
+    gate.login_key(&phone.get(&challenge))
+}
+
 #[test]
-fn a_key_takes_the_place_of_the_code() {
+fn each_device_gets_its_own_key() {
     use crate::guard::passkey::tests::{folder, Phone};
     let dir = folder("gate");
     let gate = gate().with_pin("correct horse").with_keys(&dir);
-    let phone = Phone::new(3);
-    // Without the PIN nobody gets far enough to make a key.
-    let (_, code, _) = gate.open("first").unwrap();
-    let code = code.unwrap();
-    assert_eq!(gate.login(&code, ""), Err(LoginError::Bad));
-    let mine = cookie(&format!(
-        "doghot_viewer={}",
-        gate.login(&code, "correct horse").unwrap()
-    ));
-    let challenge = gate.enrolment(&mine).unwrap();
-    gate.register_key(&mine, &phone.create(&challenge)).unwrap();
+    let (phone, laptop) = (Phone::new(3), Phone::new(4));
+    let mine = add_key(&gate, &phone);
     assert!(gate.session(&mine).is_some());
+    // One sign in makes one key.
     assert!(gate.enrolment(&mine).is_none());
-    assert!(gate
-        .register_key(&mine, &Phone::new(4).create(&challenge))
-        .is_err());
+    assert!(gate.register_key(&mine, &laptop.create("x")).is_err());
 
+    // The code is still sent, and alone it is worth nothing.
     let (_, code, _) = gate.open("second").unwrap();
+    assert_eq!(gate.login(&code.unwrap(), ""), Err(LoginError::Bad));
+    assert_eq!(unlock(&gate, &laptop), Err(LoginError::Bad));
+    add_key(&gate, &laptop);
+    for device in [&phone, &laptop] {
+        gate.open("again").unwrap();
+        let sid = unlock(&gate, device).unwrap();
+        // A session opened with a key makes no more of them.
+        let theirs = cookie(&format!("doghot_viewer={sid}"));
+        assert!(gate.enrolment(&theirs).is_none());
+    }
+    assert_eq!(gate.key_ids().len(), 2);
+}
+
+#[test]
+fn wrong_codes_and_pins_do_not_shut_out_a_key() {
+    use crate::guard::passkey::tests::{folder, Phone};
+    let dir = folder("locked");
+    let gate = gate().with_pin("correct horse").with_keys(&dir);
+    let phone = Phone::new(3);
+    add_key(&gate, &phone);
+    for _ in 0..5 {
+        let (_, code, _) = gate.open("guess").unwrap();
+        let _ = gate.login(&code.unwrap(), "a wrong guess");
+    }
+    let (_, code, _) = gate.open("locked").unwrap();
+    assert_eq!(
+        gate.login(&code.unwrap(), "correct horse"),
+        Err(LoginError::Locked)
+    );
+    for _ in 0..5 {
+        let _ = gate.login("0000-0000", "");
+    }
+    assert!(unlock(&gate, &phone).is_ok());
+}
+
+#[test]
+fn without_the_pin_only_the_key_opens() {
+    use crate::guard::passkey::tests::{folder, Phone};
+    let dir = folder("removed");
+    let phone = Phone::new(3);
+    add_key(&gate().with_pin("correct horse").with_keys(&dir), &phone);
+    let gate = gate().with_keys(&dir);
+    let (_, code, _) = gate.open("later").unwrap();
     assert_eq!(code, None);
-    assert_eq!(gate.login("", "correct horse"), Err(LoginError::Bad));
-    let (challenge, _) = gate.key_question().unwrap();
-    let stranger = Phone::new(4).get(&challenge);
-    assert_eq!(gate.login_key(&stranger), Err(LoginError::Bad));
-    let reply = phone.get(&challenge);
-    assert!(gate.login_key(&reply).is_ok());
-    // Spent: the same answer opens nothing, not even a new door.
-    assert_eq!(gate.login_key(&reply), Err(LoginError::Closed));
-    gate.open("third").unwrap();
-    assert_eq!(gate.login_key(&reply), Err(LoginError::Bad));
+    assert_eq!(gate.login("ABCD-EFGH", ""), Err(LoginError::Bad));
     assert!(gate.can_approve());
+    assert!(unlock(&gate, &phone).is_ok());
 }
 
 #[test]

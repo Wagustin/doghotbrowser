@@ -1,5 +1,5 @@
-//! The owner's security key (WebAuthn, ES256) for the remote viewer. There is
-//! one per host: phones sync it, and losing it means deleting the file.
+//! The owner's security keys (WebAuthn, ES256) for the remote viewer, one per
+//! device. Deleting the file forgets them all.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 use serde::{Deserialize, Serialize};
@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 
 const FILE: &str = "passkey.json";
+const MOST: usize = 10;
 /// What comes before the point in the DER form of a P-256 public key.
 const SPKI: [u8; 26] = [
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
@@ -21,6 +22,8 @@ struct Credential {
     rp_id: String,
     id: String,
     point: String,
+    /// Seconds since 1970.
+    added: u64,
 }
 
 /// What the browser hands back, every field in base64url.
@@ -42,7 +45,7 @@ pub struct Reply {
 #[derive(Debug, PartialEq)]
 pub enum Registered {
     None,
-    Key(String),
+    Keys(Vec<String>),
     /// The file is there and cannot be read: nobody gets in from outside.
     Broken,
 }
@@ -78,23 +81,33 @@ impl Store {
     }
 
     /// Read every time, so deleting the file takes effect at once.
-    fn read(&self) -> Result<Option<Credential>, ()> {
+    fn all(&self) -> Result<Vec<Credential>, ()> {
         let text = match std::fs::read(&self.path) {
             Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(_) => return Err(()),
         };
-        let found: Credential = serde_json::from_slice(&text).map_err(|_| ())?;
-        // A key made for another address cannot be used here.
-        Ok(Some(found).filter(|c| c.rp_id == self.rp_id))
+        serde_json::from_slice(&text).map_err(|_| ())
+    }
+
+    /// A key made for another address cannot be used here.
+    fn here(&self) -> Result<Vec<Credential>, ()> {
+        let mut all = self.all()?;
+        all.retain(|c| c.rp_id == self.rp_id);
+        Ok(all)
     }
 
     pub fn registered(&self) -> Registered {
-        match self.read() {
-            Ok(None) => Registered::None,
-            Ok(Some(c)) => Registered::Key(c.id),
+        match self.here() {
+            Ok(keys) if keys.is_empty() => Registered::None,
+            Ok(keys) => Registered::Keys(keys.into_iter().map(|c| c.id).collect()),
             Err(()) => Registered::Broken,
         }
+    }
+
+    /// When the newest key was added, so a stranger's one can be noticed.
+    pub fn newest(&self) -> Option<u64> {
+        self.here().ok()?.iter().map(|c| c.added).max()
     }
 
     /// Checks what both ceremonies share and returns the authenticator data.
@@ -141,16 +154,30 @@ impl Store {
         if point.len() != 65 || point[0] != 4 {
             return Err(REFUSED.into());
         }
-        let credential = Credential {
+        // A file that cannot be read is not written over.
+        let mut all = self.all().map_err(|()| "the saved keys cannot be read")?;
+        if all
+            .iter()
+            .any(|c| c.rp_id == self.rp_id && c.id == reply.id)
+        {
+            return Err("this key is already saved".into());
+        }
+        if all.len() >= MOST {
+            return Err("too many keys: delete passkey.json and start over".into());
+        }
+        all.push(Credential {
             rp_id: self.rp_id.clone(),
             id: reply.id.clone(),
             point: URL_SAFE_NO_PAD.encode(point),
-        };
-        self.write(&credential)
+            added: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        });
+        self.write(&all)
             .map_err(|e| format!("the key could not be saved: {e}"))
     }
 
-    fn write(&self, credential: &Credential) -> std::io::Result<()> {
+    fn write(&self, keys: &[Credential]) -> std::io::Result<()> {
         let next = self.path.with_extension("new");
         let mut file = std::fs::OpenOptions::new()
             .write(true)
@@ -158,7 +185,7 @@ impl Store {
             .truncate(true)
             .mode(0o600)
             .open(&next)?;
-        file.write_all(&serde_json::to_vec(credential)?)?;
+        file.write_all(&serde_json::to_vec(keys)?)?;
         file.sync_all()?;
         std::fs::rename(next, &self.path)
     }
@@ -167,10 +194,7 @@ impl Store {
     /// counter is not looked at: synced keys leave it at zero.
     pub fn verify(&self, reply: &Reply, challenge: &str) -> bool {
         let check = || -> Option<()> {
-            let known = self.read().ok()??;
-            if known.id != reply.id {
-                return None;
-            }
+            let known = self.here().ok()?.into_iter().find(|c| c.id == reply.id)?;
             let (client, mut signed) = self.checked(reply, "webauthn.get", challenge)?;
             signed.extend_from_slice(&Sha256::digest(&client));
             UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, decode(&known.point)?)

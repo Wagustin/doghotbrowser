@@ -168,7 +168,7 @@ When a CAPTCHA, a verification code or a payment needs a human, or a guarded act
 
 Turn the approval gate on (`DOGHOT_GUARD_ACTIONS`, `DOGHOT_GUARD_DOMAINS`), publish the viewer and set `DOGHOT_VIEWER_PIN`. A guarded click, key, typed line, drag or password fill then returns `approval_needed` instead of waiting. The agent sends you the link, you see what, where and a picture, and Approve or Reject. The approval lasts 10 minutes, works once, and is dropped if the agent does anything else, the page reloads or the button itself changes. Other text on the page, such as a total, is not checked. The PIN is what stops the agent from approving itself: set it yourself on the server and never send it in a chat. Details: [docs/CONFIG.md](docs/CONFIG.md#approvals).
 
-**Security key instead of the code.** With a fixed address and the PIN set, sign in once with code and PIN and press *Create a security key*. From then on the link opens with Face ID, a fingerprint or a hardware key: there is nothing to copy, and neither code nor PIN opens the door. Details and recovery: [docs/CONFIG.md](docs/CONFIG.md#security-key).
+**Security key instead of the code.** With a fixed address and the PIN set, sign in once with code and PIN and press *Create a security key*. From then on the link opens with Face ID, a fingerprint or a hardware key, with nothing to copy, and the code alone opens nothing. Another computer or phone gets its own key the same way, with a code from the agent and your PIN. Details and recovery: [docs/CONFIG.md](docs/CONFIG.md#security-key).
 
 ## Stability
 

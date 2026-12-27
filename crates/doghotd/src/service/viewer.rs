@@ -100,7 +100,10 @@ async fn door_state(State(state): State<AppState>, headers: HeaderMap) -> Respon
         "pin": gate.has_pin(),
         "wantsKey": gate.wants_key(),
         "host": gate.key_host(),
-        "key": question.map(|(challenge, id)| json!({"challenge": challenge, "id": id})),
+        "key": question.map(|(challenge, ids)| json!({"challenge": challenge, "ids": ids})),
+        "takesCode": gate.takes_code(),
+        "keys": if logged_in { gate.key_ids() } else { Vec::new() },
+        "newestKey": logged_in.then(|| gate.newest_key()).flatten(),
         "enroll": gate.enrolment(&headers),
     }))
     .into_response()

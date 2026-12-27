@@ -1,6 +1,7 @@
 //! Remote help: a door to the viewer that stays closed until the agent asks a
 //! person for help, and opens with a code that works once. An owner with the
-//! PIN can register a security key; from then on only the key opens it.
+//! PIN can register a security key per device; from then on the code alone
+//! opens nothing.
 use super::{
     approval::random_id,
     passkey::{Registered, Reply, Store},
@@ -31,8 +32,8 @@ pub struct ViewerConfig {
 
 struct Session {
     until: Instant,
-    /// What a new key must sign. Only sessions opened with the PIN, while no
-    /// key exists, have one.
+    /// What a new key must sign. Only sessions opened with the PIN have one,
+    /// and it is spent on one key.
     enroll: Option<String>,
 }
 
@@ -90,9 +91,29 @@ impl Gate {
             .map_or(Registered::None, Store::registered)
     }
 
-    /// Whether the code no longer opens the door.
+    /// Whether a security key is in use.
     pub fn wants_key(&self) -> bool {
         self.key() != Registered::None
+    }
+
+    /// Whether a typed code opens anything. With keys it needs the PIN too.
+    pub fn takes_code(&self) -> bool {
+        match self.key() {
+            Registered::None => true,
+            Registered::Keys(_) => self.pin.is_some(),
+            Registered::Broken => false,
+        }
+    }
+
+    pub fn key_ids(&self) -> Vec<String> {
+        match self.key() {
+            Registered::Keys(ids) => ids,
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn newest_key(&self) -> Option<u64> {
+        self.keys.as_ref()?.newest()
     }
 
     /// Whether only the owner can get in, so an approval button can be trusted.
@@ -135,7 +156,7 @@ impl Gate {
     }
 
     /// As `open`; with `stay`, whoever is already signed in stays. There is no
-    /// code to send once the owner has a key.
+    /// code to send when only a key can open the door.
     pub fn open_door(
         &self,
         reason: &str,
@@ -144,9 +165,9 @@ impl Gate {
         let config = self.config.as_ref().ok_or(
             "remote viewer not configured; ask the person to use the local viewer instead",
         )?;
-        let code = match self.wants_key() {
-            true => None,
-            false => Some(new_code()?),
+        let code = match self.takes_code() {
+            true => Some(new_code()?),
+            false => None,
         };
         let challenge = random_id()?;
         if !stay {
@@ -175,9 +196,10 @@ impl Gate {
         if !self.is_open() {
             return Err(LoginError::Closed);
         }
-        if self.wants_key() {
+        if !self.takes_code() {
             return Err(LoginError::Bad);
         }
+        let has_keys = self.wants_key();
         let sid = random_id().map_err(|_| LoginError::Closed)?;
         let typed: String = typed
             .chars()
@@ -192,7 +214,10 @@ impl Gate {
             state.attempts += 1;
             if state.attempts >= MAX_ATTEMPTS {
                 state.code = None;
-                state.open_until = None;
+                // Or a stranger could shut out the owner's key.
+                if !has_keys {
+                    state.open_until = None;
+                }
             }
             return Err(LoginError::Bad);
         }
@@ -218,15 +243,13 @@ impl Gate {
         Ok(sid)
     }
 
-    /// The door challenge and the key that may answer it.
-    pub fn key_question(&self) -> Option<(String, String)> {
-        let Registered::Key(id) = self.key() else {
-            return None;
-        };
-        if !self.is_open() {
+    /// The door challenge and the keys that may answer it.
+    pub fn key_question(&self) -> Option<(String, Vec<String>)> {
+        let ids = self.key_ids();
+        if ids.is_empty() || !self.is_open() {
             return None;
         }
-        Some((self.state().challenge.clone(), id))
+        Some((self.state().challenge.clone(), ids))
     }
 
     /// Signs in with the security key.
@@ -249,9 +272,6 @@ impl Gate {
 
     /// What a new key must sign, if this session may make one.
     pub fn enrolment(&self, headers: &HeaderMap) -> Option<String> {
-        if self.wants_key() {
-            return None;
-        }
         let (sid, _) = self.session(headers)?;
         self.state().sessions.get(&sid)?.enroll.clone()
     }
@@ -260,13 +280,17 @@ impl Gate {
         self.keys.as_ref().map(Store::rp_id)
     }
 
-    /// Keeps the owner's key and ends every other session.
+    /// Keeps a key of the owner's and ends every other session.
     pub fn register_key(&self, headers: &HeaderMap, reply: &Reply) -> Result<(), String> {
-        let challenge = self.enrolment(headers).ok_or("sign in again first")?;
+        const AGAIN: &str = "sign in with the code and PIN again";
         let keys = self.keys.as_ref().ok_or("no security key here")?;
-        let (sid, _) = self.session(headers).ok_or("sign in again first")?;
-        keys.register(reply, &challenge)?;
+        let (sid, _) = self.session(headers).ok_or(AGAIN)?;
+        // Held throughout: two at once must not lose a key.
         let mut state = self.state();
+        let session = state.sessions.get_mut(&sid).ok_or(AGAIN)?;
+        let challenge = session.enroll.as_deref().ok_or(AGAIN)?;
+        keys.register(reply, challenge)?;
+        session.enroll = None;
         state.sessions.retain(|other, _| *other == sid);
         state.code = None;
         state.open_until = None;

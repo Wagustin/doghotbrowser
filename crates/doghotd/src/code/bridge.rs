@@ -226,11 +226,15 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
         .guard
         .viewer
         .open_door(args["reason"].as_str().unwrap_or(""), approving)?;
-    let they = match (approving, code.is_some()) {
-        (true, true) => "enter the code and their PIN, press Approve or Reject",
-        (false, true) => "enter the code, press Done",
-        (true, false) => "unlock with their security key, press Approve or Reject",
-        (false, false) => "unlock with their security key, press Done",
+    let unlock = match (env.guard.viewer.wants_key(), code.is_some()) {
+        (false, _) => "enter the code",
+        (true, false) => "unlock with their security key",
+        (true, true) => "unlock with their security key (on a device without one: code and PIN)",
+    };
+    let finish = match (approving, env.guard.viewer.wants_key()) {
+        (true, false) => "and their PIN, press Approve or Reject",
+        (true, true) => "press Approve or Reject",
+        (false, _) => "press Done",
     };
     let (send, about) = match code {
         Some(_) => (
@@ -240,8 +244,9 @@ fn ask_for_help(env: &BridgeEnv, args: &Value) -> Result<String, String> {
         None => ("this url (there is no code)", ""),
     };
     let next = format!(
-        "End your turn: send the person {send} and what you need. They {they} and reply. Then \
-         continue on this same tab.{about} Call handoff only once and wait for their reply."
+        "End your turn: send the person {send} and what you need. They {unlock}, {finish} and \
+         reply. Then continue on this same tab.{about} Call handoff only once and wait for their \
+         reply."
     );
     Ok(json!({"url": url, "code": code, "expiresInSecs": secs, "next": next}).to_string())
 }
