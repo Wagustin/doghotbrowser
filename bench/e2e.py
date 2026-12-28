@@ -788,6 +788,16 @@ def tabs():
     '''))
     checks["tabs_all_open"] = "open=6" in reply
     checks["tabs_form_kept"] = "note=half-written" in reply
+    reply = json.dumps(run_js('''
+        var pages = doghot.tabs.list().targetInfos.filter(function (t) { return t.type === "page"; });
+        doghot.tabs.activate(pages[2].targetId);
+        doghot.tabs.close(pages[2].targetId);
+        var note = doghot.viewJson({scope: "page"}).elements.filter(function (e) {
+            return e.name === "Low note"; })[0];
+        doghot.fill("#" + note.id, "after-close");
+        return doghot.viewJson({scope: "page"}).elements.map(function (e) { return e.value; }).join(" ");
+    '''))
+    checks["tabs_close_keeps_pointer_and_page"] = "after-close" in reply
     run_js("return doghot.reset();")
     checks["tabs_restart"] = restart({"DOGHOT_REST_LIGHT_AFTER": "3s", "DOGHOT_REST_DEEP_AFTER": "8s"})
     run_js('''

@@ -265,6 +265,8 @@ async fn reattach_if_closed(
         return;
     };
     attach_target(driver, browser, &next.id).await;
+    // Chromium picks what to show next on its own; it must be the one we read.
+    let _ = driver.activate_tab(&next.id).await;
 }
 
 async fn attach_target(

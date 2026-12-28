@@ -144,6 +144,9 @@ pub(super) async fn mcp_handler(
         vault: &state.vault,
         guard: &state.guard,
     };
+    if state.rfb.take_touched() {
+        driver.bring_to_front(&session).await;
+    }
     let outcome = crate::actions::run(&ctx, name, &args).await;
     let ms = t0.elapsed().as_millis() as u64;
     state.guard.audit.record(
