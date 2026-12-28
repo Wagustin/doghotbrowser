@@ -76,6 +76,16 @@
       <div id="desktop-hint">Click the screen to take control</div>
     </div>
   </main>
-  <script type="module" src="/viewer.js"></script>
+  <script>
+    // Lose one file on the way (a phone changing network) and the module below
+    // never runs, leaving a bare page. Load it again: what follows "#" is kept.
+    function loadAgain() {
+      const tries = Number(sessionStorage.getItem("reloads") || 0);
+      if (tries >= 4) return;
+      sessionStorage.setItem("reloads", tries + 1);
+      setTimeout(() => location.reload(), 500 * (tries + 1));
+    }
+  </script>
+  <script type="module" src="/viewer.js" onerror="loadAgain()"></script>
 </body>
 </html>

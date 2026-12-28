@@ -632,6 +632,7 @@ async function viewerState() {
 }
 
 async function start() {
+  sessionStorage.removeItem("reloads");
   const state = await viewerState();
   if (state) {
     startRemote(state);

@@ -5,8 +5,9 @@
 ### Fixed
 - Heavy sites no longer crash their tab: `DOGHOT_ULTRA_COMPACT` stopped
   capping the JavaScript heap at 128 MB, and the default cap is now 512 MB.
-- A failed first request no longer makes the phone show the local panel
-  instead of signing in.
+- A file or request lost while the remote page loads (a phone changing
+  network) no longer leaves it looking like the local panel, not signed in:
+  the page loads again by itself.
 - Errors for a stuck page and for a write inside `query` say what to do.
 
 ## 1.5.0 — 2026-12-28
