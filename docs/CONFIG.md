@@ -168,6 +168,7 @@ Further `[rest]` options exist only in TOML: `propose_after_tab_idle`
 | --- | --- | --- | --- |
 | `DOGHOT_MODE` | — | `code-js` | `code-js` (embedded Boa JavaScript engine) or `classic` (one tool per turn); unknown values fall back to the build default |
 | `DOGHOT_MAX_SCRIPT_CALLS` | — | `32` | Tool calls allowed per script, 1–100 |
+| `DOGHOT_MAX_TABS` | — | `6` | Tabs kept open at once with the `cdp` driver, 1–12. Past it, or with memory almost full, opening one fails and nothing is closed |
 | `DOGHOT_SCRIPT_TIMEOUT_SECS` | — | `60` | Wall-clock timeout per script, 1–300 |
 | `DOGHOT_MAX_OUTPUT_BYTES` | — | `262144` | Script output cap in bytes, 4096–1048576 |
 | `DOGHOT_WORKER_CPU_SECS` | — | `60` | CPU-seconds rlimit for the isolated JS worker; doghotd sets it to the script timeout plus one second when it spawns the worker |
@@ -231,6 +232,12 @@ inside a frame from another site. Filling a secret clicks its field, so that
 click may need approval too. A page can still change its labels during the
 press itself or lie in them: list the sites that matter in
 `DOGHOT_GUARD_DOMAINS`.
+
+One frame is the exception: Google's sign-in button, when the browser itself
+reports the live frame at `https://accounts.google.com/gsi/button`. A click on
+it goes ahead. A page can show that real button where you did not ask to sign
+in, and receive your name and address if it is pressed; keys inside the frame
+stay blocked.
 
 | Environment variable | TOML key | Default | Description |
 | --- | --- | --- | --- |

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0 — 2026-12-28
+
+### Added
+- Tabs stay open with their pages and forms (`cdp` driver), up to
+  `DOGHOT_MAX_TABS` (6). Past it, opening fails and nothing is closed.
+- `doghot.tabs.activate` and `close` take a `targetId`.
+- Google's own sign-in button frame can be clicked with the approval gate on.
+  Every other frame of another site is still refused.
+
+### Changed
+- `secrets.fill` and `fill("#id")` scroll to the field first.
+- A refused fill or click says why: off the screen, inside a frame, wrong field.
+- A hidden secret reads `[stored secret hidden by doghot]`, not `[redacted]`.
+
+### Fixed
+- After hibernation, or after the person changed tabs, the agent works on its
+  own tab again.
+
 ## 1.4.0 — 2026-12-27
 
 ### Changed
