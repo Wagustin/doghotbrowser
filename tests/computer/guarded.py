@@ -114,11 +114,11 @@ def secrets():
             ("Fixed", "password", "shop"), ("Framed", "password", "shop"),
             ("Password", "password", "elsewhere")):
         seen = script(fill(name, field, credential))
-        reason = "origin mismatch" if credential == "elsewhere" else "cannot be verified"
+        reason = "origin mismatch" if credential == "elsewhere" else "nothing was typed"
         check(f"{field} of {credential} is refused in {name}", reason in seen, seen)
     for point in ("500,20", "500,60"):
         seen = script(f"return doghot.secrets.fill('shop', 'password', '{point}');")
-        check(f"a secret is refused on the toolbar at {point}", "cannot be verified" in seen, seen)
+        check(f"a secret is refused on the toolbar at {point}", "nothing was typed" in seen, seen)
     seen = script("return doghot.read() + JSON.stringify(doghot.findAll({role: 'textbox'}));")
     check("the refused fills typed nothing",
           "typed 0" in seen and "framed typed" not in seen and "ana.test" not in seen, seen)

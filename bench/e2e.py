@@ -788,6 +788,7 @@ def tabs():
     '''))
     checks["tabs_all_open"] = "open=6" in reply
     checks["tabs_form_kept"] = "note=half-written" in reply
+    run_js("return doghot.reset();")
     checks["tabs_restart"] = restart({"DOGHOT_REST_LIGHT_AFTER": "3s", "DOGHOT_REST_DEEP_AFTER": "8s"})
     run_js('''
         for (var i = 1; i < 4; i++) doghot.tabs.new("%s/login-low.html?w=" + i);

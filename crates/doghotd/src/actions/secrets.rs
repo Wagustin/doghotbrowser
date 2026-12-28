@@ -158,22 +158,24 @@ async fn check_target(
     let hit = driver
         .hit(session, x, y)
         .await
-        .ok_or("nothing can be read at that point; call view() again")?;
+        .ok_or("nothing can be read at that point; call view() again; nothing was typed")?;
     // The origin check covers the top page only, so never fill inside a frame.
     let tag = hit.tag.as_str();
     if hit.frame != ctx.browser.read().await.target_id || hit.embeds_frame {
         return Err(
-            "the field is inside a frame; secrets are never typed there, use handoff".into(),
+            "the field is inside a frame; secrets are never typed there, use handoff; nothing was typed".into(),
         );
     }
     // The keys go to the focused element, so the checked node must be the one holding focus.
     if !driver.is_focused(session, hit.node).await {
-        return Err("the field did not take the keyboard; something may cover it".into());
+        return Err(
+            "the field did not take the keyboard; something may cover it; nothing was typed".into(),
+        );
     }
     let locked = hit.attribute("disabled").is_some() || hit.attribute("readonly").is_some();
     let kind = hit.attribute("type").unwrap_or("text").to_ascii_lowercase();
     match field_problem(tag, &kind, locked, field) {
-        Some(problem) => Err(problem),
+        Some(problem) => Err(format!("{problem}; nothing was typed")),
         None => Ok(hit.node.id()),
     }
 }

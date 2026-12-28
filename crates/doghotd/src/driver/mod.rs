@@ -162,13 +162,13 @@ pub(crate) trait Driver: Send + Sync {
     fn takes_point(&self, _session: &str, _x: i32, _y: i32) -> bool {
         true
     }
-    /// Waits for a fresh browser to answer, attaches to its first page and
-    /// sends downloads to `downloads`.
     /// Whether background tabs stay open, with their pages and forms, or are
     /// closed and saved as an address.
     fn keeps_tabs(&self) -> bool {
         false
     }
+    /// Waits for a fresh browser to answer, attaches to its first page and
+    /// sends downloads to `downloads`.
     async fn connect(&self, downloads: &Path) -> Result<Attached, String>;
     /// Closes the browser the regular way, which writes cookies to disk.
     async fn close(&self);

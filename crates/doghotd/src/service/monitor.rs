@@ -96,9 +96,7 @@ pub(super) fn spawn(
                     continue;
                 }
                 if reattach(&mut browser, &handle, &health).await {
-                    if let Some(url) = was_on {
-                        crate::actions::return_to(&handle, &url).await;
-                    }
+                    crate::actions::return_to(&handle, was_on.as_deref()).await;
                     hibernate.mark_awake();
                 }
                 continue;
@@ -111,7 +109,9 @@ pub(super) fn spawn(
                     eprintln!("Chromium restart failed: {error}");
                     continue;
                 }
-                let _ = reattach(&mut browser, &handle, &health).await;
+                if reattach(&mut browser, &handle, &health).await {
+                    crate::actions::return_to(&handle, None).await;
+                }
             }
         }
     });

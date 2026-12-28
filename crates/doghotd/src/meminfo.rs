@@ -160,6 +160,14 @@ fn used_of(current: &str, stat: &str, max: &str) -> Option<(u64, u64)> {
     ))
 }
 
+#[cfg(target_os = "linux")]
+pub fn try_cgroup_reclaim(bytes: u64) {
+    let _ = std::fs::write("/sys/fs/cgroup/memory.reclaim", bytes.to_string());
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn try_cgroup_reclaim(_bytes: u64) {}
+
 #[cfg(test)]
 mod used_tests {
     #[test]
@@ -169,11 +177,3 @@ mod used_tests {
         assert_eq!(super::used_of("100", stat, "max\n"), None);
     }
 }
-
-#[cfg(target_os = "linux")]
-pub fn try_cgroup_reclaim(bytes: u64) {
-    let _ = std::fs::write("/sys/fs/cgroup/memory.reclaim", bytes.to_string());
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn try_cgroup_reclaim(_bytes: u64) {}

@@ -169,13 +169,17 @@ pub(crate) async fn active_url(browser: &crate::service::browser::BrowserHandle)
     should_park_url(&url).then_some(url)
 }
 
-/// Goes back to the tab showing `url` once a restored browser has it again.
-pub(crate) async fn return_to(browser: &crate::service::browser::BrowserHandle, url: &str) {
+/// Goes back to the tab showing `url` once a restored browser has it again, and
+/// in any case leaves the tab the agent is on in front.
+pub(crate) async fn return_to(browser: &crate::service::browser::BrowserHandle, url: Option<&str>) {
     let driver = browser.read().await.driver.clone();
     if !driver.keeps_tabs() {
         return;
     }
     for _ in 0..25 {
+        let Some(url) = url else {
+            break;
+        };
         if let Ok(tabs) = driver.tabs().await {
             if let Some(tab) = tabs.pages().find(|tab| tab.url == url) {
                 let _ = driver.activate_tab(&tab.id).await;
@@ -185,6 +189,8 @@ pub(crate) async fn return_to(browser: &crate::service::browser::BrowserHandle, 
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
+    let current = browser.read().await.target_id.clone();
+    let _ = driver.activate_tab(&current).await;
 }
 
 /// A tab that already shows a dialog may never answer, so do not wait long.

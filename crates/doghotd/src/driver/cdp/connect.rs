@@ -90,6 +90,10 @@ pub(super) async fn connect(cdp: &CdpClient, downloads: &Path) -> Result<Attache
         .as_str()
         .ok_or_else(|| "target attach returned no session".to_owned())?
         .to_owned();
+    // The pointer clicks what is in front: that must be the tab we attached to.
+    let _ = cdp
+        .call(None, "Target.activateTarget", json!({"targetId": &target}))
+        .await;
     let _ = cdp
         .call(
             None,

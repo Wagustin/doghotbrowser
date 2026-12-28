@@ -93,7 +93,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "tabs.close",
-        "// [write] Close live or parked tab by index\ndoghot.tabs.close(id: string | number): string;",
+        "// [write] Close a tab by targetId (preferred) or index\ndoghot.tabs.close(id: string | number): string;",
     ),
     (
         "secrets.fill",

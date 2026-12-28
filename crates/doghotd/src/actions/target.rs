@@ -51,9 +51,17 @@ pub(super) fn lookup_element(view: &View, id: u32) -> Option<(i32, i32, f32, Str
     } else {
         (0, 0)
     };
+    let middle = el.rect.y + h / 2;
+    let screen = view.screen_height as i32;
+    // The scatter must not carry a point that is on the screen off it.
+    let y = if (0..screen).contains(&middle) {
+        (middle + oy).clamp(0, screen - 1)
+    } else {
+        middle + oy
+    };
     Some((
         el.rect.x + w / 2 + ox,
-        el.rect.y + h / 2 + oy,
+        y,
         el.rect.width.max(8) as f32,
         format!("#{} {} {:?}", el.id, el.role, el.name),
     ))

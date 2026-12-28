@@ -18,11 +18,25 @@ pub(in crate::code) async fn ensure_in_viewport(
     let sh = view.screen_height as i32;
     // One seen whole is clicked where it is: a button fixed to an edge does not
     // move, and a needless scroll would void a standing approval every time.
-    if sh <= 0 || (el.rect.y >= 0 && el.rect.y + el.rect.height as i32 <= sh) {
+    if sh <= 0 {
         return Ok(el.clone());
     }
-    let delta_y = el.rect.y - (sh / 3);
     let (driver, session) = browser_pair(env).await;
+    let height = el.rect.height as i32;
+    let across = el.rect.x + el.rect.width as i32 / 2;
+    // Under the browser's toolbar is not in view either.
+    if el.rect.y >= 0
+        && el.rect.y + height <= sh
+        && !driver.above_page(&session, across, el.rect.y).await
+    {
+        return Ok(el.clone());
+    }
+    // One taller than the screen is centred, so that its middle can be reached.
+    let delta_y = if height > sh {
+        el.rect.y + height / 2 - sh / 2
+    } else {
+        el.rect.y - sh / 3
+    };
     env.display
         .move_to(el.rect.x + (el.rect.width as i32 / 2), sh / 2);
     run_prim(env, "scroll", &json!({"dy": delta_y, "dx": 0})).await?;
@@ -46,7 +60,8 @@ pub(in crate::code) async fn ensure_in_viewport(
     }
     let found = resolved.unwrap_or_else(|| el.clone());
     let middle = found.rect.y + found.rect.height as i32 / 2;
-    if !(0..sh).contains(&middle) {
+    let across = found.rect.x + found.rect.width as i32 / 2;
+    if !(0..sh).contains(&middle) || driver.above_page(&session, across, middle).await {
         return Err("the element is still outside the visible page after scrolling".into());
     }
     Ok(found)
