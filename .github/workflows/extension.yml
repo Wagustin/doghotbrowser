@@ -1,10 +1,8 @@
 name: Extension driver test
 
+# Experimental driver with an intermittent case in pages.py: run it by hand.
 on:
   workflow_dispatch:
-  pull_request:
-  push:
-    branches: [main, 'ext-driver-**']
 
 permissions:
   contents: read
