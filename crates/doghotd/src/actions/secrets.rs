@@ -85,7 +85,9 @@ pub(super) async fn handle_secrets(
             };
             let raw = super::target::parse_xy(target)?.is_some();
             if (raw || driver.needs_point_check()) && driver.above_page(ctx.session, x, y).await {
-                return Err("credential target cannot be verified".into());
+                return Err(
+                    "the target is above the page (browser toolbar); nothing was typed".into(),
+                );
             }
             // This click is checked and approved like any other.
             let (_, approved) =
@@ -152,34 +154,46 @@ async fn check_target(
     y: i32,
     field: &str,
 ) -> Result<i64, String> {
-    let err = || "credential target cannot be verified".to_owned();
     let (driver, session) = (ctx.driver, ctx.session);
-    let hit = driver.hit(session, x, y).await.ok_or_else(err)?;
+    let hit = driver
+        .hit(session, x, y)
+        .await
+        .ok_or("nothing can be read at that point; call view() again")?;
     // The origin check covers the top page only, so never fill inside a frame.
-    if hit.frame != ctx.browser.read().await.target_id {
-        return Err(err());
+    let tag = hit.tag.as_str();
+    if hit.frame != ctx.browser.read().await.target_id || hit.embeds_frame {
+        return Err(
+            "the field is inside a frame; secrets are never typed there, use handoff".into(),
+        );
     }
     // The keys go to the focused element, so the checked node must be the one holding focus.
     if !driver.is_focused(session, hit.node).await {
-        return Err(err());
+        return Err("the field did not take the keyboard; something may cover it".into());
     }
-    let tag = hit.tag.as_str();
-    if hit.embeds_frame || (tag != "input" && tag != "textarea") {
-        return Err(err());
-    }
-    if hit.attribute("disabled").is_some() || hit.attribute("readonly").is_some() {
-        return Err(err());
-    }
+    let locked = hit.attribute("disabled").is_some() || hit.attribute("readonly").is_some();
     let kind = hit.attribute("type").unwrap_or("text").to_ascii_lowercase();
-    let fits = if field == "password" {
-        tag == "input" && kind == "password"
+    match field_problem(tag, &kind, locked, field) {
+        Some(problem) => Err(problem),
+        None => Ok(hit.node.id()),
+    }
+}
+
+/// Why this element cannot take the credential field, if it cannot.
+fn field_problem(tag: &str, kind: &str, locked: bool, field: &str) -> Option<String> {
+    if tag != "input" && tag != "textarea" {
+        return Some(format!("the target is not an input but a <{tag}>"));
+    }
+    if locked {
+        return Some("the field is disabled or read-only".into());
+    }
+    if field == "password" {
+        (tag != "input" || kind != "password")
+            .then(|| format!("a password goes only in a password field; this one is \"{kind}\""))
+    } else if kind == "password" {
+        Some(format!("{field} cannot go in a password field"))
     } else {
-        kind != "password" && (tag == "textarea" || TEXT_KINDS.contains(&kind.as_str()))
-    };
-    if fits {
-        Ok(hit.node.id())
-    } else {
-        Err(err())
+        (tag != "textarea" && !TEXT_KINDS.contains(&kind))
+            .then(|| format!("{field} cannot go in a \"{kind}\" field"))
     }
 }
 
@@ -196,7 +210,7 @@ async fn active_tab_url(ctx: &super::ActionCtx<'_>) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::valid_field;
+    use super::{field_problem, valid_field};
 
     #[test]
     fn accepts_only_credential_fields() {
@@ -204,5 +218,16 @@ mod tests {
         assert!(valid_field("username"));
         assert!(valid_field("totp"));
         assert!(!valid_field("text"));
+    }
+
+    #[test]
+    fn each_refusal_says_why() {
+        assert_eq!(field_problem("input", "password", false, "password"), None);
+        assert_eq!(field_problem("input", "email", false, "username"), None);
+        let why = |tag, kind, locked, field| field_problem(tag, kind, locked, field).unwrap();
+        assert!(why("div", "text", false, "password").contains("not an input"));
+        assert!(why("input", "text", false, "password").contains("password field"));
+        assert!(why("input", "password", false, "username").contains("password field"));
+        assert!(why("input", "password", true, "password").contains("read-only"));
     }
 }

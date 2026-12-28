@@ -364,8 +364,14 @@ pub(super) async fn aim(
         move_pointer(display, x, y, target_w, ctx.pace).await;
         // The path is rounded; the point that is checked must be the one pressed.
         display.move_to(x, y);
+        // The screen stops the pointer at its edge.
+        if display.pointer() != (x, y) {
+            return Err(format!(
+                "the target ({x},{y}) is outside the screen; scroll to it first"
+            ));
+        }
         if !driver.takes_point(ctx.session, x, y) {
-            return Err("another browser window covers the target; nothing was clicked");
+            return Err("another browser window covers the target; nothing was clicked".to_owned());
         }
         display.focus_under_pointer();
         Ok(())

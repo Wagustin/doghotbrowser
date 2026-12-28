@@ -1,5 +1,6 @@
 //! Async bridge between blocking Boa JS thread and doghotd actions.
 use super::effect;
+use super::popup;
 use super::view_json::{cap_bytes, read_markdown, view_json};
 use crate::{
     actions::{ActionCtx, ActionOutput, ViewCache},
@@ -114,7 +115,12 @@ pub async fn run_with_bridge(
                 tool.clone_into(&mut last_tool);
                 let args = msg.get("args").cloned().unwrap_or(Value::Null);
                 let res = if count > limits.max_calls {
-                    Err(format!("exceeded max {} tool calls", limits.max_calls))
+                    Err(format!(
+                        "limit of {} doghot calls per script reached; this call did not run, \
+                         the earlier ones did. Continue in another execute from the current \
+                         page, do not repeat them",
+                        limits.max_calls
+                    ))
                 } else if env.rfb.is_human_active() {
                     Err("human_in_control".into())
                 } else if read_only_only && !READ_ONLY_TOOLS.contains(&tool) {
@@ -190,6 +196,7 @@ async fn dispatch_internal(env: &BridgeEnv, tool: &str, args: &Value) -> Result<
             effect::run_recipe(tool, args)
         }
         "tabs_list" => run_prim(env, "tabs", &json!({"operation": "list"})).await,
+        "secrets" if args["operation"] == "fill" => popup::fill_secret(env, args).await,
         "secrets_list" => run_prim(env, "secrets", &json!({"operation": "list"})).await,
         "rest_status" => run_prim(env, "rest", &json!({"operation": "status"})).await,
         "audit_list" => serde_json::to_string(&env.guard.audit.recent()).map_err(|e| e.to_string()),

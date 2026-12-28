@@ -381,21 +381,46 @@ def vault():
     fill = 'return doghot.secrets.fill("e2e", "%s", "#%d");'
     checks["vault_fill_user"] = bool(run_js(fill % ("username", user["id"])).get("ok"))
     checks["vault_fill_password"] = bool(run_js(fill % ("password", password["id"])).get("ok"))
-    checks["vault_refuses_text_field"] = not run_js(fill % ("password", user["id"])).get("ok")
-    checks["vault_refuses_frame"] = not run_js(fill % ("password", framed["id"])).get("ok")
+    refused = json.dumps(run_js(fill % ("password", user["id"])))
+    checks["vault_refuses_text_field"] = "only in a password field" in refused
+    refused = json.dumps(run_js(fill % ("password", framed["id"])))
+    checks["vault_refuses_frame"] = "inside a frame" in refused
     _, view = view_now()
     show = find_element(view, "button", "Show password")
     if show:
         call("click", {"target": f"#{show['id']}"})
     revealed = json.dumps(run_js("return doghot.viewJson({});"))
     checks["vault_revealed_password_redacted"] = (TEST_PASSWORD not in revealed
-                                                  and "[redacted]" in revealed)
+                                                  and "[stored secret hidden by doghot]" in revealed)
     _, view = view_now()
     button = find_element(view, "button", "Sign in")
     if button:
         call("click", {"target": f"#{button['id']}"})
     _, view = wait_view(lambda v: has_text(v, "LOGIN_"), 8)
     checks["vault_login_ok"] = has_text(view, "LOGIN_OK")
+    below_the_fold()
+
+
+def below_the_fold():
+    checks = result["checks"]
+    call("navigate", {"url": SITE + "/login-low.html"})
+    reply = run_js('''
+        var all = doghot.viewJson({scope: "page"}).elements;
+        var id = function (name) {
+            return "#" + all.filter(function (e) { return e.role === "textbox" && e.name === name; })[0].id;
+        };
+        doghot.secrets.fill("e2e", "username", id("Low user"));
+        doghot.secrets.fill("e2e", "password", id("Low password"));
+        doghot.scroll(-3000);
+        doghot.wait(500);
+        doghot.fill(id("Low note"), "reached");
+        return JSON.stringify(doghot.viewJson({scope: "page"}).elements);
+    ''')
+    text = json.dumps(reply)
+    checks["vault_fills_below_the_fold"] = bool(reply.get("ok")) and "reached" in text
+    checks["vault_below_the_fold_hidden"] = TEST_PASSWORD not in text
+    text = json.dumps(run_js("for (var i = 0; i < 33; i++) doghot.url(); return 1;"))
+    checks["script_limit_says_what_ran"] = "earlier ones did" in text
 
 
 def popup():

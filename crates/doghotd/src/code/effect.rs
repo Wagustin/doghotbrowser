@@ -112,10 +112,10 @@ pub(super) async fn smart_fill(env: &BridgeEnv, args: &Value) -> Result<String, 
         let el = popup::ensure_in_viewport(env, &found_view, &el, Some(&loc)).await?;
         format!("#{}", el.id)
     } else {
-        args["target"]
+        let given = args["target"]
             .as_str()
-            .ok_or("target or locator is required")?
-            .to_owned()
+            .ok_or("target or locator is required")?;
+        popup::reveal(env, given).await?
     };
     if let Err(err) = run_prim(env, "click", &json!({"target": target})).await {
         return Err(enrich_err(prev.as_ref(), err));

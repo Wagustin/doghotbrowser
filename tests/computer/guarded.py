@@ -166,8 +166,8 @@ def secrets():
     seen = until(READ, "LOGIN_")
     check("username and password log in", "LOGIN_OK" in seen, answers + seen)
     script(click("Show"))
-    seen = until("return doghot.viewJson({});", "[redacted]")
-    check("a revealed password is redacted", "[redacted]" in seen, seen)
+    seen = until("return doghot.viewJson({});", "[stored secret hidden by doghot]")
+    check("a revealed password is redacted", "[stored secret hidden by doghot]" in seen, seen)
     asked, _ = decide("return doghot.click({role: 'textbox', name: 'Pay code'});", "/deny")
     check("an approval does not show a filled password", "Pay code" in asked and PASSWORD not in asked,
           asked.replace(PASSWORD, "PASSWORD"))

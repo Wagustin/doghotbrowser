@@ -44,7 +44,42 @@ pub(in crate::code) async fn ensure_in_viewport(
             break;
         }
     }
-    Ok(resolved.unwrap_or_else(|| el.clone()))
+    let found = resolved.unwrap_or_else(|| el.clone());
+    let middle = found.rect.y + found.rect.height as i32 / 2;
+    if !(0..sh).contains(&middle) {
+        return Err("the element is still outside the visible page after scrolling".into());
+    }
+    Ok(found)
+}
+
+/// The element an id names, or `None` for a point written as `x,y`.
+fn element_id(target: &str) -> Option<u32> {
+    target.trim().trim_start_matches('#').parse().ok()
+}
+
+/// Scrolls to the element `target` names, so the pointer can reach it.
+pub(in crate::code) async fn reveal(env: &BridgeEnv, target: &str) -> Result<String, String> {
+    let Some(id) = element_id(target) else {
+        return Ok(target.to_owned());
+    };
+    let (driver, session) = browser_pair(env).await;
+    let view = env.cache.capture_full_page(&driver, &session).await?;
+    env.cache.store(view.clone()).await;
+    let el = view
+        .elements
+        .iter()
+        .find(|e| e.id == id)
+        .ok_or_else(|| format!("element #{id} is no longer on the page; call view() again"))?;
+    let el = ensure_in_viewport(env, &view, el, None).await?;
+    Ok(format!("#{}", el.id))
+}
+
+pub(in crate::code) async fn fill_secret(env: &BridgeEnv, args: &Value) -> Result<String, String> {
+    let mut args = args.clone();
+    if let Some(target) = args["target"].as_str().filter(|t| !t.trim().is_empty()) {
+        args["target"] = json!(reveal(env, target).await?);
+    }
+    run_prim(env, "secrets", &args).await
 }
 
 pub(in crate::code) async fn recover_vignette(

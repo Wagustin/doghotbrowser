@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub struct SecretScrubber(Arc<Mutex<Vec<String>>>);
 
+const HIDDEN: &str = "[stored secret hidden by doghot]";
+
 impl SecretScrubber {
     pub fn register(&self, secret: &str) {
         // Very short values would redact ordinary words all over the page.
@@ -23,11 +25,11 @@ impl SecretScrubber {
 
     pub fn scrub(&self, text: &str) -> String {
         let Ok(secrets) = self.0.lock() else {
-            return "[redacted]".into();
+            return HIDDEN.into();
         };
-        secrets.iter().fold(text.to_owned(), |out, secret| {
-            out.replace(secret, "[redacted]")
-        })
+        secrets
+            .iter()
+            .fold(text.to_owned(), |out, secret| out.replace(secret, HIDDEN))
     }
 }
 
@@ -40,7 +42,10 @@ mod tests {
         let scrubber = SecretScrubber::default();
         scrubber.register("pa\"ss\\word");
         scrubber.register("ab");
-        assert_eq!(scrubber.scrub("x pa\\\"ss\\\\word ab"), "x [redacted] ab");
+        assert_eq!(
+            scrubber.scrub("x pa\\\"ss\\\\word ab"),
+            "x [stored secret hidden by doghot] ab"
+        );
     }
 
     #[test]
