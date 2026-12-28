@@ -4,12 +4,19 @@ name: ARM64 image
 # publishes :<tag>-arm64 and :<tag>-multiarch. The amd64 image is never rebuilt
 # or retagged: the multiarch index points at the digest release.yml published.
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      publish:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
         description: Released tag to build
         required: true
-        default: v1.0.1
       publish:
         description: Publish after the tests pass
         type: boolean
@@ -102,10 +109,10 @@ jobs:
           name: arm64-test-results
           path: artifacts/
       - name: Save the tested image
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: inputs.publish
         run: docker save doghot:test | gzip > doghot-arm64.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: inputs.publish
         with:
           name: doghot-arm64-image
           path: doghot-arm64.tar.gz
@@ -113,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: inputs.publish && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     needs: test
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

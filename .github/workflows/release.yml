@@ -109,3 +109,15 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
             --title "$GITHUB_REF_NAME" --generate-notes \
             --notes "Container image: ghcr.io/wagustin/doghotbrowser@${DIGEST}"
+
+  arm64:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/arm64-image.yml
+    with:
+      tag: ${{ github.ref_name }}
+      publish: true
