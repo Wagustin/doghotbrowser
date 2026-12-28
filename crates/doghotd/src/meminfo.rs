@@ -136,6 +136,40 @@ fn read_cgroup_mb() -> u64 {
         .unwrap_or(0)
 }
 
+/// Bytes in use, without the file cache the kernel can drop, and the limit.
+/// `None` when there is no limit.
+pub fn memory_used() -> Option<(u64, u64)> {
+    let read = |name: &str| std::fs::read_to_string(format!("/sys/fs/cgroup/{name}")).ok();
+    used_of(
+        &read("memory.current")?,
+        &read("memory.stat")?,
+        &read("memory.max")?,
+    )
+}
+
+fn used_of(current: &str, stat: &str, max: &str) -> Option<(u64, u64)> {
+    let limit = max.trim().parse().ok()?;
+    let cache = stat
+        .lines()
+        .find_map(|line| line.strip_prefix("inactive_file "))
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(0);
+    Some((
+        current.trim().parse::<u64>().ok()?.saturating_sub(cache),
+        limit,
+    ))
+}
+
+#[cfg(test)]
+mod used_tests {
+    #[test]
+    fn the_file_cache_does_not_count() {
+        let stat = "anon 5\ninactive_file 30\n";
+        assert_eq!(super::used_of("100\n", stat, "200\n"), Some((70, 200)));
+        assert_eq!(super::used_of("100", stat, "max\n"), None);
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub fn try_cgroup_reclaim(bytes: u64) {
     let _ = std::fs::write("/sys/fs/cgroup/memory.reclaim", bytes.to_string());

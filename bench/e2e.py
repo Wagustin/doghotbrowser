@@ -26,7 +26,7 @@ BASE = "http://127.0.0.1:7300"
 AGENT_TOKEN = "wave8-agent-test-token-000000000000"
 HUMAN_TOKEN = "wave8-human-test-token-000000000000"
 PHASES = os.environ.get(
-    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist,viewer").split(",")
+    "E2E_PHASES", "core,recovery,mcp,vnc,offscreen,vault,tabs,popup,frames,dialog,files,typing,guard,guard_domain,ssrf,persist,viewer").split(",")
 UPLOAD_DIR = "/tmp/doghot-e2e-uploads"
 DOWNLOAD_DIR = "/tmp/doghot-e2e-downloads"
 
@@ -765,6 +765,44 @@ def persist():
     checks["persist_late_cookie"] = has_text(view, "doghot_late=yes")
 
 
+def tabs():
+    """Tabs stay open with their forms, up to a maximum, and survive a rest."""
+    checks = result["checks"]
+    reply = run_js('''
+        doghot.reset();
+        doghot.navigate("%s/login-low.html?n=0");
+        var note = doghot.viewJson({scope: "page"}).elements.filter(function (e) {
+            return e.name === "Low note"; })[0];
+        doghot.fill("#" + note.id, "half-written");
+        for (var i = 1; i < 6; i++) doghot.tabs.new("%s/login-low.html?n=" + i);
+        return doghot.try(function () { return doghot.tabs.new("%s/login-low.html?n=6"); });
+    ''' % (SITE, SITE, SITE))
+    checks["tabs_seventh_refused"] = "max 6" in json.dumps(reply)
+    reply = json.dumps(run_js('''
+        var all = doghot.tabs.list().targetInfos.filter(function (t) { return t.type === "page"; });
+        var first = all.filter(function (t) { return /n=0/.test(t.url); })[0];
+        doghot.tabs.activate(first.targetId);
+        var note = doghot.viewJson({scope: "page"}).elements.filter(function (e) {
+            return e.name === "Low note"; })[0];
+        return "open=" + all.length + " note=" + note.value;
+    '''))
+    checks["tabs_all_open"] = "open=6" in reply
+    checks["tabs_form_kept"] = "note=half-written" in reply
+    checks["tabs_restart"] = restart({"DOGHOT_REST_LIGHT_AFTER": "3s", "DOGHOT_REST_DEEP_AFTER": "8s"})
+    run_js('''
+        for (var i = 1; i < 4; i++) doghot.tabs.new("%s/login-low.html?w=" + i);
+        doghot.tabs.new("%s/page.html?last");
+        return 1;
+    ''' % (SITE, SITE))
+    checks["tabs_hibernated"] = asleep()
+    reply = json.dumps(run_js('''
+        return doghot.url() + " | " + doghot.tabs.list().targetInfos.map(function (t) { return t.url; }).join(" ");
+    '''))
+    checks["tabs_back_on_the_same_one"] = reply.split("|")[0].count("page.html?last") == 1
+    checks["tabs_restored"] = all("w=%d" % i in reply for i in range(1, 4))
+    checks["tabs_reset"] = restart({}) and bool(run_js("return doghot.reset();").get("ok"))
+
+
 def viewer():
     """The published listener: nothing but the viewer, and only while asked for."""
     checks = result["checks"]
@@ -924,7 +962,7 @@ def main():
         if result["checks"]["healthz"]:
             phases = {"core": core, "recovery": recovery, "mcp": mcp, "vnc": vnc, "offscreen": offscreen,
                       "vault": vault, "popup": popup, "frames": frames, "dialog": dialog, "files": files,
-                      "typing": typing, "guard": guard, "guard_domain": guard_domain, "viewer": viewer,
+                      "typing": typing, "tabs": tabs, "guard": guard, "guard_domain": guard_domain, "viewer": viewer,
                       "ssrf": ssrf, "persist": persist}
             for name in PHASES:
                 if name in phases:

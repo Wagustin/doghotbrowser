@@ -30,6 +30,7 @@ pub(super) fn build_tabs(
     renderer_mb: u64,
     human_control: bool,
     active: &str,
+    pinned: bool,
 ) -> Vec<TabInfo> {
     let pages: Vec<&Tab> = list.pages().collect();
     // Only the total is measured, so share it out; the whole sum on every tab
@@ -43,6 +44,7 @@ pub(super) fn build_tabs(
             target_id: tab.id.clone(),
             active: tab.id == active,
             human_control,
+            pinned,
             memory_mb: each_mb,
             ..Default::default()
         })
@@ -94,7 +96,7 @@ mod tests {
             tabs: vec![tab("a", true), tab("w", false), tab("b", true)],
             ..Default::default()
         };
-        let tabs = build_tabs(&list, 900, false, "b");
+        let tabs = build_tabs(&list, 900, false, "b", false);
         assert_eq!(tabs.len(), 2);
         assert!(!tabs[0].active && tabs[1].active);
         assert_eq!(tabs[0].memory_mb, 450);

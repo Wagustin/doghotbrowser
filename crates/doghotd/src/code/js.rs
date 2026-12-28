@@ -45,12 +45,57 @@ fn explain(error: &str, code: &str) -> String {
     }
 }
 
+/// A tab is named by its position or its `targetId`; anything else is refused.
+fn tab_id(value: &JsValue) -> serde_json::Value {
+    if let Some(number) = value.as_number().filter(|n| *n >= 0.0 && n.fract() == 0.0) {
+        return json!(number as u64);
+    }
+    value.as_string().map_or(
+        serde_json::Value::Null,
+        |s| json!(s.to_std_string_escaped()),
+    )
+}
+
 fn install_doghot_api(ctx: &mut Context) -> JsResult<()> {
     let tabs = ObjectInitializer::new(ctx)
-        .function(NativeFunction::from_fn_ptr(|_, _, c| call_json_val("tabs_list", json!({}), c)), js_string!("list"), 0)
-        .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("tabs", json!({"operation":"new","url":arg_str(a.get_or_undefined(0))}))?).into())), js_string!("new"), 1)
-        .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("tabs", json!({"operation":"activate","id":a.get_or_undefined(0).as_number().unwrap_or(0.0) as u64}))?).into())), js_string!("activate"), 1)
-        .function(NativeFunction::from_fn_ptr(|_, a, _| Ok(js_string!(call_raw("tabs", json!({"operation":"close","id":a.get_or_undefined(0).as_number().unwrap_or(0.0) as u64}))?).into())), js_string!("close"), 1)
+        .function(
+            NativeFunction::from_fn_ptr(|_, _, c| call_json_val("tabs_list", json!({}), c)),
+            js_string!("list"),
+            0,
+        )
+        .function(
+            NativeFunction::from_fn_ptr(|_, a, _| {
+                Ok(js_string!(call_raw(
+                    "tabs",
+                    json!({"operation":"new","url":arg_str(a.get_or_undefined(0))})
+                )?)
+                .into())
+            }),
+            js_string!("new"),
+            1,
+        )
+        .function(
+            NativeFunction::from_fn_ptr(|_, a, _| {
+                Ok(js_string!(call_raw(
+                    "tabs",
+                    json!({"operation":"activate","id":tab_id(a.get_or_undefined(0))})
+                )?)
+                .into())
+            }),
+            js_string!("activate"),
+            1,
+        )
+        .function(
+            NativeFunction::from_fn_ptr(|_, a, _| {
+                Ok(js_string!(call_raw(
+                    "tabs",
+                    json!({"operation":"close","id":tab_id(a.get_or_undefined(0))})
+                )?)
+                .into())
+            }),
+            js_string!("close"),
+            1,
+        )
         .build();
     let secrets = ObjectInitializer::new(ctx)
         .function(

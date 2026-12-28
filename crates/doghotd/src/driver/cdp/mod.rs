@@ -56,6 +56,10 @@ impl CdpDriver {
 
 #[async_trait::async_trait]
 impl Driver for CdpDriver {
+    fn keeps_tabs(&self) -> bool {
+        true
+    }
+
     async fn connect(&self, downloads: &Path) -> Result<Attached, String> {
         connect::connect(&self.0, downloads).await
     }

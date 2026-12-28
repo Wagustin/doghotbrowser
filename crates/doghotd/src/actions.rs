@@ -123,6 +123,8 @@ async fn dispatch(ctx: &ActionCtx<'_>, name: &str, args: &Value) -> Result<Actio
     run_single(&ctx, name, args).await
 }
 
+pub(crate) use tabs::{active_url, return_to};
+
 /// Moves to a living tab when the active one closed itself, e.g. a login popup.
 pub(crate) async fn ensure_active_tab(
     driver: &DriverHandle,

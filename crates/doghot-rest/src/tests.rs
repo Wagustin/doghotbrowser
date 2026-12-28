@@ -146,3 +146,28 @@ fn expired_proposals_and_heavy_tabs_use_stable_target_id() {
         .tick(14, &in_use)
         .contains(&RestEffect::Discard("tab-9".into())));
 }
+
+#[test]
+fn a_pinned_tab_outlives_any_weight_and_the_browser_still_rests() {
+    let mut m = RestMachine::new(RestConfig {
+        light_after_ms: 1,
+        deep_after_ms: 2,
+        ..Default::default()
+    });
+    let tab = TabInfo {
+        id: 1,
+        target_id: "kept".into(),
+        pinned: true,
+        memory_mb: 900,
+        ..Default::default()
+    };
+    let effects = m.tick(
+        2,
+        &RestInput {
+            last_agent_ms: 0,
+            last_human_ms: 0,
+            tabs: vec![tab],
+        },
+    );
+    assert_eq!(effects, vec![RestEffect::PauseBrowser]);
+}

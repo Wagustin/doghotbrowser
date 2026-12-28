@@ -47,19 +47,18 @@ pub(super) async fn unpark_tab(
     browser: &BrowserHandle,
     parked_idx: usize,
 ) -> Result<String, String> {
-    let tab = {
-        let mut live = browser.write().await;
-        if parked_idx >= live.parked.len() {
-            return Err("tab not found".into());
-        }
-        live.parked.remove(parked_idx)
-    };
+    let tab = browser.read().await.parked.get(parked_idx).cloned();
+    let tab = tab.ok_or("tab not found")?;
     let target_id = driver.open_tab(&tab.url).await?;
     if let Some(session) = driver.attach_tab(&target_id).await? {
         let _ = driver.activate_tab(&target_id).await;
         switch_session(driver, browser, &target_id, session).await;
     }
-    park_background_tabs(driver, browser, &target_id).await;
+    // Forgotten only now that it is open again.
+    browser.write().await.parked.retain(|p| p.url != tab.url);
+    if !driver.keeps_tabs() {
+        park_background_tabs(driver, browser, &target_id).await;
+    }
     Ok(format!("unparked tab ({})", tab.url))
 }
 
@@ -100,7 +99,7 @@ fn keep_ids(list: &TabList, active_id: &str) -> HashSet<String> {
     keep
 }
 
-fn should_park_url(url: &str) -> bool {
+pub(super) fn should_park_url(url: &str) -> bool {
     !url.is_empty() && !url.starts_with("about:") && !url.starts_with("chrome://")
 }
 

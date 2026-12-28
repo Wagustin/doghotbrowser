@@ -26,7 +26,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "tabs.list",
-        "// [read] List live and parked tabs\ndoghot.tabs.list(): { targetInfos: any[]; parkedTabs: Array<{ title: string; url: string }> };",
+        "// [read] List tabs. Live ones keep their page and forms; parked: true means closed and saved only as a link\ndoghot.tabs.list(): { targetInfos: any[]; parkedTabs: Array<{ title: string; url: string }> };",
     ),
     (
         "secrets.list",
@@ -85,19 +85,19 @@ const ENTRIES: &[(&str, &str)] = &[
     ("wait", "// [write] Sleep in ms (max 30000)\ndoghot.wait(ms: number): string;"),
     (
         "tabs.new",
-        "// [write] Open new tab (parks background tabs)\ndoghot.tabs.new(url?: string): string;",
+        "// [write] Open a tab and switch to it. The others stay open with their forms, up to a maximum; past it this fails and closes nothing\ndoghot.tabs.new(url?: string): string;",
     ),
     (
         "tabs.activate",
-        "// [write] Activate or unpark tab by index\ndoghot.tabs.activate(id: number): string;",
+        "// [write] Switch to a tab by targetId (preferred) or index\ndoghot.tabs.activate(id: string | number): string;",
     ),
     (
         "tabs.close",
-        "// [write] Close live or parked tab by index\ndoghot.tabs.close(id: number): string;",
+        "// [write] Close live or parked tab by index\ndoghot.tabs.close(id: string | number): string;",
     ),
     (
         "secrets.fill",
-        "// [write] Origin-locked blind fill (may trigger human approval)\ndoghot.secrets.fill(id: string, field: \"username\" | \"password\" | \"totp\", target: string): string; // target is the #id of the input in the current view",
+        "// [write] Origin-locked blind fill; scrolls to the field by itself (may trigger human approval)\ndoghot.secrets.fill(id: string, field: \"username\" | \"password\" | \"totp\", target: string): string; // target is the #id of the input in the current view",
     ),
     (
         "rest.answer",
@@ -107,10 +107,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "upload",
         "// [write] Attach a file from the upload dir (DOGHOT_UPLOAD_DIR) to a file input\ndoghot.upload(target: number | string, path: string): string; // target: #id of the input or its button; \"file:0\" picks a hidden input by position",
     ),
-    ("reset", "// [write] Reset browser tabs/cache to clean about:blank\ndoghot.reset(): string;"),
+    ("reset", "// [write] Closes EVERY tab and loses their forms; never while the person still needs them\ndoghot.reset(): string;"),
     (
         "handoff",
-        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, approval_needed, refused or expired approval), or with {watch: true} let them look when they ask to see what you do. Send them only the url (opening it signs them in, it works once). Write the reason in the person's language. For help end your turn; when watching, keep working.\ndoghot.handoff(reason: string, opts?: { watch?: boolean }): { url: string; expiresInSecs: number; next: string };",
+        "// [write] Ask a person for help (CAPTCHA, 2FA code, payment, approval_needed, refused or expired approval), or with {watch: true} let them look when they ask to see what you do. Send them only the url (opening it signs them in, it works once). Write the reason in the person's language. For help end your turn; when watching, keep working. One link shows all open tabs: open them all first, then ask once and list what to do in each.\ndoghot.handoff(reason: string, opts?: { watch?: boolean }): { url: string; expiresInSecs: number; next: string };",
     ),
     (
         "helpers",
@@ -120,6 +120,7 @@ const ENTRIES: &[(&str, &str)] = &[
 
 const HINTS: &str = "\
 JS Code Mode hints:
+- \"[stored secret hidden by doghot]\" means the text matched a stored secret, not that it was typed wrong.
 - Code runs inside `(function() { ... })()` — use `return` to emit your compact summary.
 - `query` is strictly read-only (`view`, `viewJson`, `url`, `title`, `read`, `find`, `findAll`, `waitFor`, `tabs.list`, `secrets.list`, `rest.status`, `audit`, `downloads`, `recipes.list`, `recipes.get`).
 - `execute` unlocks navigation, smart X11 `click`/`fill`/`dismissCookies`, input, `dialog`, `upload`, tabs, blind `secrets.fill`, `recipes.save`/`delete`, `reset` and `handoff`.
@@ -151,5 +152,13 @@ pub fn search_tools(query: Option<&str>) -> String {
         format!("{}\n\n{HINTS}", matched.join("\n"))
     } else {
         matched.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tabs_say_they_stay_open() {
+        assert!(super::search_tools(Some("tabs")).contains("stay open"));
     }
 }

@@ -146,7 +146,13 @@ pub fn start(
                 let renderer_mb = crate::meminfo::snapshot(pid).renderer_pss_mb;
                 let human_busy = rfb.human_in_control();
                 let active = browser.read().await.target_id.clone();
-                let tabs = tabs::build_tabs(&result, renderer_mb, human_busy, &active);
+                let tabs = tabs::build_tabs(
+                    &result,
+                    renderer_mb,
+                    human_busy,
+                    &active,
+                    driver.keeps_tabs(),
+                );
                 let input = RestInput {
                     last_agent_ms: agent,
                     last_human_ms: human,

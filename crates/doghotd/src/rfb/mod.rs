@@ -19,6 +19,8 @@ pub struct HumanInput {
 struct State {
     controller: Mutex<Option<u64>>,
     last_input: Mutex<Option<Instant>>,
+    /// Set by the person's input, cleared when the agent takes its tab back.
+    touched: std::sync::atomic::AtomicBool,
     events: broadcast::Sender<HumanInput>,
     next_id: AtomicU64,
     active_clients: AtomicUsize,
@@ -33,6 +35,7 @@ impl Default for RfbHub {
         Self(Arc::new(State {
             controller: Mutex::new(None),
             last_input: Mutex::new(None),
+            touched: Default::default(),
             events,
             next_id: AtomicU64::new(1),
             active_clients: AtomicUsize::new(0),
@@ -193,7 +196,13 @@ impl RfbHub {
         result
     }
 
+    /// Whether the person used the screen since this was last asked.
+    pub fn take_touched(&self) -> bool {
+        self.0.touched.swap(false, Ordering::AcqRel)
+    }
+
     fn note_input(&self, id: u64) {
+        self.0.touched.store(true, Ordering::Release);
         *self
             .0
             .last_input

@@ -58,6 +58,7 @@ pub(super) fn spawn(
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             if hibernate.is_sleeping() {
+                let was_on = crate::actions::active_url(&handle).await;
                 clear_display(&display);
                 browser.shutdown_graceful(Duration::from_secs(5)).await;
                 health.chromium_running.store(false, Ordering::Relaxed);
@@ -95,6 +96,9 @@ pub(super) fn spawn(
                     continue;
                 }
                 if reattach(&mut browser, &handle, &health).await {
+                    if let Some(url) = was_on {
+                        crate::actions::return_to(&handle, &url).await;
+                    }
                     hibernate.mark_awake();
                 }
                 continue;

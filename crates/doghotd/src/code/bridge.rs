@@ -67,6 +67,15 @@ pub async fn run_with_bridge(
         .acquire_owned()
         .await
         .map_err(|e| e.to_string())?;
+    // The person may have left another tab in front, and the pointer clicks
+    // what is in front.
+    if !env.rfb.is_human_active() && env.rfb.take_touched() {
+        let (driver, session) = {
+            let live = env.browser.read().await;
+            (live.driver.clone(), live.session.clone())
+        };
+        driver.bring_to_front(&session).await;
+    }
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .arg("js-worker")
         .env_remove("DOGHOT_TOKEN_AGENT")
