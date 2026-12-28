@@ -612,12 +612,35 @@ function look() {
 // A newer link opened in the same tab only changes what follows the `#`.
 window.addEventListener("hashchange", () => location.reload());
 
+/**
+ * The remote page's state, or null on the local page, which has no such address.
+ * A phone's first request can fail: that must not pass for the local page.
+ */
+async function viewerState() {
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
+    const response = await fetch("/viewer/state", { cache: "no-store" }).catch(() => null);
+    if (response?.ok) {
+      const state = await response.json().catch(() => null);
+      if (state) return state;
+    } else if (response && response.status < 500) {
+      return null;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, attempt * 500));
+  }
+  return null;
+}
+
 async function start() {
-  const state = await fetch("/viewer/state", { cache: "no-store" })
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null);
+  const state = await viewerState();
   if (state) {
     startRemote(state);
+    return;
+  }
+  // A link that carries a code is for the remote page, never for the local one.
+  if (/^#[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(location.hash)) {
+    document.body.classList.add("remote");
+    translate();
+    showDoor(t("Could not connect. Reload the page.", "No se pudo conectar. Recarga la página."), false);
     return;
   }
   updateOSBadges();
