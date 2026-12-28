@@ -613,12 +613,13 @@ function look() {
 window.addEventListener("hashchange", () => location.reload());
 
 /**
- * The remote page's state, or null on the local page, which has no such address.
- * A phone's first request can fail: that must not pass for the local page.
+ * The remote page's state, null on the local page, which has no such address, or
+ * undefined when nothing answered: that must not pass for the local page.
  */
 async function viewerState() {
   for (let attempt = 1; attempt <= 6; attempt += 1) {
-    const response = await fetch("/viewer/state", { cache: "no-store" }).catch(() => null);
+    const response = await fetch("/viewer/state", { cache: "no-store", signal: AbortSignal.timeout(5000) })
+      .catch(() => null);
     if (response?.ok) {
       const state = await response.json().catch(() => null);
       if (state) return state;
@@ -627,7 +628,7 @@ async function viewerState() {
     }
     await new Promise((resolve) => window.setTimeout(resolve, attempt * 500));
   }
-  return null;
+  return undefined;
 }
 
 async function start() {
@@ -636,8 +637,8 @@ async function start() {
     startRemote(state);
     return;
   }
-  // A link that carries a code is for the remote page, never for the local one.
-  if (/^#[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(location.hash)) {
+  // No answer at all: a phone on a bad network, not the server's own page.
+  if (state === undefined) {
     document.body.classList.add("remote");
     translate();
     showDoor(t("Could not connect. Reload the page.", "No se pudo conectar. Recarga la página."), false);
