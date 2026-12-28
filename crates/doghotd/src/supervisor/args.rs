@@ -62,11 +62,8 @@ pub fn chromium_args(cfg: &ChromiumConfig) -> Vec<String> {
             push_unique(&mut disable_features, feat);
         }
         let mut js_flags = Vec::new();
-        let old_space = if cfg.opts.ultra_compact && cfg.opts.max_old_space_mb > 0 {
-            cfg.opts.max_old_space_mb.min(128)
-        } else {
-            cfg.opts.max_old_space_mb
-        };
+        // A ceiling, not a reservation. At 128 MB real sites crashed their tab.
+        let old_space = cfg.opts.max_old_space_mb;
         if old_space > 0 {
             js_flags.push(format!("--max-old-space-size={old_space}"));
         }

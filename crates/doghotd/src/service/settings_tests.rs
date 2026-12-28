@@ -15,7 +15,7 @@ fn defaults_match_service_configuration() {
     assert!(!settings.browser.disable_gpu);
     assert!(!settings.browser.ultra_compact);
     assert!(!settings.browser.memory_merge);
-    assert_eq!(settings.browser.max_old_space_mb, 256);
+    assert_eq!(settings.browser.max_old_space_mb, 512);
     assert_eq!(settings.browser.disk_cache_mb, 32);
     assert_eq!(settings.browser.renderer_process_limit, 2);
     assert_eq!(settings.human.pace, "fast");

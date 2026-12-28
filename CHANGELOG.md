@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1 — 2026-12-28
+
+### Fixed
+- Heavy sites no longer crash their tab: `DOGHOT_ULTRA_COMPACT` stopped
+  capping the JavaScript heap at 128 MB, and the default cap is now 512 MB.
+- Errors for a stuck page and for a write inside `query` say what to do.
+
 ## 1.5.0 — 2026-12-28
 
 ### Added

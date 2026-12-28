@@ -52,7 +52,7 @@ impl Default for ChromiumConfig {
             disable_gpu: false,
             ultra_compact: false,
             memory_merge: false,
-            max_old_space_mb: 256,
+            max_old_space_mb: 512,
             disk_cache_mb: 32,
             renderer_process_limit: 2,
             extra_args: Vec::new(),

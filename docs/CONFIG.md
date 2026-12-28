@@ -64,7 +64,7 @@ development only and leaves the API locked until real tokens are set.
 | `DOGHOT_ULTRA_COMPACT` | `browser.ultra_compact` | `false` | Fewer processes: enables `NetworkServiceInProcess2` and `--in-process-gpu` and caps old space at 128 MB. Site isolation stays on |
 | `DOGHOT_MEMORY_MERGE` | `browser.memory_merge` | `false` | Linux `PR_SET_MEMORY_MERGE` opt-in per Chromium process, best-effort |
 | `DOGHOT_CHROMIUM_ARGS` | `browser.extra_args` | none | Extra space-separated flags; `--no-sandbox`, `--enable-automation*`, `--remote-debugging-port*`, `--headless*` and `--disable-blink-features=AutomationControlled` are dropped |
-| `DOGHOT_MAX_OLD_SPACE_MB` | `browser.max_old_space_mb` | `256` | V8 old-space cap in MB; applied only under low memory |
+| `DOGHOT_MAX_OLD_SPACE_MB` | `browser.max_old_space_mb` | `512` | V8 old-space cap per renderer in MB, applied only under low memory. A ceiling, not a reservation; heavy sites crash their tab below about 256 |
 | `DOGHOT_DISK_CACHE_MB` | `browser.disk_cache_mb` | `32` | Chromium disk cache size in MB; applied only under low memory |
 | `DOGHOT_RENDERER_LIMIT` | `browser.renderer_process_limit` | `2` | Renderer process cap; applied only under low memory |
 | `DOGHOT_EPHEMERAL` | — | unset | `1|true|yes` deletes `profile_dir/Default` at startup |

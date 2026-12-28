@@ -54,7 +54,11 @@ impl ViewCache {
         let fut = driver.capture(session, self.next_id(), &mut ids, full_page);
         tokio::time::timeout(std::time::Duration::from_secs(10), fut)
             .await
-            .map_err(|_| "view capture timed out after 10s (page renderer busy)".to_owned())?
+            .map_err(|_| {
+                "view capture timed out after 10s: the page is busy or crashed; navigate to \
+                 its address again or use another tab"
+                    .to_owned()
+            })?
     }
 
     pub async fn capture(&self, driver: &DriverHandle, session: &str) -> Result<View, String> {

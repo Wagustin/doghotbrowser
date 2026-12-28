@@ -124,7 +124,7 @@ pub async fn run_with_bridge(
                 } else if env.rfb.is_human_active() {
                     Err("human_in_control".into())
                 } else if read_only_only && !READ_ONLY_TOOLS.contains(&tool) {
-                    Err("tool is not read-only".into())
+                    Err("this call changes the page: run the script with execute, not query".into())
                 } else {
                     take_tab_back(&env).await;
                     dispatch_internal(&env, tool, &args).await

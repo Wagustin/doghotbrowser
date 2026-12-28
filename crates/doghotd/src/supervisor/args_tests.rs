@@ -25,7 +25,7 @@ fn builds_low_memory_args_and_drops_anti_throttling() {
     assert!(args
         .iter()
         .any(|a| a.starts_with("--disable-features=") && a.contains("WebUIOmniboxPopup")));
-    assert!(args.iter().any(|a| a == "--js-flags=--max-old-space-size=256 --max-semi-space-size=2 --optimize-for-size --flush-baseline-code"));
+    assert!(args.iter().any(|a| a == "--js-flags=--max-old-space-size=512 --max-semi-space-size=2 --optimize-for-size --flush-baseline-code"));
     assert!(args.iter().any(|a| a == "--disk-cache-size=33554432"));
     assert!(args.iter().any(|a| a == "--renderer-process-limit=2"));
     assert!(!args.iter().any(|a| a == "--disable-gpu"));
@@ -55,7 +55,7 @@ fn ultra_compact_and_feature_merging_work_without_duplicates() {
     assert!(!args.iter().any(|a| a == "--renderer-process-limit=1"));
     assert!(args
         .iter()
-        .any(|a| a.starts_with("--js-flags=") && a.contains("--max-old-space-size=128")));
+        .any(|a| a.starts_with("--js-flags=") && a.contains("--max-old-space-size=512")));
     let disabled: Vec<_> = args
         .iter()
         .filter(|a| a.starts_with("--disable-features="))
