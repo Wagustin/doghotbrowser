@@ -15,7 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@1.88
-      - run: cargo check --workspace --locked
+      # Named on the command line: rust-toolchain.toml would override it.
+      - run: cargo +1.88 check --workspace --locked
   rust:
     runs-on: ubuntu-24.04
     steps:
