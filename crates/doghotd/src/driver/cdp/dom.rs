@@ -6,6 +6,40 @@ use std::path::Path;
 
 pub(super) const FRAMES: [&str; 5] = ["iframe", "frame", "fencedframe", "object", "embed"];
 
+/// The one foreign frame that may be clicked: Google's own sign-in button.
+const GOOGLE_BUTTON: &str = "https://accounts.google.com/gsi/button";
+const GOOGLE_BUTTON_NAME: &str = "Sign in with Google | Continuar con Google";
+
+/// Whether the live frame `id` shows that button. The address is the one the
+/// browser reports for the frame, never the `src` the page wrote.
+pub(super) fn google_button(targets: &Value, id: &str) -> bool {
+    !id.is_empty()
+        && targets["targetInfos"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|target| target["type"] == "iframe" && target["targetId"] == id)
+            .any(|target| {
+                let url = target["url"].as_str().unwrap_or_default();
+                url.strip_prefix(GOOGLE_BUTTON)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '#']))
+            })
+}
+
+async fn holds_google_button(cdp: &CdpClient, session: &str, node: Node) -> bool {
+    let mut params = json!({});
+    params[node.key] = json!(node.id);
+    let Ok(found) = cdp.call(Some(session), "DOM.describeNode", params).await else {
+        return false;
+    };
+    let Some(frame) = found["node"]["frameId"].as_str() else {
+        return false;
+    };
+    cdp.call(None, "Target.getTargets", json!({}))
+        .await
+        .is_ok_and(|targets| google_button(&targets, frame))
+}
+
 /// Window bounds and layout metrics, which place the page on the screen.
 async fn geometry(cdp: &CdpClient, session: &str) -> Option<(Value, Value)> {
     let window = cdp
@@ -227,6 +261,10 @@ pub(super) async fn names_under(
     let hit = hit(cdp, session, x, y).await.ok_or(unknown)?;
     // Only a frame of another process hides what it has at the point.
     if FRAMES.contains(&hit.tag.as_str()) {
+        if holds_google_button(cdp, session, hit.node).await {
+            names.push(GOOGLE_BUTTON_NAME.to_owned());
+            return Ok(names.join(" | "));
+        }
         return Err(unknown.into());
     }
     let mut params = json!({"fetchRelatives": true});

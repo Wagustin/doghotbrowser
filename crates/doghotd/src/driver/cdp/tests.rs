@@ -89,3 +89,30 @@ fn a_load_is_told_by_its_loader_and_full_address() {
     assert!(loads(&tree, "gone").is_none());
     assert!(loads(&serde_json::json!({"frame": {"id": "top"}}), "top").is_none());
 }
+
+#[test]
+fn only_googles_own_button_frame_may_be_clicked() {
+    let targets = |kind: &str, url: &str| serde_json::json!({"targetInfos": [{"type": kind, "targetId": "F1", "url": url}]});
+    let is = super::dom::google_button;
+    let real = "https://accounts.google.com/gsi/button?client_id=x";
+    assert!(is(&targets("iframe", real), "F1"));
+    assert!(is(
+        &targets("iframe", "https://accounts.google.com/gsi/button"),
+        "F1"
+    ));
+    assert!(!is(&targets("iframe", real), "F2"));
+    assert!(!is(&targets("iframe", real), ""));
+    assert!(!is(&targets("page", real), "F1"));
+    for other in [
+        "http://accounts.google.com/gsi/button",
+        "https://accounts.google.com.evil.test/gsi/button",
+        "https://accounts.google.com/gsi/button2",
+        "https://accounts.google.com/gsi/iframe/select",
+        "https://js.stripe.com/v3/",
+        "https://www.paypal.com/smart/buttons",
+        "",
+    ] {
+        assert!(!is(&targets("iframe", other), "F1"), "{other}");
+    }
+    assert!(!is(&serde_json::json!({}), "F1"));
+}
